@@ -1,7 +1,7 @@
 name: Build Release
 
 # Push a tag like v0.1.1 to cut a release; the tag becomes the release name and the
-# APK is attached to it.
+# signed APK is attached to it.
 on:
   push:
     tags:
@@ -27,13 +27,31 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # compileSdk 37 needs platform 37.0 and build-tools 37.0.0; the runner image
+      # preinstalls an SDK, so accept the licences and add just those two packages.
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          yes | "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          "$SDKMANAGER" --list_installed | grep -E "platforms;android-37|build-tools;37.0.0"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+
+      - name: Check the signing secrets are present
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 is not set in this repository's Actions secrets." >&2
+            exit 1
+          fi
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -44,7 +62,8 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      # The keystore arrives base64-encoded in a secret; the Gradle signing config decodes it.
+      # The Gradle signing config decodes KEYSTORE_BASE64 into the build directory and
+      # signs with it; nothing is written into the checkout.
       - name: Build signed release
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -58,7 +77,7 @@ jobs:
           set -e
           APK=app/build/outputs/apk/release/app-release.apk
           ls -l "$APK"
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK"
 
       - name: Name the APK after the tag
         run: |
