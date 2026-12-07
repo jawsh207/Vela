@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -17,6 +19,27 @@ android {
         versionName = "0.1.0"
     }
 
+    // Release signing. CI passes the keystore base64-encoded in KEYSTORE_BASE64 and decodes it
+    // into the build directory, so no key file is ever committed. Locally KEYSTORE_FILE can point
+    // at a .jks instead. With neither set, the release build stays unsigned.
+    signingConfigs {
+        create("release") {
+            val encoded = System.getenv("KEYSTORE_BASE64")
+            val external = System.getenv("KEYSTORE_FILE")
+            if (!encoded.isNullOrBlank()) {
+                val jks = layout.buildDirectory.file("signing/release.jks").get().asFile
+                jks.parentFile?.mkdirs()
+                jks.writeBytes(Base64.getMimeDecoder().decode(encoded))
+                storeFile = jks
+            } else if (!external.isNullOrBlank()) {
+                storeFile = file(external)
+            }
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
@@ -28,6 +51,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Only sign when a keystore was supplied, so a bare `assembleRelease` still works.
+            signingConfigs.getByName("release")
+                .takeIf { it.storeFile != null }
+                ?.let { signingConfig = it }
         }
     }
 
