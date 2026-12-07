@@ -1,0 +1,82 @@
+/*
+ * The look of the launcher, shared with the other apps in the family: colours from the wallpaper
+ * (Material You), Google Sans Flex, and Material 3 Expressive.
+ */
+package app.vela.launcher.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Typography
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import app.vela.launcher.R
+
+/** Google Sans Flex: one variable font file, one entry per weight (SIL OFL 1.1). */
+val GoogleSansFlex: FontFamily = FontFamily(
+    listOf(
+        FontWeight.Thin, FontWeight.ExtraLight, FontWeight.Light, FontWeight.Normal, FontWeight.Medium,
+        FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold, FontWeight.Black,
+    ).map { weight -> Font(R.font.google_sans_flex, weight) },
+)
+
+/** Every Material type style, re-set in [family]. */
+fun Typography.withFontFamily(family: FontFamily): Typography = copy(
+    displayLarge = displayLarge.copy(fontFamily = family),
+    displayMedium = displayMedium.copy(fontFamily = family),
+    displaySmall = displaySmall.copy(fontFamily = family),
+    headlineLarge = headlineLarge.copy(fontFamily = family),
+    headlineMedium = headlineMedium.copy(fontFamily = family),
+    headlineSmall = headlineSmall.copy(fontFamily = family),
+    titleLarge = titleLarge.copy(fontFamily = family),
+    titleMedium = titleMedium.copy(fontFamily = family),
+    titleSmall = titleSmall.copy(fontFamily = family),
+    bodyLarge = bodyLarge.copy(fontFamily = family),
+    bodyMedium = bodyMedium.copy(fontFamily = family),
+    bodySmall = bodySmall.copy(fontFamily = family),
+    labelLarge = labelLarge.copy(fontFamily = family),
+    labelMedium = labelMedium.copy(fontFamily = family),
+    labelSmall = labelSmall.copy(fontFamily = family),
+)
+
+/**
+ * Wallpaper colour following the system's light/dark setting, Google Sans Flex, Material 3
+ * Expressive. Colour roles match the system Settings app, so cards stand out the same way: pages
+ * use surfaceContainer (as does the dock, which blends into them), cards use surfaceBright, search
+ * bars use surfaceContainerLowest in light mode and surfaceContainerHighest in dark. Accent colours
+ * are only for highlights: the selected tab, the FAB, links.
+ */
+@Composable
+fun VelaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val wallpaper = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val colorScheme = wallpaper.copy(
+        background = wallpaper.surfaceContainer,
+        surface = wallpaper.surfaceContainer,
+    )
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        typography = Typography().withFontFamily(GoogleSansFlex),
+    ) {
+        // MaterialTheme alone does not provide a content colour: without a surface, every Text
+        // that leaves its colour unset uses LocalContentColor's black default, so dark mode ended
+        // up with black text on dark pages. The root surface sets onBackground for the whole app.
+        // It stays transparent so the window's wallpaper shows through on home; every other
+        // screen paints its own background.
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Transparent,
+            contentColor = colorScheme.onBackground,
+        ) {
+            content()
+        }
+    }
+}

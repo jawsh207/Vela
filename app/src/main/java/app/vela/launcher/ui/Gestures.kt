@@ -1,0 +1,259 @@
+package app.vela.launcher.ui
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The home layer's gestures, handled by the *parent* so nothing is covered and children (dock
+ * icons, the feed handle, app tiles) still get their taps:
+ *
+ * - drag right on the first page to pull the feed in, and swipe left or right elsewhere to change
+ *   desktop pages;
+ * - swipe up on the desktop to pull the app drawer in, the way the feed comes in;
+ *   the dock is left out of it (see [dockTop]);
+ * - swipe down anywhere to open the notification shade (needs the accessibility service).
+ *
+ * Both panels move one pixel for every pixel the finger moves: the feed's leading edge follows a
+ * rightward drag across the screen's width, and the drawer's top edge follows an upward drag up the
+ * screen's height. Letting go past a small fraction of the screen finishes the slide.
+ *
+ * The gesture waits for touch slop and then commits to one axis, so a tap is never eaten as a
+ * swipe, and a horizontal drag never turns into an accidental drawer opening.
+ *
+ * This deliberately does not rely on a left-edge strip: with gesture navigation the system claims
+ * the screen edge for Back, so a drag from further in is the reliable way in.
+ */
+fun Modifier.homeGestures(
+    enabled: Boolean = true,
+    /** False off the first page, where a rightward drag belongs to the page pager instead. */
+    feedAllowed: Boolean = true,
+    drawerThreshold: Dp = 48.dp,
+    /**
+     * The dock's top edge in window coordinates. An upward swipe that starts at or below it belongs
+     * to the dock, not to the drawer, so carrying a dock icon upwards never opens the drawer.
+     */
+    dockTop: Float? = null,
+    onFeedProgress: (Float) -> Unit = {},
+    onFeedSettle: (Float) -> Unit = {},
+    /** The finger moved the drawer by this many vertical pixels, down positive, on this screen. */
+    onDrawerDrag: (dropPx: Float, heightPx: Float) -> Unit = { _, _ -> },
+    /** The drag is over: settle the drawer from wherever the finger left it. */
+    onDrawerSettle: () -> Unit = {},
+    onPageBack: () -> Unit = {},
+    onPageForward: () -> Unit = {},
+    onSwipeDown: () -> Unit = {},
+): Modifier = pointerInput(enabled, feedAllowed, drawerThreshold, dockTop) {
+    if (!enabled) return@pointerInput
+
+    val drawerPx = drawerThreshold.toPx()
+    val dockPx = dockTop
+    val slop = viewConfiguration.touchSlop
+
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+        // A swipe that starts on the dock is the dock's; it must not open the drawer.
+        val fromDock = dockPx != null && down.position.y >= dockPx
+
+        var totalX = 0f
+        var totalY = 0f
+        var axis = AXIS_UNDECIDED
+        var feedDistance = 0f
+        var pageDistance = 0f
+        var downDistance = 0f
+
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            // A tile (a smart folder's swipe up, a long-press drag) claimed this gesture first.
+            if (change.isConsumed) break
+            // Raw movement, never positionChange(): that helper reports nothing for a change
+            // someone has consumed, so a distance read after a consume silently freezes at the
+            // touch slop and its threshold can never be reached.
+            val delta = change.position - change.previousPosition
+
+            when (axis) {
+                AXIS_UNDECIDED -> {
+                    totalX += delta.x
+                    totalY += delta.y
+                    if (abs(totalX) > slop || abs(totalY) > slop) {
+                        axis = when {
+                            abs(totalX) <= abs(totalY) -> AXIS_DRAWER
+                            // The feed comes in from the first page only; every other horizontal
+                            // drag belongs to the page pager, so it is left unconsumed.
+                            feedAllowed && totalX > 0 -> AXIS_FEED
+                            else -> AXIS_PAGE
+                        }
+                        when (axis) {
+                            AXIS_FEED -> feedDistance = totalX
+                            AXIS_PAGE -> pageDistance = totalX
+                            else -> Unit
+                        }
+                        change.consume()
+                    }
+                }
+
+                AXIS_FEED -> {
+                    feedDistance += delta.x
+                    // One pixel of finger, one pixel of panel: the feed arrives at the pace of the
+                    // drag rather than jumping a screen for a short flick.
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    onFeedProgress((feedDistance / width).coerceIn(0f, 1f))
+                    change.consume()
+                }
+
+                AXIS_PAGE -> {
+                    pageDistance += delta.x
+                    change.consume()
+                }
+
+                AXIS_DRAWER -> {
+                    if (delta.y > 0f) downDistance += delta.y
+                    // The top edge sits exactly under the finger, so the drawer moves by the
+                    // finger's own distance. This layer only says how far the finger went; where
+                    // the drawer actually is lives in one place, the drawer's own slide.
+                    if (!fromDock) onDrawerDrag(delta.y, size.height.toFloat())
+                    change.consume()
+                }
+            }
+        }
+
+        when (axis) {
+            AXIS_FEED -> onFeedSettle(
+                (feedDistance / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+            )
+            AXIS_PAGE -> when {
+                pageDistance < -drawerPx -> onPageForward()
+                pageDistance > drawerPx -> onPageBack()
+            }
+            AXIS_DRAWER -> if (!fromDock) {
+                // Whatever became of the drag, the drawer is settled from where the finger left
+                // it: let go, flicked, or handed to the notification shade in the middle. There is
+                // no path where a drag reports a position and never settles it.
+                onDrawerSettle()
+                if (downDistance > drawerPx) onSwipeDown()
+            }
+        }
+    }
+}
+
+/**
+ * Slides the open feed back out the way it came in: the page arrives from the left, so a leftward
+ * drag on the panel itself follows the finger and letting go past [closeDistance] finishes the
+ * close. Vertical drags belong to the feed's own scrolling and taps to its rows, so nothing is
+ * claimed until the drag is clearly horizontal.
+ */
+fun Modifier.feedSlideToClose(
+    enabled: Boolean,
+    closeDistance: Dp = 96.dp,
+    onProgress: (Float) -> Unit = {},
+    onSettle: (Boolean) -> Unit = {},
+): Modifier = pointerInput(enabled, closeDistance) {
+    if (!enabled) return@pointerInput
+
+    val closePx = closeDistance.toPx()
+    val slop = viewConfiguration.touchSlop
+
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+
+        var totalX = 0f
+        var totalY = 0f
+        var horizontal = false
+        var decided = false
+
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            if (!horizontal && decided) break
+            // A child that owns the drag (the filter row's horizontal scroll) keeps it.
+            if (change.isConsumed) break
+            // Raw movement for the same reason as the home gestures: from a consumed change
+            // positionChange() reports nothing and the close distance would stop growing.
+            val delta = change.position - change.previousPosition
+            totalX += delta.x
+            totalY += delta.y
+
+            if (!decided && (abs(totalX) > slop || abs(totalY) > slop)) {
+                decided = true
+                horizontal = abs(totalX) > abs(totalY) && totalX < 0f
+                if (!horizontal) break
+            }
+
+            if (horizontal) {
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                onProgress((1f + totalX / width).coerceIn(0f, 1f))
+                change.consume()
+            }
+        }
+
+        if (horizontal) onSettle(totalX < -closePx)
+    }
+}
+
+/** How far up a cover folder must be swiped before it opens. */
+private val CoverFolderSwipeDistance = 48.dp
+
+/**
+ * Swipe up on a cover folder to open its contents. Shared by the desktop grid and the dock, so both
+ * behave the same: only a prompt, clearly upward drag is the folder's. A downward or horizontal
+ * one is left to whatever scrolls or pages, and a hold stays with the tile, so its long-press menu
+ * and drag keep working.
+ */
+fun Modifier.coverFolderSwipe(
+    key: Any?,
+    onOpen: () -> Unit,
+): Modifier = pointerInput(key) {
+    val threshold = CoverFolderSwipeDistance.toPx()
+    val slop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        // Watched in the Initial pass, ahead of the home gesture layer, so an upward drag that
+        // starts on the folder is the folder's and can never open the drawer instead.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var up = 0f
+        var claimed = false
+        // A press that stays put belongs to the tile: waiting past the long-press timeout hands
+        // the gesture to its menu or drag instead of opening the folder.
+        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                    ?: return@withTimeoutOrNull
+                if (!change.pressed || change.isConsumed) return@withTimeoutOrNull
+                // Raw movement, not positionChange(): once a change has been consumed that helper
+                // reports nothing, which would freeze the distance at the touch slop.
+                up -= (change.position - change.previousPosition).y
+                if (up < -slop) return@withTimeoutOrNull
+                if (up > slop) {
+                    claimed = true
+                    change.consume()
+                    return@withTimeoutOrNull
+                }
+            }
+        }
+        if (!claimed) return@awaitEachGesture
+        // The folder owns the rest of the drag, so the home gesture behind it cannot open the
+        // drawer with the same swipe.
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            change.consume()
+            up -= (change.position - change.previousPosition).y
+        }
+        if (up > threshold) onOpen()
+    }
+}
+
+private const val AXIS_UNDECIDED = 0
+private const val AXIS_FEED = 1
+private const val AXIS_DRAWER = 2
+private const val AXIS_PAGE = 3

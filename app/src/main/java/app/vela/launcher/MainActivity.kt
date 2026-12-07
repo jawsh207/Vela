@@ -1,0 +1,119 @@
+package app.vela.launcher
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import app.vela.launcher.ui.LauncherScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The launcher activity. It is the HOME target, so Android starts or reuses it many times a day;
+ * `singleTask` plus `stateNotNeeded` keeps it cheap.
+ */
+class MainActivity : ComponentActivity() {
+
+    private val graph by lazy { Graph.of(this) }
+    private val wallpaper by lazy { WallpaperManager.getInstance(this) }
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** The system re-sends the colours whenever the wallpaper, or a live wallpaper's palette, changes. */
+    private val colorsListener = WallpaperManager.OnColorsChangedListener { colors, which ->
+        if (which and WallpaperManager.FLAG_SYSTEM != 0) applyBarIcons(colors)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        // The theme leaves the window background transparent but does not switch the wallpaper on:
+        // that is a theme attribute, and every dialog and sheet window copies its theme from this
+        // activity, so it would also show the wallpaper behind popups. The flag on this window
+        // alone keeps the wallpaper behind home and nowhere else.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        setContent {
+            LauncherScreen(graph = graph)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching { wallpaper.addOnColorsChangedListener(colorsListener, mainHandler) }
+        refreshBarIcons()
+    }
+
+    override fun onStop() {
+        runCatching { wallpaper.removeOnColorsChangedListener(colorsListener) }
+        super.onStop()
+    }
+
+    /**
+     * Icon colours follow the wallpaper rather than the system light/dark setting: this screen is
+     * mostly wallpaper, so a bright wallpaper needs dark bar icons and a dark one needs light icons,
+     * whatever theme the rest of the phone is in.
+     *
+     * `getWallpaperColors` goes through IPC and may calculate the palette the first time, so it is
+     * read off the main thread and applied when it arrives.
+     */
+    private fun refreshBarIcons() {
+        lifecycleScope.launch {
+            val colors = withContext(Dispatchers.IO) {
+                runCatching {
+                    wallpaper.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+                }.getOrNull()
+            }
+            applyBarIcons(colors)
+        }
+    }
+
+    private fun applyBarIcons(colors: WallpaperColors?) {
+        val darkIcons = if (colors != null) prefersDarkIcons(colors) else systemPrefersDarkIcons()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkIcons
+        }
+    }
+
+    /**
+     * Exactly one rule decides, chosen by where the palette came from, so the two can never
+     * contradict each other. A palette the system built from the wallpaper picture already answers
+     * this question in its hints, and that answer is final. Only a palette with no analysis at all
+     * (some live wallpapers) is judged by its dominant colour instead.
+     */
+    private fun prefersDarkIcons(colors: WallpaperColors): Boolean {
+        val hints = colors.colorHints
+        if (hints != 0) return hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+        return ColorUtils.calculateLuminance(colors.primaryColor.toArgb()) > 0.5
+    }
+
+    /**
+     * Used when there is no palette to read at all: some live wallpapers report none, and the read
+     * itself can fail. Falling back to the system light/dark appearance (what `enableEdgeToEdge()`
+     * starts from) is deliberate — keeping the last wallpaper's answer would leave stale icons on
+     * screen after a switch to a wallpaper that reports nothing.
+     */
+    private fun systemPrefersDarkIcons(): Boolean {
+        val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return nightMode == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            // Pressing HOME while already home should collapse whatever is open.
+            graph.homePresses.tryEmit(Unit)
+        }
+    }
+}

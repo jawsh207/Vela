@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vela</string>
+    <string name="app_description">A quiet launcher with a desktop grid, folders, named app tabs and a feed that comes in from the left.</string>
+    <string name="notification_listener_label">Vela notification dots</string>
+    <string name="accessibility_service_label">Vela gestures</string>
+    <string name="accessibility_service_description">Lets Vela turn the screen off when you double-tap an empty spot, and open the notification shade when you swipe down on the home screen. Vela reads no screen content and reacts to no events.</string>
+</resources>

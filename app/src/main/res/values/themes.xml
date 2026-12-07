@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The home window is see-through so the system wallpaper (live wallpapers included) shows
+        behind it. The wallpaper flag is deliberately not a theme attribute: dialog and sheet
+        windows copy this theme, so android:windowShowWallpaper here would also paint the wallpaper
+        behind popups. MainActivity adds FLAG_SHOW_WALLPAPER to its own window instead.
+
+        Android 15+ is edge-to-edge by default, so the status and navigation bar colours need no
+        theme entries: MainActivity calls enableEdgeToEdge() for the bar icon appearance.
+    -->
+    <style name="Theme.Vela" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

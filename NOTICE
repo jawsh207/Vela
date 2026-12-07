@@ -1,0 +1,15 @@
+Vela
+Copyright 2026 the Vela contributors
+
+Vela is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes the following third-party work:
+
+Google Sans Flex
+Copyright 2024 Google LLC
+Licensed under the SIL Open Font License, Version 1.1 (see licenses/OFL-1.1.txt).
+Bundled as app/src/main/res/font/google_sans_flex.ttf, with only its weight axis kept.
+Google Sans Flex is a trademark of Google LLC.
+
+The Material Design 3 Expressive components come from AndroidX Compose Material 3,
+Copyright the Android Open Source Project, licensed under the Apache License, Version 2.0.

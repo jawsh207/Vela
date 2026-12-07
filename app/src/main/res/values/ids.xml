@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The last size an AppWidgetHostView told its provider about, so it is only told again when
+         the cell it occupies actually changes. -->
+    <item name="widget_reported_size" type="id" />
+</resources>
