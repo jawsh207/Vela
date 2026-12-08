@@ -6,10 +6,10 @@ understand the app without reading code. For building and installing, see the
 
 ## What Vela is
 
-Vela is a home screen app ("launcher") for Android 15 and newer. It is written from scratch, with
-no other launcher's code inside, and does what Loom does: pages of apps, folders and widgets, a
-dock, an app drawer with tabs, a feed panel, and Loom's extras on top. Its screens look like the
-owner's other apps (Calendar, Contacts, Dialtone, Notes): the same colours, grouped cards,
+Vela is a home screen app ("launcher") for Android 16 and 17, the versions Loom supports. It is
+written from scratch, with no other launcher's code inside, and does what Loom does: pages of apps,
+folders and widgets, a dock, an app drawer with tabs, a feed panel, and Loom's extras on top. Its
+screens look like the owner's other apps (Calendar, Contacts, Dialtone, Notes): the same colours, grouped cards,
 headings and search bar.
 
 ## What's on the screen
@@ -71,7 +71,10 @@ Every app, opened by swiping up.
   grids it offers and send it the pick; Vela answers those too. A grid picked there changes Vela's
   grid exactly as Home settings would, and the picker's *App names* switch is the same as Vela's
   own. The picker's preview of the home screen stays empty for Vela. Folder
-  backgrounds are round with round shapes and rounded squares with squarer ones.
+  backgrounds are round with round shapes and rounded squares with squarer ones. Wallpaper & style
+  looks up the home app once and keeps sending to it until the picker's process ends, so after a
+  change of home app its picks can go to the old launcher; force-stopping Wallpaper & style
+  (Settings → Apps) fixes that. Vela can't change this from its side.
 - **Colours** come from the system and the wallpaper, light or dark with the system theme.
 
 ### The feed panel
