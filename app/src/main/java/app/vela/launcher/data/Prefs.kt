@@ -207,6 +207,7 @@ class Prefs(private val context: Context) {
             put("notificationDots", prefs[KEY_DOTS] ?: true)
             put("homePromptSeen", prefs[KEY_HOME_PROMPT] ?: false)
             put("addNewApps", prefs[KEY_ADD_NEW_APPS] ?: false)
+            put("iconShape", prefs[KEY_ICON_SHAPE] ?: "")
             put("starred", JSONArray(marks.starred.toList()))
             put("read", JSONArray(marks.read.toList()))
         }.toString(2)
@@ -282,6 +283,7 @@ class Prefs(private val context: Context) {
             prefs[KEY_DOTS] = root.optBoolean("notificationDots", true)
             prefs[KEY_HOME_PROMPT] = root.optBoolean("homePromptSeen", false)
             prefs[KEY_ADD_NEW_APPS] = root.optBoolean("addNewApps", false)
+            prefs[KEY_ICON_SHAPE] = root.optString("iconShape", "")
             prefs[KEY_WIDGET_ID] = AppWidgetManager.INVALID_APPWIDGET_ID
         }
         return FeedMarkSets(starred = root.optStringSet("starred"), read = root.optStringSet("read"))
@@ -876,6 +878,11 @@ class Prefs(private val context: Context) {
         return taken
     }
 
+    /** Stores the icon shape Wallpaper & style picked; empty goes back to the system's mask. */
+    suspend fun setIconShape(key: String) {
+        context.velaStore.edit { prefs -> prefs[KEY_ICON_SHAPE] = key }
+    }
+
     suspend fun setAddNewApps(enabled: Boolean) {
         context.velaStore.edit { prefs -> prefs[KEY_ADD_NEW_APPS] = enabled }
     }
@@ -930,6 +937,7 @@ class Prefs(private val context: Context) {
         val KEY_DOTS = booleanPreferencesKey("notification_dots")
         val KEY_HOME_PROMPT = booleanPreferencesKey("home_prompt_seen")
         val KEY_ADD_NEW_APPS = booleanPreferencesKey("add_new_apps")
+        val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
         val KEY_STARRED = stringSetPreferencesKey("feed_starred")
         val KEY_READ = stringSetPreferencesKey("feed_read")
 
@@ -940,6 +948,7 @@ class Prefs(private val context: Context) {
             homeLock = prefs[KEY_HOME_LOCK] ?: false,
             showHomeLabels = prefs[KEY_HOME_LABELS] ?: true,
             addNewApps = prefs[KEY_ADD_NEW_APPS] ?: false,
+            iconShape = prefs[KEY_ICON_SHAPE] ?: "",
             notificationDots = prefs[KEY_DOTS] ?: true,
             homePromptSeen = prefs[KEY_HOME_PROMPT] ?: false,
             feedEnabled = prefs[KEY_FEED_ENABLED] ?: false,

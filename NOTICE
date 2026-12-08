@@ -13,3 +13,9 @@ Google Sans Flex is a trademark of Google LLC.
 
 The Material Design 3 Expressive components come from AndroidX Compose Material 3,
 Copyright the Android Open Source Project, licensed under the Apache License, Version 2.0.
+
+The five icon shape outlines in app/src/main/java/app/vela/launcher/ui/IconShape.kt (circle,
+square, four- and seven-sided cookie, arch) are the Android Open Source Project launcher's
+(packages/apps/Launcher3, ShapesProvider), Copyright 2025 The Android Open Source Project, licensed
+under the Apache License, Version 2.0. They are kept exactly as written so the system's icon shape
+picker recognises them.

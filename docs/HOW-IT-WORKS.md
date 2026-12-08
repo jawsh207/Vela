@@ -21,8 +21,15 @@ the bottom.
 - **Moving things.** Touch and hold an icon to pick it up. Drop it on a free spot, on another icon
   to make a folder, or on the bin to remove it. Icons move between the home screen and the dock
   the same way.
-- **Cover folders.** A folder can show its first app's icon instead of a little grid. A tap opens
-  that app; a swipe up opens the folder. It's switched on in the folder's menu.
+- **Long-press menus.** Holding an icon opens a small menu beside it, as in a classic launcher:
+  first the app's own shortcuts (such as *New message* or *New note*), then what can be done with
+  it. This works the same on the home screen, in the dock, in the drawer and inside folders.
+  Moving the finger to drag the icon closes the menu.
+- **Folders.** A folder opens as a card of its apps over the home screen, with its name at the top
+  and a ⋮ menu to rename it, make it a cover folder or remove it. Holding an app inside offers
+  *Remove from folder*. A cover folder shows its first app's icon instead of a little grid: a tap
+  opens that app and a swipe up opens the folder.
+- **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them.
 - **Widgets.** A widget takes as many cells as its size needs. Its menu changes its width and
   height in cells. Widgets that have their own setup screen (a weather place, a notes widget's
   note) open it first, and backing out of it leaves the widget out.
@@ -55,7 +62,11 @@ Every app, opened by swiping up.
 ### Icons
 - **Colourful GrapheneOS icons.** GrapheneOS's own apps have a dark symbol on white. Vela turns
   them around: the symbol in white on a colour of its own.
-- **Icon shape** follows the shape chosen in the system's Wallpaper & style.
+- **Icon shape** follows the shape chosen in the system's Wallpaper & style, everywhere in Vela.
+  Since Android 16 that picker asks the home app which shapes it offers and tells it the choice,
+  so Vela answers it the way the phone's own launcher does, and redraws every icon in that shape.
+  Its *App names* switch is the same as Vela's own. Folder backgrounds are round with round shapes
+  and rounded squares with squarer ones.
 - **Colours** come from the system and the wallpaper, light or dark with the system theme.
 
 ### The feed panel
@@ -133,7 +144,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Pages, page dots and dock | `ui/HomeSurface.kt` |
 | One page's grid: tiles, dragging, dropping, folding | `ui/HomeGrid.kt`, `ui/TileGestures.kt` |
 | Where things go on the grid, grid changes, folders | `data/HomeLayout.kt` |
-| Long-press menus, folders, widget size, widget placeholders | `ui/HomeSheets.kt` |
+| Long-press menus, the open folder, page and size dialogs, widget placeholders | `ui/HomeMenus.kt`, `ui/Popups.kt` |
 | Naming dialogs (apps, folders, tabs) | `ui/AppDialogs.kt` |
 | The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
 | Drawer tabs screen | `ui/TabEditor.kt` |
@@ -144,7 +155,9 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Home settings | `ui/SettingsScreen.kt` |
 | Saved layout and settings, backups | `data/Prefs.kt`, `data/LauncherState.kt`, `util/BackupArchive.kt` |
 | Data types | `data/Models.kt` |
-| Colourful GrapheneOS icons, icon shape | `util/ColoredIcons.kt`, `ui/IconShape.kt` |
+| Colourful GrapheneOS icons | `util/ColoredIcons.kt` |
+| Icon shapes, drawing icons in them | `ui/IconShape.kt`, `util/IconRenderer.kt` |
+| Answering Wallpaper & style (icon shape, app names) | `LauncherCustomizationProvider.kt` |
 | The family look: theme, cards, headings, top bar, search bar | `ui/theme/Theme.kt`, `ui/Components.kt` |
 | Messages shown in the phone's language | `ui/UiText.kt`, `res/values/strings.xml` |
 | "Make Vela your home app" prompt | `util/HomeRole.kt` |

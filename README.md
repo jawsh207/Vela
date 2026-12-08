@@ -15,11 +15,16 @@ gesture away.
 - **Drag and drop everywhere.** A long press lifts an icon: drop it on a free cell, on another icon
   to fold the two into a folder, or on the trash can to remove it. The same works from the drawer
   onto the desktop and between the desktop and the dock.
-- **Folders.** A folder opens on tap. Rename it, choose a cover (the folder then shows its first
-  app's icon and launches it on tap, with a swipe up for the contents), or remove it. A folder keeps
-  its last app rather than disbanding, and an empty one disappears.
-- **A dock you arrange.** Three to eight slots, each an app or a folder. Reorder by dragging, drop
-  an icon on another to fold them, or move icons between the dock and the desktop.
+- **Long-press menus.** Holding any icon (home screen, dock, drawer, inside a folder) opens a small
+  menu beside it, as in a classic launcher: the app's own shortcuts first (*New message*, *New
+  note*), then its actions. Picking the icon up to move it closes the menu.
+- **Folders.** A folder opens as a card of its apps over the home screen. Its ⋮ menu renames it,
+  makes it a cover folder (it then shows its first app's icon and launches it on tap, with a swipe
+  up for the contents), or removes it; holding an app inside offers *Remove from folder*. A folder
+  keeps its last app rather than disbanding, and an empty one disappears.
+- **A dock you arrange.** Three to eight slots, each an app or a folder, sitting on the wallpaper
+  at home screen size. Reorder by dragging, drop an icon on another to fold them, or move icons
+  between the dock and the desktop.
 - **Home settings.** Long-press an empty spot, or the gear beside the drawer's search bar. Grid
   size, notification dots, app names, new apps on the home screen, drawer tabs, the feed, gestures,
   rotation, the home screen lock, and backup and restore all live here. Changing the grid never removes anything: each item keeps its cell if it still fits,
@@ -58,8 +63,9 @@ gesture away.
   height in cells.
 - **Looks like the rest of the family.** Settings, sheets and lists use the same grouped cards,
   headings, search bar and colours as Calendar, Contacts, Dialtone and Notes.
-- **Icons.** Icons follow the icon shape set in the system, including a lettered fallback for apps
-  with no icon. Apps that ship a dark symbol on a white tile are redrawn in white on the app's own
+- **Icons.** Every icon (home screen, dock, drawer, folders, shortcuts) takes the shape picked in
+  Wallpaper & style, which asks Vela for its shapes the way it asks the phone's own launcher; its
+  *App names* switch works too. Older, non-adaptive icons sit on a white tile of the same shape. Apps that ship a dark symbol on a white tile are redrawn in white on the app's own
   colour so the home screen reads as a set.
 - **Backup and restore.** One `.zip` through the system file picker: layout, folders, pages, dock,
   widgets, grid, tabs, feeds with read and starred stories, renames and hidden apps, and every

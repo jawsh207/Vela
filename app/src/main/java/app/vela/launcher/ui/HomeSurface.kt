@@ -7,6 +7,7 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
@@ -114,6 +115,8 @@ fun HomeSurface(
     onLaunchShortcut: (HomeItem) -> Unit = {},
     /** A pinned shortcut's icon, when the app still publishes it. */
     shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
+    /** A tile or dock icon was picked up to move, so any long-press menu should close. */
+    onDragBegan: () -> Unit = {},
 ) {
     val pagerState = rememberPagerState(
         initialPage = currentPage.coerceIn(0, pages - 1),
@@ -183,6 +186,7 @@ fun HomeSurface(
                         widget = widget,
                         onLaunchShortcut = onLaunchShortcut,
                         shortcutIcon = shortcutIcon,
+                        onDragBegan = onDragBegan,
                         dragPoint = if (index == currentPage) {
                             dockCarry?.pointer ?: externalDragPoint
                         } else {
@@ -278,6 +282,7 @@ fun HomeSurface(
                     },
                     showDots = showDots,
                     dots = dots,
+                    onDragBegan = onDragBegan,
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -303,7 +308,7 @@ fun HomeSurface(
 }
 
 /**
- * A light vertical scrim over the system wallpaper. The wallpaper itself is drawn by the window
+ * A light scrim over the top and bottom of the system wallpaper. The wallpaper itself is drawn by the window
  * (`windowShowWallpaper` in the theme), the only way an ordinary app can show it since Android 14:
  * the wallpaper read APIs now throw. This also means a live wallpaper, or one changed in the system
  * picker, appears without the launcher reloading anything.
@@ -315,9 +320,12 @@ private fun WallpaperBackdrop() {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.40f),
-                    0.5f to Color.Black.copy(alpha = 0.18f),
-                    1f to Color.Black.copy(alpha = 0.62f),
+                    // Just enough at the top for the status bar and at the bottom for the dock's
+                    // icons and names, as classic launchers do; the middle is the wallpaper itself.
+                    0f to Color.Black.copy(alpha = 0.22f),
+                    0.2f to Color.Transparent,
+                    0.75f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.32f),
                 ),
             ),
     )
@@ -334,7 +342,13 @@ private fun shownDockSlots(slots: List<DockSlot>, appsByKey: Map<String, AppEntr
     }
 
 /** Icons shrink once the dock holds more than five slots; the fold circles shrink with them. */
-private fun dockIconSize(count: Int): Dp = if (count <= 5) 40.dp else 32.dp
+/** Dock icons are as big as the home screen's, as in a classic launcher, a little smaller when many. */
+private fun dockIconSize(count: Int): Dp = when {
+    count <= 4 -> 54.dp
+    count == 5 -> 50.dp
+    count == 6 -> 44.dp
+    else -> 38.dp
+}
 
 /**
  * The dock slot whose icon is under ([x], [y]), or null in the gaps between icons or outside the
@@ -414,6 +428,7 @@ private fun Dock(
     onDropOnGrid: (String) -> Unit,
     showDots: Boolean,
     dots: Set<String>,
+    onDragBegan: () -> Unit,
 ) {
     val shown = shownDockSlots(slots, appsByKey)
     val iconSize = dockIconSize(shown.size)
@@ -443,14 +458,19 @@ private fun Dock(
         return -1
     }
 
+    // The classic dock: icons straight on the wallpaper, no bar behind them. Tapping the space
+    // between them still opens the drawer.
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (shown.size <= 5) 64.dp else 58.dp)
+            .height(iconSize + 24.dp)
             .onGloballyPositioned { rowBounds = it.boundsInRoot() }
-            .clickable(onClick = onOpenDrawer),
-        shape = CircleShape,
-        color = searchBarColor().copy(alpha = 0.94f),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onOpenDrawer,
+            ),
+        color = Color.Transparent,
     ) {
         Row(
             Modifier
@@ -463,7 +483,7 @@ private fun Dock(
                     text = stringResource(R.string.loading_apps),
                     modifier = Modifier.padding(start = 18.dp),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color.White.copy(alpha = 0.8f),
                 )
             }
             shown.forEachIndexed { index, slot ->
@@ -525,6 +545,7 @@ private fun Dock(
                                     onTap = onTap,
                                     onLongPress = { onLongPress(slot) },
                                     onDragStart = {
+                                        onDragBegan()
                                         dragId = slot.id
                                         pointer = null
                                         foldIndex = -1

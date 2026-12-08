@@ -106,6 +106,8 @@ fun HomeGrid(
     onLaunchShortcut: (HomeItem) -> Unit = {},
     /** A pinned shortcut's icon, when the app still publishes it. */
     shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
+    /** A tile was picked up to move: its long-press menu should close, as in other launchers. */
+    onDragBegan: () -> Unit = {},
 ) {
     val dropItem by rememberUpdatedState(onDropItem)
     val longPressItem by rememberUpdatedState(onLongPressItem)
@@ -335,6 +337,7 @@ fun HomeGrid(
                         else -> ({ item.appKey?.let(appsByKey::get)?.let(onLaunch) })
                     }
                     val startDrag = {
+                        onDragBegan()
                         dragId = item.id
                         dragDx = 0f
                         dragDy = 0f
@@ -543,17 +546,19 @@ private fun HomeCell(
 /** A folder's tile: a small grid of the first apps inside it. */
 @Composable
 internal fun FolderTile(apps: List<AppEntry>, iconSize: Dp) {
+    // The classic folder icon: a light disc (or rounded square, to go with squarer icon shapes)
+    // with up to four small icons inside, the platform launcher's pairing of shapes.
     Surface(
         modifier = Modifier.size(iconSize),
-        shape = rememberSystemIconShape(),
-        color = searchBarColor().copy(alpha = 0.86f),
+        shape = rememberFolderShape(),
+        color = searchBarColor().copy(alpha = 0.9f),
     ) {
         val visible = apps.take(4)
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(if (apps.size <= 1) 0.dp else 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+                .padding(if (apps.size <= 1) 0.dp else iconSize * 0.2f),
+            verticalArrangement = Arrangement.spacedBy(iconSize * 0.06f),
         ) {
             if (visible.size <= 1) {
                 visible.firstOrNull()?.let { app ->
@@ -565,7 +570,7 @@ internal fun FolderTile(apps: List<AppEntry>, iconSize: Dp) {
                         Modifier
                             .weight(1f)
                             .fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(iconSize * 0.06f),
                     ) {
                         row.forEach { app ->
                             AppIcon(app, Modifier.weight(1f).fillMaxHeight())
