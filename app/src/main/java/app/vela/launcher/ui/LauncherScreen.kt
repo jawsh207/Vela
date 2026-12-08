@@ -8,6 +8,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -193,6 +195,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
     val ghostHalfPx = with(density) { 28.dp.toPx() }
     val iconPx = with(density) { 56.dp.toPx() }.roundToInt()
 
+    // The small buzz a long press gives in every launcher, as a menu opens under the finger.
+    val haptics = LocalHapticFeedback.current
+    fun buzz() = haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+
     fun toast(text: UiText) {
         Toast.makeText(context, text.resolve(context), Toast.LENGTH_SHORT).show()
     }
@@ -303,6 +309,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 overlayReturnsToSettings = false
             }
             renamingApp != null -> renamingApp = null
+            tabsFor != null -> tabsFor = null
+            movePageFor != null -> movePageFor = null
+            resizeFor != null -> resizeFor = null
+            renameFolderFor != null -> renameFolderFor = null
             folderAppMenu != null -> folderAppMenu = null
             folderTargetId != null -> folderTargetId = null
             dockFolderId != null -> dockFolderId = null
@@ -404,7 +414,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
             pages = pageCount,
             pagerState = pagerState,
             onLaunch = { entry -> launch(entry) },
-            onLongPressDock = { slot -> dockSheetTarget = slot },
+            onLongPressDock = { slot ->
+                buzz()
+                dockSheetTarget = slot
+            },
             onReorderDock = vm::moveDockSlotTo,
             onFoldDock = vm::foldDockSlots,
             onOpenDockFolder = { slot -> dockFolderId = slot.id },
@@ -417,8 +430,14 @@ private fun LauncherContent(vm: LauncherViewModel) {
             onOpenDrawer = { openDrawer() },
             onOpenFolder = { item -> folderTargetId = item.id },
             onDropItem = vm::dropHomeItem,
-            onLongPressItem = { item -> itemMenuId = item.id },
-            onLongPressEmpty = { homeMenuOpen = true },
+            onLongPressItem = { item ->
+                buzz()
+                itemMenuId = item.id
+            },
+            onLongPressEmpty = {
+                buzz()
+                homeMenuOpen = true
+            },
             onDoubleTapEmpty = { if (settings.doubleTapLock) lockScreen() },
             onRemoveItem = { id ->
                 if (!vm.refuseWhenLocked()) {
@@ -561,7 +580,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onAddTab = { name -> vm.addTab(name, select = true) },
                     onOpenSettings = { openOverlay(Overlay.SETTINGS, fromSettings = false) },
                     onLaunch = { entry -> launch(entry) },
-                    onLongPressApp = { app -> appSheetTarget = app },
+                    onLongPressApp = { app ->
+                        buzz()
+                        appSheetTarget = app
+                    },
                     onDragStart = { app, position ->
                         appSheetTarget = null
                         if (!homeLocked) {
@@ -666,7 +688,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
-                    onLongPressApp = { app -> folderAppMenu = app },
+                    onLongPressApp = { app ->
+                        buzz()
+                        folderAppMenu = app
+                    },
                     onSetSmart = { smart ->
                         // Loom closes the folder when cover mode changes, so the new look shows.
                         folderTargetId = null
@@ -690,7 +715,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
-                    onLongPressApp = { app -> folderAppMenu = app },
+                    onLongPressApp = { app ->
+                        buzz()
+                        folderAppMenu = app
+                    },
                     onSetSmart = { smart ->
                         dockFolderId = null
                         vm.updateDockFolder(id) { folder -> folder.copy(smart = smart) }

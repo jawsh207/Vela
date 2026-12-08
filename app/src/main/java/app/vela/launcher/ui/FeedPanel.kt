@@ -10,6 +10,9 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.derivedStateOf
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
@@ -686,13 +689,26 @@ private fun FeedImage(url: String?, modifier: Modifier) {
     LaunchedEffect(url) {
         if (bitmap == null) bitmap = RemoteImages.load(url)
     }
-    val image = bitmap ?: return
-    Image(
-        bitmap = image,
-        contentDescription = null,
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        contentScale = ContentScale.Crop,
+    // The space is held from the start and the picture fades into it, so text beside or under a
+    // picture never jumps when it arrives. A picture already in memory shows at once.
+    val alreadyLoaded = remember(url) { bitmap != null }
+    val shown by animateFloatAsState(
+        targetValue = if (bitmap != null) 1f else 0f,
+        animationSpec = if (alreadyLoaded) snap() else tween(220),
+        label = "feedImage",
     )
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        bitmap?.let { image ->
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = shown },
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

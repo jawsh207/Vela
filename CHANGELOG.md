@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Icon shapes now really follow Wallpaper & style, the way Loom's do, and change as soon as a new
+  shape is picked.
+- A long-press menu stays where it opened and closes at the first touch outside it, instead of
+  moving to that touch.
+- Long-pressing gives a small buzz, as in other launchers.
+- Swiping between home screen pages follows the finger and settles smoothly; before, pages flipped
+  with no animation.
+- A quick flick now opens or closes the drawer and the feed, or turns the page, even when short,
+  and the slide carries on at the finger's speed.
+- Icons glide into place when dropped, instead of jumping back for a moment first.
+- Dragging icons, opening the drawer and sliding the feed no longer redraw the whole home screen
+  on every frame, so they run more smoothly.
+- Dock icons are exactly the home screen's size.
+- Feed pictures fade in without pushing the text around, and are loaded at screen size, using far
+  less memory; very large downloads are skipped.
+- Pressing Home closes the small dialogs a menu opens.
+
 ## 0.2.1
 
 - Icons now take the shape picked in Wallpaper & style, everywhere: home screen, dock, drawer,

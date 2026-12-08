@@ -24,7 +24,8 @@ the bottom.
 - **Long-press menus.** Holding an icon opens a small menu beside it, as in a classic launcher:
   first the app's own shortcuts (such as *New message* or *New note*), then what can be done with
   it. This works the same on the home screen, in the dock, in the drawer and inside folders.
-  Moving the finger to drag the icon closes the menu.
+  The phone gives a small buzz as the menu opens, and moving the finger to drag the icon closes
+  it. A touch anywhere outside the menu closes it too.
 - **Folders.** A folder opens as a card of its apps over the home screen, with its name at the top
   and a ⋮ menu to rename it, make it a cover folder or remove it. Holding an app inside offers
   *Remove from folder*. A cover folder shows its first app's icon instead of a little grid: a tap
@@ -62,11 +63,13 @@ Every app, opened by swiping up.
 ### Icons
 - **Colourful GrapheneOS icons.** GrapheneOS's own apps have a dark symbol on white. Vela turns
   them around: the symbol in white on a colour of its own.
-- **Icon shape** follows the shape chosen in the system's Wallpaper & style, everywhere in Vela.
-  Since Android 16 that picker asks the home app which shapes it offers and tells it the choice,
-  so Vela answers it the way the phone's own launcher does, and redraws every icon in that shape.
-  Its *App names* switch is the same as Vela's own. Folder backgrounds are round with round shapes
-  and rounded squares with squarer ones.
+- **Icon shape** follows the shape chosen in the system's Wallpaper & style, everywhere in Vela,
+  the same way Loom does. The picker applies its choice to Android itself; Vela reads it through
+  its own copy of the system's resources (the only copy that shows the choice) and redraws every
+  icon as soon as Android says it changed, or when you come back to the home screen. Newer
+  versions of the picker instead ask the home app which shapes it offers and tell it the choice;
+  Vela answers those too, and their *App names* switch is the same as Vela's own. Folder
+  backgrounds are round with round shapes and rounded squares with squarer ones.
 - **Colours** come from the system and the wallpaper, light or dark with the system theme.
 
 ### The feed panel

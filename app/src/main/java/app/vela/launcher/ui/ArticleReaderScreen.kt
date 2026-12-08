@@ -5,6 +5,9 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
@@ -408,11 +411,18 @@ private fun ReaderImage(
     modifier: Modifier,
 ) {
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(RemoteImages.cached(url)) }
+    // A picture that arrives while reading fades in rather than appearing in one frame.
+    val appear = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
     LaunchedEffect(url) {
         if (bitmap == null) bitmap = RemoteImages.load(url)
+        if (bitmap != null) appear.animateTo(1f, tween(220))
     }
     val image = bitmap ?: return
-    Column(modifier.padding(top = 12.dp)) {
+    Column(
+        modifier
+            .padding(top = 12.dp)
+            .graphicsLayer { alpha = appear.value },
+    ) {
         Image(
             bitmap = image,
             contentDescription = alt,

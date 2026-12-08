@@ -64,9 +64,11 @@ gesture away.
 - **Looks like the rest of the family.** Settings, sheets and lists use the same grouped cards,
   headings, search bar and colours as Calendar, Contacts, Dialtone and Notes.
 - **Icons.** Every icon (home screen, dock, drawer, folders, shortcuts) takes the shape picked in
-  Wallpaper & style, which asks Vela for its shapes the way it asks the phone's own launcher; its
-  *App names* switch works too. Older, non-adaptive icons sit on a white tile of the same shape. Apps that ship a dark symbol on a white tile are redrawn in white on the app's own
-  colour so the home screen reads as a set.
+  Wallpaper & style, the way Loom's do: Vela reads the shape the picker applies to the system and
+  redraws its icons as soon as it changes, and also answers newer pickers that ask the home app
+  for its shapes directly. Older, non-adaptive icons sit on a white tile of the same shape.
+  Apps that ship a dark symbol on a white tile are redrawn in white on the app's own colour so the
+  home screen reads as a set.
 - **Backup and restore.** One `.zip` through the system file picker: layout, folders, pages, dock,
   widgets, grid, tabs, feeds with read and starred stories, renames and hidden apps, and every
   setting. Android ties a placed widget to the install that created it, so restored widgets come
