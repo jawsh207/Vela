@@ -76,8 +76,9 @@ gesture away.
   widgets, grid, tabs, feeds with read and starred stories, renames and hidden apps, and every
   setting. Android ties a placed widget to the install that created it, so restored widgets come
   back as placeholders you tap once to set up.
-- **First run.** If Vela isn't the home app yet it asks once, with a button that opens the system's
-  home-app picker.
+- **First run.** If Vela isn't the home app yet it asks once, with a button that opens Android's
+  "set as default home app" dialog. If Android won't show that dialog (it stops after it has been
+  turned down a few times), the button opens Settings' Default apps page instead.
 
 ## Requirements
 

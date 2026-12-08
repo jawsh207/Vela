@@ -44,6 +44,10 @@ the bottom.
   notifications. Both need Vela's accessibility service, because Android only lets accessibility
   services do these.
 - **Rotation.** Off by default on phones; tablets always turn.
+- **Becoming the home app.** On first start, if Vela isn't the home app, it asks once. Its button
+  opens Android's own dialog for choosing the home app. Android only shows that dialog to an app
+  that waits for the answer, and stops showing it after it has been turned down a few times; then
+  the button opens Settings' Default apps page instead.
 
 ### The app drawer
 Every app, opened by swiping up.
