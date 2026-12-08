@@ -1,12 +1,18 @@
+/**
+ * The home screen as a whole: the desktop and dock, the feed that slides in from the left, the
+ * drawer that slides up, and the pages and menus laid over them.
+ *
+ * This file only arranges things and passes on what the person did. What is shown and every change
+ * to it lives in [LauncherViewModel]; the drawer's slide is [DrawerSlide], and placing widgets is
+ * [WidgetBinder]. The state kept here is only which panel or menu is open right now.
+ */
 package app.vela.launcher.ui
 
 import android.Manifest
-import android.app.Activity
-import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -16,275 +22,123 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import app.vela.launcher.Graph
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.vela.launcher.R
 import app.vela.launcher.VelaAccessibilityService
 import app.vela.launcher.VelaNotificationListener
-import app.vela.launcher.data.AgendaItem
 import app.vela.launcher.data.AppEntry
-import app.vela.launcher.data.AppShortcut
 import app.vela.launcher.data.DockSlot
-import app.vela.launcher.data.DrawerTab
-import app.vela.launcher.data.DropResult
 import app.vela.launcher.data.FeedItem
-import app.vela.launcher.data.FeedSource
-import app.vela.launcher.data.GridConfig
-import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
+import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.data.dockAppKeys
-import app.vela.launcher.data.dockDefaults
-import app.vela.launcher.data.firstFreeCell
-import app.vela.launcher.data.removeFolderApp
-import app.vela.launcher.data.resolveHomeDrop
-import app.vela.launcher.feed.FeedDiscovery
-import app.vela.launcher.feed.FeedRefreshScheduler
-import app.vela.launcher.feed.Opml
 import app.vela.launcher.ui.theme.VelaTheme
-import app.vela.launcher.util.BackupArchive
-import app.vela.launcher.util.TextFiles
-import app.vela.launcher.util.hostOf
+import app.vela.launcher.util.LaunchSource
 import app.vela.launcher.util.isDefaultHome
-import app.vela.launcher.util.requestDefaultHome
 import app.vela.launcher.util.launchApp
 import app.vela.launcher.util.launchShortcut
 import app.vela.launcher.util.openAppInfo
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
-import kotlin.math.ceil
-import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import app.vela.launcher.util.requestDefaultHome
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
+/** Which full page is laid over the home screen. */
 private enum class Overlay { NONE, TABS, SOURCES, SETTINGS }
-
-/** Where a widget that is being bound should end up. */
-private sealed interface WidgetTarget {
-    data object Feed : WidgetTarget
-    data object Home : WidgetTarget
-}
-
-private const val WIDGET_HOST_ID = 0x56454C41
-
-/**
- * How much of the drawer must still be showing for a downward pull to be forgiven as a nudge
- * rather than taken as a close: a couple of percent, so any deliberate drag closes it.
- */
-private const val DrawerAtRestFraction = 0.98f
-
-/**
- * The drawer's slide, held in one place: how much of it is on screen, 0 shut to 1 fully open, and
- * the one thing both gestures that move it write to.
- *
- * A finger moves it in pixels and this does the conversion, so neither gesture needs to know where
- * the other left off or carry a starting fraction of its own: every drag simply carries on from the
- * fraction the drawer already has, and every drag ends by settling it. That is what keeps an
- * interrupted or overlapping gesture from stranding the drawer part way.
- */
-private class DrawerSlide(private val scope: CoroutineScope) {
-    /** 0 shut, 1 fully open. The only state that decides where the drawer is. */
-    var fraction by mutableFloatStateOf(0f)
-        private set
-
-    /** True while the drawer is open or on its way open; false while it is on its way out. */
-    var isOpen by mutableStateOf(false)
-        private set
-
-    /** True from a drag's first movement until that drag has settled the drawer. */
-    private var dragging = false
-
-    /** Where the drawer was when a finger took it: tells a nudge from a pull that caught a close. */
-    private var dragStart = 0f
-    private var job: Job? = null
-
-    /** A finger moved the drawer by [dropPx] vertical pixels on a [heightPx] tall screen. */
-    fun drag(dropPx: Float, heightPx: Float) {
-        if (!dragging) {
-            dragging = true
-            dragStart = fraction
-            // The finger owns the position now: stop the slide that was still running.
-            job?.cancel()
-        }
-        fraction = (fraction - dropPx / heightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-    }
-
-    /** The finger left at [velocityY] px/s, downward positive: finish open or shut from here. */
-    fun endDrag(velocityY: Float) {
-        if (!dragging) return
-        val from = fraction
-        val keepOpen = when {
-            // An open drawer stays unless it was pulled away or flicked down.
-            isOpen -> from > DrawerAtRestFraction && velocityY < 900f
-            // An opening gesture from shut needs a twelfth of the screen, as it always has.
-            dragStart <= 0.002f -> from > 0.12f
-            // A drag that caught the drawer on its way out opens it only by dragging it back up.
-            else -> from > DrawerAtRestFraction || (from > dragStart && from > 0.12f)
-        }
-        settle(keepOpen)
-    }
-
-    /** Slide fully open from wherever it is. */
-    fun open() = settle(true)
-
-    /** Slide fully shut from wherever it is. */
-    fun close() = settle(false)
-
-    private fun settle(targetOpen: Boolean) {
-        val from = fraction
-        dragging = false
-        isOpen = targetOpen
-        job?.cancel()
-        job = scope.launch {
-            animate(
-                initialValue = from,
-                targetValue = if (targetOpen) 1f else 0f,
-                animationSpec = if (targetOpen) {
-                    // Critically damped: an overshoot would read as a bounce at the top of the slide.
-                    spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
-                } else {
-                    tween(220)
-                },
-            ) { value, _ -> fraction = value }
-        }
-    }
-}
 
 /** Loom's five reader text sizes. */
 private val FEED_TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f, 1.5f)
 
-/**
- * Root of the launcher UI. Owns the panel states (which sheet is open, how far the feed has been
- * dragged) and the widget host, and wires the data layer to the screens.
- */
+/** Root of the launcher UI: the theme around [LauncherContent]. */
 @Composable
-fun LauncherScreen(graph: Graph) {
+fun LauncherScreen() {
     VelaTheme {
-        LauncherContent(graph)
+        LauncherContent(viewModel())
     }
 }
 
 @Composable
-private fun LauncherContent(graph: Graph) {
+private fun LauncherContent(vm: LauncherViewModel) {
     val context = LocalContext.current
     val activity = LocalActivity.current
+    val view = LocalView.current
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
-    var tabs by remember { mutableStateOf<List<DrawerTab>>(emptyList()) }
-    var sources by remember { mutableStateOf<List<FeedSource>>(emptyList()) }
-    var activeTabId by remember { mutableStateOf<String?>(null) }
-    var widgetId by remember { mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID) }
-    var widgetError by remember { mutableStateOf<String?>(null) }
-    var homeItems by remember { mutableStateOf<List<HomeItem>>(emptyList()) }
-    var homePages by remember { mutableStateOf(1) }
-    var dockSlots by remember { mutableStateOf<List<DockSlot>>(emptyList()) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val layout by vm.layout.collectAsStateWithLifecycle()
+    val apps by vm.apps.collectAsStateWithLifecycle()
+    val appsByKey by vm.appsByKey.collectAsStateWithLifecycle()
+    val profiles by vm.profiles.collectAsStateWithLifecycle()
+    val homeLocked by vm.homeLocked.collectAsStateWithLifecycle()
+    val feedState by vm.feed.collectAsStateWithLifecycle()
+    val marks by vm.marks.collectAsStateWithLifecycle()
+    val agenda by vm.agenda.collectAsStateWithLifecycle()
+    val hasCalendar by vm.hasCalendar.collectAsStateWithLifecycle()
+    val packagesRevision by vm.packagesRevision.collectAsStateWithLifecycle()
+    val shortcutIcons by vm.shortcutIcons.collectAsStateWithLifecycle()
+    val notifiedPackages by VelaNotificationListener.packages.collectAsStateWithLifecycle()
+
     var currentPage by remember { mutableStateOf(0) }
+    val pageCount = layout.pageCount
+    val grid = layout.grid
+    val binder = rememberWidgetBinder(vm, currentPage, grid)
 
-    var grid by remember { mutableStateOf(GridConfig()) }
-    var labels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var hiddenKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var doubleTapLock by remember { mutableStateOf(true) }
-    var swipeDownNotifications by remember { mutableStateOf(true) }
-    var rotateHome by remember { mutableStateOf(false) }
-    var showHomeLabels by remember { mutableStateOf(true) }
-    var feedEnabled by remember { mutableStateOf(false) }
-    var feedLargeImages by remember { mutableStateOf(false) }
-    var feedTextSize by remember { mutableStateOf(1) }
-    var feedRefreshMinutes by remember { mutableStateOf(180) }
-    var feedWidgetHeight by remember { mutableStateOf(0) }
-    var feedWidgetFirst by remember { mutableStateOf(false) }
-    var feedKeepDays by remember { mutableStateOf(30) }
-    var feedWifiOnly by remember { mutableStateOf(false) }
-    var notificationDots by remember { mutableStateOf(true) }
-    var notificationAccess by remember {
-        mutableStateOf(VelaNotificationListener.isEnabled(context))
-    }
-    var showHomePrompt by remember { mutableStateOf(false) }
-    var starredArticles by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var readArticles by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var homeLocked by remember { mutableStateOf(false) }
-    var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
-
-    // The drawer's slide, 0 shut to 1 open: the one place its position lives, whichever gesture
-    // moved it and whichever direction it went.
+    // Which panel, page or menu is open. Nothing else about the home screen is kept here.
     val drawer = remember(scope) { DrawerSlide(scope) }
     var drawerDrag by remember { mutableStateOf<DrawerDrag?>(null) }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    // The dock's bounds, so an upward swipe that starts on it is not taken for the drawer's.
-    var dockBounds by remember { mutableStateOf(Rect.Zero) }
-    // The drawer slides away while one of its shortcuts is being carried to the desktop, but stays
-    // composed so the gesture that started on its tile keeps receiving moves.
-    val drawerSlide by animateFloatAsState(
-        targetValue = if (drawerDrag != null) 1f else 0f,
-        animationSpec = tween(150),
-        label = "drawerSlide",
-    )
-    val ghostHalfPx = with(LocalDensity.current) { 28.dp.toPx() }
+    var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
+    val feedAnim = remember { Animatable(0f) }
+    val feedDrag = remember { mutableStateOf<Float?>(null) }
     var readerArticle by remember { mutableStateOf<FeedItem?>(null) }
     var overlay by remember { mutableStateOf(Overlay.NONE) }
-    // Drawer tabs and feed sources open from inside Home settings; backing out returns there.
     var overlayReturnsToSettings by remember { mutableStateOf(false) }
     var appSheetTarget by remember { mutableStateOf<AppEntry?>(null) }
     var dockSheetTarget by remember { mutableStateOf<DockSlot?>(null) }
@@ -293,123 +147,52 @@ private fun LauncherContent(graph: Graph) {
     var folderTargetId by remember { mutableStateOf<String?>(null) }
     var dockFolderId by remember { mutableStateOf<String?>(null) }
     var itemMenuId by remember { mutableStateOf<String?>(null) }
-    var drawerShortcuts by remember { mutableStateOf<List<AppShortcut>>(emptyList()) }
-    var tileShortcuts by remember { mutableStateOf<List<AppShortcut>>(emptyList()) }
     var homeMenuOpen by remember { mutableStateOf(false) }
+    var promptDismissed by remember { mutableStateOf(false) }
+    var notificationAccess by remember { mutableStateOf(VelaNotificationListener.isEnabled(context)) }
+    var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
+    var menuShortcuts by remember { mutableStateOf(emptyList<app.vela.launcher.data.AppShortcut>()) }
+    // Where the last touch went down, so a launched app grows out of the icon that was touched.
+    var lastTouch by remember { mutableStateOf<Offset?>(null) }
 
-    var agenda by remember { mutableStateOf<List<AgendaItem>>(emptyList()) }
-    var hasCalendar by remember { mutableStateOf(graph.agenda.hasCalendarPermission()) }
-    // Bumped on every install, update or removal, so screens that list apps re-read their data.
-    var packagesRevision by remember { mutableIntStateOf(0) }
+    val drawerSlide by animateFloatAsState(
+        targetValue = if (drawerDrag != null) 1f else 0f,
+        animationSpec = tween(150),
+        label = "drawerSlide",
+    )
+    val ghostHalfPx = with(density) { 28.dp.toPx() }
+    val iconPx = with(density) { 56.dp.toPx() }.roundToInt()
 
-    val feedAnim = remember { Animatable(0f) }
-    val feedDrag = remember { mutableStateOf<Float?>(null) }
-    val feedState by graph.feedStore.state.collectAsState()
-    val notifiedPackages by VelaNotificationListener.packages.collectAsState()
+    fun toast(text: UiText) {
+        Toast.makeText(context, text.resolve(context), Toast.LENGTH_SHORT).show()
+    }
 
-    val displayApps = remember(apps, labels) {
-        apps.map { app -> labels[app.key]?.let { app.copy(label = it) } ?: app }
-    }
-    val appsByKey = remember(displayApps) { displayApps.associateBy { it.key } }
-    val tileMenuApp = itemMenuId?.let { id ->
-        homeItems.firstOrNull { it.id == id }?.appKey?.let(appsByKey::get)
-    }
-    val pageCount = maxOf(homePages, (homeItems.maxOfOrNull { it.page } ?: 0) + 1)
+    LaunchedEffect(vm) { vm.messages.collect { toast(it) } }
 
-    // ---- data -------------------------------------------------------------------------------
-    LaunchedEffect(graph) { apps = graph.apps.load() }
-    // A launcher has to show an app the moment it is installed. The system reports every install,
-    // removal, update and profile change here; the whole list is reloaded from scratch each time,
-    // so the drawer, the dock and the widget picker never wait for a restart.
-    DisposableEffect(graph) {
-        val watcher = graph.apps.watchChanges {
-            packagesRevision++
-            scope.launch { apps = graph.apps.load(force = true) }
-        }
-        onDispose { watcher.close() }
-    }
-    LaunchedEffect(graph) { graph.prefs.tabs.collect { tabs = it } }
-    LaunchedEffect(graph) { graph.prefs.feeds.collect { sources = it } }
-    LaunchedEffect(graph) { graph.prefs.activeTabId.collect { activeTabId = it } }
-    LaunchedEffect(graph) { graph.prefs.widgetId.collect { widgetId = it } }
-    LaunchedEffect(graph) { graph.prefs.homeItems.collect { homeItems = it } }
-    LaunchedEffect(graph) { graph.prefs.homePages.collect { homePages = it } }
-    LaunchedEffect(graph) { graph.prefs.dockSlots.collect { dockSlots = it } }
-    LaunchedEffect(displayApps, grid.dock, dockSlots) {
-        if (dockSlots.isEmpty() && displayApps.isNotEmpty()) {
-            graph.prefs.seedDock(dockDefaults(displayApps, grid.dock).map { it.key })
-        } else if (dockSlots.size > grid.dock) {
-            graph.prefs.setDockSlots(dockSlots.take(grid.dock))
-        }
-    }
-    LaunchedEffect(graph, configuration.screenWidthDp, configuration.screenHeightDp) {
-        graph.prefs.ensureDefaultGrid(
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+        vm.ensureDefaultGrid(
             configuration.screenWidthDp,
             configuration.screenHeightDp,
             configuration.smallestScreenWidthDp,
         )
     }
-    LaunchedEffect(graph) { graph.prefs.grid.collect { grid = it } }
-    LaunchedEffect(graph) { graph.prefs.labels.collect { labels = it } }
-    LaunchedEffect(graph) { graph.prefs.hiddenKeys.collect { hiddenKeys = it } }
-    LaunchedEffect(graph) { graph.prefs.doubleTapLock.collect { doubleTapLock = it } }
-    LaunchedEffect(graph) {
-        graph.prefs.swipeDownNotifications.collect { swipeDownNotifications = it }
-    }
-    LaunchedEffect(graph) { graph.prefs.rotateHome.collect { rotateHome = it } }
-    LaunchedEffect(graph) { graph.prefs.showHomeLabels.collect { showHomeLabels = it } }
-    LaunchedEffect(graph) { graph.prefs.feedEnabled.collect { feedEnabled = it } }
-    LaunchedEffect(graph) { graph.prefs.feedLargeImages.collect { feedLargeImages = it } }
-    LaunchedEffect(graph) { graph.prefs.feedTextSize.collect { feedTextSize = it } }
-    LaunchedEffect(graph) { graph.prefs.feedRefreshMinutes.collect { feedRefreshMinutes = it } }
-    LaunchedEffect(graph) { graph.prefs.feedWidgetHeight.collect { feedWidgetHeight = it } }
-    LaunchedEffect(graph) { graph.prefs.feedWidgetFirst.collect { feedWidgetFirst = it } }
-    LaunchedEffect(graph) { graph.prefs.feedKeepDays.collect { feedKeepDays = it } }
-    LaunchedEffect(graph) { graph.prefs.feedWifiOnly.collect { feedWifiOnly = it } }
-    LaunchedEffect(graph) { graph.prefs.notificationDots.collect { notificationDots = it } }
-    LaunchedEffect(graph) {
-        graph.prefs.homePromptSeen.collect { seen ->
-            showHomePrompt = !seen && !isDefaultHome(context)
-        }
-    }
-    LaunchedEffect(overlay) {
-        notificationAccess = VelaNotificationListener.isEnabled(context)
-    }
-    LaunchedEffect(feedKeepDays) { graph.feedStore.loadCached(feedKeepDays) }
-    LaunchedEffect(feedEnabled, feedRefreshMinutes, feedWifiOnly) {
-        FeedRefreshScheduler.schedule(
-            context,
-            if (feedEnabled) feedRefreshMinutes else 0,
-            feedWifiOnly,
-        )
-    }
-    LaunchedEffect(appSheetTarget) {
-        drawerShortcuts = appSheetTarget?.let { graph.apps.shortcuts(it) }.orEmpty()
-    }
-    LaunchedEffect(tileMenuApp) {
-        tileShortcuts = tileMenuApp?.let { graph.apps.shortcuts(it) }.orEmpty()
-    }
-    LaunchedEffect(graph) { graph.prefs.starredArticles.collect { starredArticles = it } }
-    LaunchedEffect(graph) { graph.prefs.readArticles.collect { readArticles = it } }
-    // Fetching starts only once the user has switched the feed on, and repeats when it does.
-    LaunchedEffect(feedEnabled, sources, feedKeepDays) {
-        if (feedEnabled && sources.isNotEmpty()) {
-            graph.feedStore.refresh(sources, keepDays = feedKeepDays)
-        }
-    }
+
+    // A long-pressed app's shortcuts, for its menu.
+    val tileMenuApp = itemMenuId?.let { id -> layout.homeItems.firstOrNull { it.id == id }?.appKey?.let(appsByKey::get) }
+    val menuApp = appSheetTarget ?: tileMenuApp
+    LaunchedEffect(menuApp) { menuShortcuts = menuApp?.let { vm.shortcuts(it) }.orEmpty() }
+
     // ---- window behaviour --------------------------------------------------------------------
-    // Loom's rule: the home screen stays unlocked while you are here, and locks again as soon as
-    // you leave it or turn the screen off.
     DisposableEffect(activity) {
-        val owner = activity as? ComponentActivity
-        if (owner == null) return@DisposableEffect onDispose { }
+        val owner = activity as? ComponentActivity ?: return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     accessibilityEnabled = VelaAccessibilityService.isEnabled
-                    homeLocked = false
+                    notificationAccess = VelaNotificationListener.isEnabled(context)
                 }
-                Lifecycle.Event.ON_PAUSE -> homeLocked = true
+                // Leaving home, or the screen going off, ends a temporary unlock (Loom's rule).
+                Lifecycle.Event.ON_PAUSE -> vm.onLeftHome()
                 else -> Unit
             }
         }
@@ -417,176 +200,34 @@ private fun LauncherContent(graph: Graph) {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(activity, rotateHome) {
-        activity?.requestedOrientation = if (rotateHome) {
+    // Tablets always turn; a phone turns only with "Allow home screen rotation", as in Loom.
+    val tablet = configuration.smallestScreenWidthDp >= 600
+    LaunchedEffect(activity, settings.rotateHome, tablet) {
+        activity?.requestedOrientation = if (settings.rotateHome || tablet) {
             ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         } else {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
-    // ---- widgets ----------------------------------------------------------------------------
-    val appWidgetManager = remember { AppWidgetManager.getInstance(context) }
-    val widgetHost = remember { AppWidgetHost(context, WIDGET_HOST_ID) }
-    DisposableEffect(widgetHost) {
-        widgetHost.startListening()
-        onDispose { widgetHost.stopListening() }
-    }
-
-    fun toast(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-
-    /**
-     * How many grid cells a widget asks for, from its provider's minimum size against the cell size
-     * HomeGrid gives this display — Loom's rule for laying a widget out at its own size instead of
-     * a fixed card.
-     */
-    fun spanFor(info: AppWidgetProviderInfo): Pair<Int, Int> {
-        val gap = 6f
-        val cellWidth = ((configuration.screenWidthDp - 2 * 16 - gap * (grid.columns - 1)) /
-            grid.columns).coerceAtLeast(24f)
-        // HomeGrid gives every row an equal share of the desktop; the top bar, dots, dock and
-        // paddings take roughly this much of the screen before the grid starts.
-        val chrome = 200f
-        val cellHeight = ((configuration.screenHeightDp - chrome - gap * (grid.rows - 1)) /
-            grid.rows).coerceAtLeast(cellWidth + 18f)
-        val cols = ceil((info.minWidth + gap) / (cellWidth + gap)).toInt()
-            .coerceIn(1, grid.columns)
-        val rows = ceil((info.minHeight + gap) / (cellHeight + gap)).toInt()
-            .coerceIn(1, grid.rows)
-        return cols to rows
-    }
-
-    fun applyWidget(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo) {
-        when (target) {
-            WidgetTarget.Feed -> {
-                widgetId = id
-                widgetError = null
-                scope.launch {
-                    graph.prefs.setWidgetId(id)
-                    // A new widget starts at its own height, not the last widget's.
-                    graph.prefs.setFeedWidgetHeight(0)
-                }
-            }
-
-            WidgetTarget.Home -> scope.launch {
-                val (cols, rows) = spanFor(info)
-                val placed = graph.prefs.placeHomeWidget(id, currentPage, cols, rows)
-                if (!placed) {
-                    runCatching { widgetHost.deleteAppWidgetId(id) }
-                    toast("No room left on the desktop for that widget.")
-                }
-            }
-        }
-    }
-
-    /** The trash can's drop: removes a home tile and releases a widget's host id. */
-    fun removeHomeItem(id: String) {
-        val item = homeItems.firstOrNull { it.id == id } ?: return
-        if (homeLocked) {
-            toast("Home is locked.")
-            return
-        }
-        if (item.kind == HomeItemKind.WIDGET) {
-            runCatching { widgetHost.deleteAppWidgetId(item.appWidgetId) }
-        }
-        scope.launch {
-            graph.prefs.updateHome { list -> list.filterNot { entry -> entry.id == id } }
-        }
-    }
-
-    var pendingWidget by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
-    var pendingTarget by remember { mutableStateOf<WidgetTarget?>(null) }
-    val widgetPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val pending = pendingWidget
-        val target = pendingTarget ?: WidgetTarget.Feed
-        pendingWidget = null
-        pendingTarget = null
-        widgetPickerTarget = null
-        if (pending != null) {
-            val (id, info) = pending
-            val bound = runCatching {
-                appWidgetManager.bindAppWidgetIdIfAllowed(id, info.provider)
-            }.getOrDefault(false)
-            if (bound) {
-                applyWidget(target, id, info)
-            } else {
-                runCatching { widgetHost.deleteAppWidgetId(id) }
-                val message = if (result.resultCode == Activity.RESULT_OK) {
-                    "That widget could not be bound to Vela."
-                } else {
-                    "Widget access was declined."
-                }
-                if (target == WidgetTarget.Feed) widgetError = message else toast(message)
-            }
-        }
-    }
-
-    fun bindWidget(info: AppWidgetProviderInfo, target: WidgetTarget) {
-        widgetError = null
-        val id = widgetHost.allocateAppWidgetId()
-        val allowed = runCatching {
-            appWidgetManager.bindAppWidgetIdIfAllowed(id, info.provider)
-        }.getOrDefault(false)
-
-        if (allowed) {
-            widgetPickerTarget = null
-            applyWidget(target, id, info)
-            return
-        }
-
-        // The framework needs the user to confirm BIND_APPWIDGET for this host and provider.
-        pendingWidget = id to info
-        pendingTarget = target
-        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
-        }
-        val opened = runCatching { widgetPermission.launch(intent) }.isSuccess
-        if (!opened) {
-            pendingWidget = null
-            pendingTarget = null
-            toast("This device has no widget permission screen, so widgets cannot be hosted.")
-            runCatching { widgetHost.deleteAppWidgetId(id) }
-        } else {
-            widgetPickerTarget = null
-        }
-    }
-
-    fun clearFeedWidget() {
-        val current = widgetId
-        if (current != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            runCatching { widgetHost.deleteAppWidgetId(current) }
-            widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-            scope.launch { graph.prefs.setWidgetId(AppWidgetManager.INVALID_APPWIDGET_ID) }
-        }
-    }
-
-    // ---- permissions ------------------------------------------------------------------------
     val calendarPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        hasCalendar = granted
-        if (granted) {
-            scope.launch { agenda = graph.agenda.load() }
-        }
+    ) { granted -> vm.onCalendarPermission(granted) }
+
+    // ---- actions -----------------------------------------------------------------------------
+    fun launchSource(): LaunchSource? = lastTouch?.let { touch ->
+        val half = iconPx / 2
+        LaunchSource(
+            view,
+            Rect(touch.x.roundToInt() - half, touch.y.roundToInt() - half, touch.x.roundToInt() + half, touch.y.roundToInt() + half),
+        )
     }
 
-    // ---- panels -----------------------------------------------------------------------------
     fun openFeed() {
-        if (!feedEnabled) return
+        if (!settings.feedEnabled) return
         feedOpen = true
         scope.launch {
-            feedAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.9f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-            )
+            feedAnim.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow))
         }
     }
 
@@ -595,42 +236,15 @@ private fun LauncherContent(graph: Graph) {
         scope.launch { feedAnim.animateTo(0f, tween(240)) }
     }
 
-    /**
-     * Ends a swipe on the open feed: keeps the panel where the finger left it, then finishes the
-     * slide open or shut from there so the page never jumps.
-     */
-    fun finishFeedSlide(open: Boolean) {
-        val from = (feedDrag.value ?: feedAnim.value).coerceIn(0f, 1f)
+    /** Finishes a slide of the feed from wherever the finger left it, so the page never jumps. */
+    fun settleFeed(from: Float, open: Boolean) {
         scope.launch {
-            feedAnim.snapTo(from)
+            feedAnim.snapTo(from.coerceIn(0f, 1f))
             feedDrag.value = null
             feedOpen = open
             feedAnim.animateTo(
                 targetValue = if (open) 1f else 0f,
-                animationSpec = if (open) {
-                    spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
-                } else {
-                    tween(240)
-                },
-            )
-        }
-    }
-
-    /** Ends a drag: snap the panel to where the finger left it, then finish open or shut. */
-    fun settleFeed(progress: Float) {
-        scope.launch {
-            val clamped = progress.coerceIn(0f, 1f)
-            feedAnim.snapTo(clamped)
-            feedDrag.value = null
-            val open = clamped > 0.2f
-            feedOpen = open
-            feedAnim.animateTo(
-                targetValue = if (open) 1f else 0f,
-                animationSpec = if (open) {
-                    spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
-                } else {
-                    tween(240)
-                },
+                animationSpec = if (open) spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow) else tween(240),
             )
         }
     }
@@ -640,8 +254,14 @@ private fun LauncherContent(graph: Graph) {
         drawer.open()
     }
 
-    fun closeDrawer() {
-        drawer.close()
+    fun openOverlay(target: Overlay, fromSettings: Boolean) {
+        overlayReturnsToSettings = fromSettings
+        overlay = target
+    }
+
+    fun closeOverlay() {
+        overlay = if (overlayReturnsToSettings) Overlay.SETTINGS else Overlay.NONE
+        overlayReturnsToSettings = false
     }
 
     fun closeEverything() {
@@ -660,49 +280,34 @@ private fun LauncherContent(graph: Graph) {
             appSheetTarget != null -> appSheetTarget = null
             dockSheetTarget != null -> dockSheetTarget = null
             widgetPickerTarget != null -> widgetPickerTarget = null
-            drawer.isOpen -> closeDrawer()
+            drawer.isOpen -> drawer.close()
             feedOpen -> closeFeed()
         }
     }
 
-    LaunchedEffect(feedOpen) {
-        if (feedOpen) {
-            graph.feedStore.refresh(sources)
-            hasCalendar = graph.agenda.hasCalendarPermission()
-            agenda = graph.agenda.load()
-        }
+    fun launch(entry: AppEntry) {
+        val source = launchSource()
+        drawer.close()
+        appSheetTarget = null
+        closeFeed()
+        launchApp(context, entry, source)
     }
 
-    LaunchedEffect(graph) {
-        graph.homePresses.collect { closeEverything() }
+    fun lockScreen() {
+        if (!VelaAccessibilityService.lockScreen()) toast(UiText.Res(R.string.msg_gestures_lock))
     }
+
+    LaunchedEffect(feedOpen) { if (feedOpen) vm.onFeedOpened() }
+    LaunchedEffect(vm) { vm.homePresses.collect { closeEverything() } }
 
     BackHandler(
         enabled = overlay != Overlay.NONE || folderTargetId != null || dockFolderId != null ||
-            itemMenuId != null ||
-            homeMenuOpen || appSheetTarget != null || renamingApp != null ||
-            widgetPickerTarget != null || drawer.isOpen || feedOpen || readerArticle != null,
-    ) {
-        if (readerArticle != null) readerArticle = null else closeEverything()
-    }
+            itemMenuId != null || homeMenuOpen || appSheetTarget != null || dockSheetTarget != null ||
+            renamingApp != null || widgetPickerTarget != null || drawer.isOpen || feedOpen ||
+            readerArticle != null,
+    ) { closeEverything() }
 
-    fun launch(entry: AppEntry) {
-        closeDrawer()
-        appSheetTarget = null
-        closeFeed()
-        launchApp(context, entry)
-    }
-
-    fun lockDesktop() {
-        if (VelaAccessibilityService.lockScreen()) {
-            // The lifecycle observer locks the layout as the activity pauses.
-            homeLocked = true
-        } else {
-            toast("Turn on Vela gestures in Accessibility settings to lock from here.")
-        }
-    }
-
-    // ---- layout -----------------------------------------------------------------------------
+    // ---- layout ------------------------------------------------------------------------------
     val feedFraction = feedDrag.value ?: feedAnim.value
     val sheetsOpen = appSheetTarget != null || dockSheetTarget != null || widgetPickerTarget != null ||
         folderTargetId != null || dockFolderId != null || itemMenuId != null || homeMenuOpen ||
@@ -711,99 +316,86 @@ private fun LauncherContent(graph: Graph) {
     Box(
         Modifier
             .fillMaxSize()
+            // Notes where each touch starts, without taking it, for the launch animation.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    lastTouch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+                }
+            }
             .homeGestures(
                 enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen,
                 feedAllowed = currentPage == 0,
                 onPageBack = { currentPage = (currentPage - 1).coerceAtLeast(0) },
                 onPageForward = { currentPage = (currentPage + 1).coerceAtMost(pageCount - 1) },
-                onFeedProgress = { progress -> if (feedEnabled) feedDrag.value = progress },
-                onFeedSettle = { progress -> settleFeed(if (feedEnabled) progress else 0f) },
+                onFeedProgress = { progress -> if (settings.feedEnabled) feedDrag.value = progress },
+                onFeedSettle = { progress ->
+                    val p = if (settings.feedEnabled) progress else 0f
+                    settleFeed(p, open = p > 0.2f)
+                },
                 dockTop = if (dockBounds.height > 0f) dockBounds.top else null,
                 onDrawerDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
                 onDrawerSettle = { drawer.endDrag(0f) },
                 onSwipeDown = {
-                    if (swipeDownNotifications && !VelaAccessibilityService.openNotifications()) {
-                        toast("Turn on Vela gestures in Accessibility settings for notifications.")
+                    if (settings.swipeDownNotifications && !VelaAccessibilityService.openNotifications()) {
+                        toast(UiText.Res(R.string.msg_gestures_notifications))
                     }
                 },
             ),
     ) {
         HomeSurface(
-            dockSlots = dockSlots,
-            homeItems = homeItems,
+            dockSlots = layout.dockSlots,
+            homeItems = layout.homeItems,
             appsByKey = appsByKey,
             grid = grid,
             locked = homeLocked,
-            showLabels = showHomeLabels,
-            showDots = notificationDots,
-            dots = if (notificationDots) notifiedPackages else emptySet(),
+            showLabels = settings.showHomeLabels,
+            showDots = settings.notificationDots,
+            dots = if (settings.notificationDots) notifiedPackages else emptySet(),
             pages = pageCount,
             currentPage = currentPage,
             onPageChange = { currentPage = it },
             onLaunch = { entry -> launch(entry) },
             onLongPressDock = { slot -> dockSheetTarget = slot },
-            onReorderDock = { from, to -> scope.launch { graph.prefs.moveDockSlotTo(from, to) } },
-            onFoldDock = { dragged, target ->
-                scope.launch { graph.prefs.foldDockSlots(dragged, target) }
-            },
+            onReorderDock = vm::moveDockSlotTo,
+            onFoldDock = vm::foldDockSlots,
             onOpenDockFolder = { slot -> dockFolderId = slot.id },
-            onMoveDockToHome = { slotId, col, row ->
-                scope.launch {
-                    when (graph.prefs.moveDockSlotToHome(slotId, currentPage, col, row)) {
-                        DropResult.Landed -> Unit
-                        DropResult.Unsupported, DropResult.NoRoom, DropResult.AlreadyInDock ->
-                            toast("That spot has no room for it.")
-                    }
-                }
-            },
-            onFoldHomeIntoDock = { itemId, slotId ->
-                scope.launch {
-                    when (graph.prefs.foldHomeItemIntoDockSlot(itemId, slotId)) {
-                        DropResult.Landed -> Unit
-                        DropResult.Unsupported -> toast("A widget can't go in the dock.")
-                        DropResult.AlreadyInDock -> toast("That app is already in the dock.")
-                        DropResult.NoRoom -> toast("That folder is full (12 apps).")
-                    }
-                }
-            },
-            onMoveHomeToDock = { itemId, index ->
-                scope.launch {
-                    when (graph.prefs.moveHomeItemToDock(itemId, index)) {
-                        DropResult.Landed -> Unit
-                        DropResult.Unsupported -> toast("A widget can't go in the dock.")
-                        DropResult.AlreadyInDock -> toast("That app is already in the dock.")
-                        DropResult.NoRoom -> toast("The dock is full (${grid.dock} icons).")
-                    }
-                }
-            },
+            onMoveDockToHome = { slotId, col, row -> vm.moveDockToHome(slotId, currentPage, col, row) },
+            onFoldHomeIntoDock = vm::foldHomeIntoDock,
+            onMoveHomeToDock = vm::moveHomeToDock,
             onDockBounds = { dockBounds = it },
             externalDragPoint = drawerDrag?.position,
             onExternalDropCell = { externalDropCell = it },
             onOpenDrawer = { openDrawer() },
             onOpenFolder = { item -> folderTargetId = item.id },
-            onDropItem = { id, col, row, page ->
-                if (homeLocked) {
-                    toast("Home is locked.")
-                } else {
-                    scope.launch {
-                        graph.prefs.updateHome { list ->
-                            resolveHomeDrop(list, id, col, row, grid.columns, grid.rows, page)
-                        }
-                    }
-                }
-            },
+            onDropItem = vm::dropHomeItem,
             onLongPressItem = { item -> itemMenuId = item.id },
             onLongPressEmpty = { homeMenuOpen = true },
-            onDoubleTapEmpty = {
-                if (doubleTapLock) lockDesktop()
+            onDoubleTapEmpty = { if (settings.doubleTapLock) lockScreen() },
+            onRemoveItem = { id ->
+                if (!vm.refuseWhenLocked()) {
+                    layout.homeItems.firstOrNull { it.id == id }?.let { binder.release(it.appWidgetId) }
+                    vm.removeHomeItem(id)
+                }
             },
-            onRemoveItem = { id -> removeHomeItem(id) },
+            onLaunchShortcut = { item -> vm.launchPinned(item, launchSource()) },
+            shortcutIcon = { item -> shortcutIcons[item.id] },
             widget = { item ->
-                HomeWidgetView(
-                    host = widgetHost,
-                    manager = appWidgetManager,
-                    widgetId = item.appWidgetId,
-                )
+                if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    val info = remember(item.widgetProvider, packagesRevision) { binder.providerFor(item.widgetProvider) }
+                    WidgetPlaceholder(
+                        label = info?.loadLabel(context.packageManager),
+                        onSetUp = {
+                            if (info != null) {
+                                binder.bind(info, WidgetTarget.Placeholder(item.id))
+                            } else {
+                                toast(UiText.Res(R.string.msg_widget_provider_gone))
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    HomeWidgetView(host = binder.host, manager = binder.manager, widgetId = item.appWidgetId)
+                }
             },
         )
 
@@ -812,66 +404,49 @@ private fun LauncherContent(graph: Graph) {
             agenda = agenda,
             hasCalendar = hasCalendar,
             feedState = feedState,
-            sources = sources,
-            starred = starredArticles,
-            read = readArticles,
-            largeImages = feedLargeImages,
-            widgetFirst = feedWidgetFirst,
+            sources = layout.feeds,
+            starred = marks.starred,
+            read = marks.read,
+            largeImages = settings.feedLargeImages,
+            widgetFirst = settings.feedWidgetFirst,
             widgetSlot = {
                 WidgetSlot(
-                    host = widgetHost,
-                    manager = appWidgetManager,
-                    widgetId = widgetId,
-                    error = widgetError,
-                    heightDp = feedWidgetHeight,
-                    onHeightChange = { height ->
-                        scope.launch { graph.prefs.setFeedWidgetHeight(height) }
-                    },
+                    host = binder.host,
+                    manager = binder.manager,
+                    widgetId = layout.feedWidgetId,
+                    error = binder.feedError?.resolve(context),
+                    heightDp = settings.feedWidgetHeight,
+                    onHeightChange = { height -> vm.edit { setFeedWidgetHeight(height) } },
                     onPick = { widgetPickerTarget = WidgetTarget.Feed },
-                    onClear = { clearFeedWidget() },
+                    onClear = { binder.clearFeed(layout.feedWidgetId) },
                 )
             },
-            onRefresh = {
-                scope.launch {
-                    graph.feedStore.refresh(sources, force = true, keepDays = feedKeepDays)
-                    agenda = graph.agenda.load()
-                }
-            },
+            onRefresh = vm::refreshFeed,
             onGrantCalendar = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
-            onManageSources = {
-                overlayReturnsToSettings = false
-                overlay = Overlay.SOURCES
-            },
+            onManageSources = { openOverlay(Overlay.SOURCES, fromSettings = false) },
             onOpenLink = { link -> openExternal(context, link) },
             onOpenArticle = { item -> readerArticle = item },
-            onSetStar = { id, star ->
-                scope.launch { graph.prefs.setArticleStarred(id, star) }
-            },
-            onSetRead = { id, isRead ->
-                scope.launch { graph.prefs.setArticleRead(id, isRead) }
-            },
+            onSetStar = { id, star -> feedState.items.firstOrNull { it.id == id }?.let { vm.setStarred(it, star) } },
+            onSetRead = { id, isRead -> feedState.items.firstOrNull { it.id == id }?.let { vm.setRead(it, isRead) } },
             // Swiping left on the feed slides it back out, the way it was pulled in.
             modifier = Modifier.feedSlideToClose(
                 enabled = feedOpen,
                 onProgress = { progress -> feedDrag.value = progress },
-                onSettle = { close -> finishFeedSlide(open = !close) },
+                onSettle = { close -> settleFeed(feedDrag.value ?: feedAnim.value, open = !close) },
             ),
         )
 
         readerArticle?.let { article ->
+            val shareTitle = stringResource(R.string.share_article)
             ArticleReaderScreen(
                 item = article,
-                textScale = FEED_TEXT_SCALES.getOrElse(feedTextSize) { 1f },
-                starred = article.id in starredArticles,
-                read = article.id in readArticles,
+                textScale = FEED_TEXT_SCALES.getOrElse(settings.feedTextSize) { 1f },
+                starred = article.id in marks.starred,
+                read = article.id in marks.read,
                 onClose = { readerArticle = null },
                 onOpenOriginal = { article.link?.let { link -> openExternal(context, link) } },
-                onSetStar = { star ->
-                    scope.launch { graph.prefs.setArticleStarred(article.id, star) }
-                },
-                onSetRead = { isRead ->
-                    scope.launch { graph.prefs.setArticleRead(article.id, isRead) }
-                },
+                onSetStar = { star -> vm.setStarred(article, star) },
+                onSetRead = { isRead -> vm.setRead(article, isRead) },
                 onShare = {
                     article.link?.let { link ->
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -879,54 +454,38 @@ private fun LauncherContent(graph: Graph) {
                             putExtra(Intent.EXTRA_SUBJECT, article.title)
                             putExtra(Intent.EXTRA_TEXT, link)
                         }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(intent, "Share article"))
-                        }
+                        runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
                     }
                 },
             )
         }
 
-        if (showHomePrompt) {
+        if (settings.loaded && !settings.homePromptSeen && !promptDismissed && !isDefaultHome(context)) {
+            fun answered() {
+                promptDismissed = true
+                vm.setHomePromptSeen()
+            }
             AlertDialog(
-                onDismissRequest = {
-                    showHomePrompt = false
-                    scope.launch { graph.prefs.setHomePromptSeen(true) }
-                },
-                title = { Text("Make Vela your home app") },
-                text = {
-                    Text(
-                        "Vela only appears when you press Home once Android treats it as the " +
-                            "home app. You can change this later in system settings.",
-                    )
-                },
+                onDismissRequest = { answered() },
+                title = { Text(stringResource(R.string.home_prompt_title)) },
+                text = { Text(stringResource(R.string.home_prompt_body)) },
                 confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showHomePrompt = false
-                            scope.launch { graph.prefs.setHomePromptSeen(true) }
-                            requestDefaultHome(context, activity)
-                        },
-                    ) { Text("Set as home") }
+                    TextButton(onClick = {
+                        answered()
+                        requestDefaultHome(context, activity)
+                    }) { Text(stringResource(R.string.home_prompt_set)) }
                 },
                 dismissButton = {
-                    TextButton(
-                        onClick = {
-                            showHomePrompt = false
-                            scope.launch { graph.prefs.setHomePromptSeen(true) }
-                        },
-                    ) { Text("Not now") }
+                    TextButton(onClick = { answered() }) { Text(stringResource(R.string.not_now)) }
                 },
             )
         }
 
-        // Drawn while there is anything of it on screen. Its position is the only state involved,
-        // so the drawer cannot be left composed by a gesture that never finished.
+        // Drawn while any of it is on screen; its position is the only state involved.
         if (drawer.fraction > 0.002f) {
             Box(
-                // Fading the drawer keeps its tiles in place, so the drag that started on one keeps
-                // reporting pointer positions that still line up with the desktop behind it. The
-                // slide itself follows the finger, as the feed's does.
+                // Fading keeps the tiles in place, so a drag that started on one keeps reporting
+                // positions that line up with the desktop behind it.
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -935,54 +494,33 @@ private fun LauncherContent(graph: Graph) {
                     },
             ) {
                 AppDrawer(
-                    apps = displayApps,
-                    tabs = tabs,
-                    activeTabId = activeTabId,
+                    apps = apps,
+                    tabs = layout.tabs,
+                    activeTabId = layout.activeTabId,
                     drawerColumns = grid.drawerColumns,
-                    hiddenKeys = hiddenKeys,
-                    onSelectTab = { id -> scope.launch { graph.prefs.setActiveTabId(id) } },
-                    onAddTab = { name ->
-                        scope.launch {
-                            val id = graph.prefs.addTab(name)
-                            graph.prefs.setActiveTabId(id)
-                        }
-                    },
-                    onOpenSettings = {
-                        overlayReturnsToSettings = false
-                        overlay = Overlay.SETTINGS
-                    },
+                    hiddenKeys = layout.hiddenKeys,
+                    profiles = profiles,
+                    onSetProfilePaused = vm::setProfilePaused,
+                    onSelectTab = vm::selectTab,
+                    onAddTab = { name -> vm.addTab(name, select = true) },
+                    onOpenSettings = { openOverlay(Overlay.SETTINGS, fromSettings = false) },
                     onLaunch = { entry -> launch(entry) },
                     onLongPressApp = { app -> appSheetTarget = app },
-                    onDragStart = { app, position ->
-                        if (!homeLocked) drawerDrag = DrawerDrag(app, position)
-                    },
-                    onDragMove = { position ->
-                        drawerDrag = drawerDrag?.copy(position = position)
-                    },
+                    onDragStart = { app, position -> if (!homeLocked) drawerDrag = DrawerDrag(app, position) },
+                    onDragMove = { position -> drawerDrag = drawerDrag?.copy(position = position) },
                     onDragEnd = { app ->
                         val cell = externalDropCell
-                        val page = currentPage
                         drawerDrag = null
-                        if (homeLocked) {
-                            toast("Home is locked.")
-                        } else if (cell != null) {
-                            scope.launch {
-                                if (graph.prefs.addHomeAppAt(app.key, page, cell.first, cell.second)) {
-                                    closeDrawer()
-                                } else {
-                                    toast("That space can't take another app.")
-                                }
-                            }
+                        if (cell != null) {
+                            vm.dropAppFromDrawer(app, currentPage, cell.first, cell.second) { drawer.close() }
                         }
                     },
                     onDragCancel = { drawerDrag = null },
-                    // Pulling the drawer down carries it with the finger, one pixel of finger for
-                    // one pixel of drawer, and letting go settles it from wherever it was left.
-                    // A drawer that is only part way out is pulled too: the slide takes the drag
-                    // from the fraction it already has, so catching a close cannot restart it.
+                    // A pull carries the drawer one pixel for one pixel of finger, from wherever
+                    // it already is, and letting go settles it from there.
                     onPullDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
                     onPullEnd = { velocity -> drawer.endDrag(velocity) },
-                    onClose = { closeDrawer() },
+                    onClose = { drawer.close() },
                 )
             }
         }
@@ -1009,24 +547,14 @@ private fun LauncherContent(graph: Graph) {
             exit = fadeOut(tween(120)) + slideOutHorizontally { it / 4 },
         ) {
             TabEditorScreen(
-                tabs = tabs,
-                apps = displayApps,
-                onBack = {
-                    val backTo = if (overlayReturnsToSettings) Overlay.SETTINGS else Overlay.NONE
-                    overlayReturnsToSettings = false
-                    overlay = backTo
-                },
-                onCreate = { name -> scope.launch { graph.prefs.addTab(name) } },
-                onRename = { tab, name -> scope.launch { graph.prefs.renameTab(tab.id, name) } },
-                onDelete = { tab ->
-                    scope.launch {
-                        graph.prefs.deleteTab(tab.id)
-                        if (activeTabId == tab.id) graph.prefs.setActiveTabId(null)
-                    }
-                },
-                onToggleApp = { tabId, appKey ->
-                    scope.launch { graph.prefs.toggleApp(tabId, appKey) }
-                },
+                tabs = layout.tabs,
+                // Private Space apps stay out of tabs, as Android asks of launchers.
+                apps = apps.filter { it.profileKind != ProfileKind.PRIVATE },
+                onBack = { closeOverlay() },
+                onCreate = { name -> vm.addTab(name, select = false) },
+                onRename = { tab, name -> vm.renameTab(tab.id, name) },
+                onDelete = { tab -> vm.deleteTab(tab.id) },
+                onToggleApp = vm::toggleTab,
             )
         }
 
@@ -1036,62 +564,14 @@ private fun LauncherContent(graph: Graph) {
             exit = fadeOut(tween(120)) + slideOutHorizontally { it / 4 },
         ) {
             FeedSourcesScreen(
-                feeds = sources,
-                onBack = {
-                    val backTo = if (overlayReturnsToSettings) Overlay.SETTINGS else Overlay.NONE
-                    overlayReturnsToSettings = false
-                    overlay = backTo
-                },
-                onAdd = { name, url, folder ->
-                    scope.launch {
-                        // The address may be a site rather than a feed; find what it advertises.
-                        val resolved = FeedDiscovery.resolve(url)
-                        graph.prefs.addFeed(name, resolved, folder)
-                        if (resolved != url) toast("Found the feed at ${hostOf(resolved)}")
-                    }
-                },
-                onRemove = { feed -> scope.launch { graph.prefs.removeFeed(feed.id) } },
-                onSetFolder = { feed, folder ->
-                    scope.launch { graph.prefs.setFeedFolder(feed.id, folder) }
-                },
-                onRestoreDefaults = {
-                    scope.launch {
-                        val merged = (sources + app.vela.launcher.data.DefaultFeeds.sources)
-                            .distinctBy { it.url }
-                        graph.prefs.setFeeds(merged)
-                    }
-                },
-                onImportOpml = { uri ->
-                    scope.launch {
-                        val text = TextFiles.read(context, uri).getOrNull()
-                        val imported = text?.let(Opml::read).orEmpty()
-                        if (imported.isEmpty()) {
-                            toast("That file does not list any feeds.")
-                        } else {
-                            val merged = (sources + imported).distinctBy { it.url }
-                            graph.prefs.setFeeds(merged)
-                            toast(
-                                if (imported.size == 1) {
-                                    "Imported 1 feed."
-                                } else {
-                                    "Imported ${imported.size} feeds."
-                                },
-                            )
-                        }
-                    }
-                },
-                onExportOpml = { uri ->
-                    scope.launch {
-                        val saved = TextFiles.write(context, uri, Opml.write(sources))
-                        toast(
-                            if (saved.isSuccess) {
-                                "Exported ${sources.size} feeds."
-                            } else {
-                                "Could not export the feeds."
-                            },
-                        )
-                    }
-                },
+                feeds = layout.feeds,
+                onBack = { closeOverlay() },
+                onAdd = vm::addFeed,
+                onRemove = { feed -> vm.removeFeed(feed.id) },
+                onSetFolder = { feed, folder -> vm.setFeedFolder(feed.id, folder) },
+                onRestoreDefaults = vm::restoreDefaultFeeds,
+                onImportOpml = vm::importOpml,
+                onExportOpml = vm::exportOpml,
             )
         }
 
@@ -1101,154 +581,43 @@ private fun LauncherContent(graph: Graph) {
             exit = fadeOut(tween(120)) + slideOutHorizontally { it / 4 },
         ) {
             SettingsScreen(
-                grid = grid,
-                onGridChange = { next -> scope.launch { graph.prefs.setGrid(next) } },
-                doubleTapLock = doubleTapLock,
-                onDoubleTapLock = { enabled ->
-                    scope.launch { graph.prefs.setDoubleTapLock(enabled) }
-                },
-                swipeDownNotifications = swipeDownNotifications,
-                onSwipeDownNotifications = { enabled ->
-                    scope.launch { graph.prefs.setSwipeDownNotifications(enabled) }
-                },
-                rotateHome = rotateHome,
-                onRotateHome = { enabled -> scope.launch { graph.prefs.setRotateHome(enabled) } },
-                showHomeLabels = showHomeLabels,
-                onShowHomeLabels = { enabled ->
-                    scope.launch { graph.prefs.setShowHomeLabels(enabled) }
-                },
-                notificationDots = notificationDots,
-                onNotificationDots = { enabled ->
-                    scope.launch { graph.prefs.setNotificationDots(enabled) }
-                },
+                vm = vm,
+                settings = settings,
+                layout = layout,
                 notificationAccess = notificationAccess,
-                onOpenNotificationAccess = { VelaNotificationListener.requestAccess(context) },
-                homeLocked = homeLocked,
-                onHomeLockChange = { locked -> homeLocked = locked },
                 accessibilityEnabled = accessibilityEnabled,
+                onOpenNotificationAccess = { VelaNotificationListener.requestAccess(context) },
                 onOpenAccessibility = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    }
+                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 },
-                tabCount = tabs.size,
-                onEditTabs = {
-                    overlayReturnsToSettings = true
-                    overlay = Overlay.TABS
-                },
-                feedCount = sources.size,
-                feedEnabled = feedEnabled,
-                onFeedEnabled = { enabled ->
-                    scope.launch { graph.prefs.setFeedEnabled(enabled) }
-                },
-                feedLargeImages = feedLargeImages,
-                onFeedLargeImages = { large ->
-                    scope.launch { graph.prefs.setFeedLargeImages(large) }
-                },
-                feedTextSize = feedTextSize,
-                onFeedTextSize = { step -> scope.launch { graph.prefs.setFeedTextSize(step) } },
-                feedRefreshMinutes = feedRefreshMinutes,
-                onFeedRefreshMinutes = { minutes ->
-                    scope.launch { graph.prefs.setFeedRefreshMinutes(minutes) }
-                },
-                feedWifiOnly = feedWifiOnly,
-                onFeedWifiOnly = { wifi -> scope.launch { graph.prefs.setFeedWifiOnly(wifi) } },
-                feedWidgetFirst = feedWidgetFirst,
-                onFeedWidgetFirst = { first ->
-                    scope.launch { graph.prefs.setFeedWidgetFirst(first) }
-                },
-                feedKeepDays = feedKeepDays,
-                onFeedKeepDays = { days -> scope.launch { graph.prefs.setFeedKeepDays(days) } },
-                onManageFeeds = {
-                    overlayReturnsToSettings = true
-                    overlay = Overlay.SOURCES
-                },
-                onExportBackup = { uri ->
-                    scope.launch {
-                        val saved = BackupArchive.write(context, uri, graph.prefs.exportSnapshot())
-                        toast(
-                            if (saved.isSuccess) "Backup saved." else "Could not save the backup.",
-                        )
-                    }
-                },
-                onImportBackup = { uri ->
-                    scope.launch {
-                        val restored = BackupArchive.read(context, uri).getOrNull()
-                            ?.let { raw ->
-                                graph.prefs.importSnapshot(raw, apps.map { it.key }.toSet())
-                            } == true
-                        toast(
-                            if (restored) {
-                                "Backup restored."
-                            } else {
-                                "That file isn't a Vela backup."
-                            },
-                        )
-                    }
-                },
+                onEditTabs = { openOverlay(Overlay.TABS, fromSettings = true) },
+                onManageFeeds = { openOverlay(Overlay.SOURCES, fromSettings = true) },
+                onImportBackup = { uri -> vm.importBackup(uri) { ids -> ids.forEach(binder::release) } },
                 onBack = { overlay = Overlay.NONE },
             )
         }
 
         folderTargetId?.let { id ->
-            homeItems.firstOrNull { it.id == id }?.folder?.let { model ->
+            layout.homeItems.firstOrNull { it.id == id }?.folder?.let { model ->
                 FolderSheet(
                     folderId = id,
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
                     onSetSmart = { smart ->
-                        // Loom closes the folder when cover mode changes, so the new look is visible.
+                        // Loom closes the folder when cover mode changes, so the new look shows.
                         folderTargetId = null
-                        scope.launch {
-                            graph.prefs.updateHome { list ->
-                                list.map { item ->
-                                    if (item.id == id) {
-                                        item.copy(folder = item.folder?.copy(smart = smart))
-                                    } else {
-                                        item
-                                    }
-                                }
-                            }
-                        }
+                        vm.setHomeFolderSmart(id, smart)
                     },
-                    onRename = { name ->
-                        scope.launch {
-                            graph.prefs.updateHome { list ->
-                                list.map { item ->
-                                    if (item.id == id) {
-                                        item.copy(folder = item.folder?.copy(name = name))
-                                    } else {
-                                        item
-                                    }
-                                }
-                            }
-                        }
-                    },
+                    onRename = { name -> vm.renameHomeFolder(id, name) },
                     onRemoveApp = { key ->
-                        if (homeLocked) {
-                            toast("Home is locked.")
-                        } else {
-                            // The last app takes the folder with it, so the sheet goes too.
-                            if (model.appKeys.size <= 1) folderTargetId = null
-                            scope.launch {
-                                graph.prefs.updateHome { list ->
-                                    removeFolderApp(list, id, key)
-                                }
-                            }
-                        }
+                        // The last app takes the folder with it, so the sheet goes too.
+                        if (!homeLocked && model.appKeys.size <= 1) folderTargetId = null
+                        vm.removeAppFromHomeFolder(id, key)
                     },
                     onDeleteFolder = {
-                        if (homeLocked) {
-                            toast("Home is locked.")
-                        } else {
-                            folderTargetId = null
-                            scope.launch {
-                                graph.prefs.updateHome { list ->
-                                    list.filterNot { it.id == id }
-                                }
-                            }
-                        }
+                        if (!homeLocked) folderTargetId = null
+                        vm.removeHomeItem(id)
                     },
                     onDismiss = { folderTargetId = null },
                 )
@@ -1256,46 +625,38 @@ private fun LauncherContent(graph: Graph) {
         }
 
         dockFolderId?.let { id ->
-            dockSlots.firstOrNull { it.id == id }?.folder?.let { model ->
-                val dockIndex = dockSlots.indexOfFirst { it.id == id }
+            layout.dockSlots.firstOrNull { it.id == id }?.folder?.let { model ->
+                val dockIndex = layout.dockSlots.indexOfFirst { it.id == id }
                 FolderSheet(
                     folderId = id,
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
                     onSetSmart = { smart ->
-                        // Loom closes the folder when cover mode changes, so the new look is visible.
                         dockFolderId = null
-                        scope.launch {
-                            graph.prefs.updateDockFolder(id) { folder -> folder.copy(smart = smart) }
-                        }
+                        vm.updateDockFolder(id) { folder -> folder.copy(smart = smart) }
                     },
-                    onRename = { name ->
-                        scope.launch {
-                            graph.prefs.updateDockFolder(id) { folder -> folder.copy(name = name) }
-                        }
-                    },
+                    onRename = { name -> vm.updateDockFolder(id) { folder -> folder.copy(name = name) } },
                     onRemoveApp = { key ->
-                        // The last app takes the folder with it, so the sheet closes with it.
                         if (model.appKeys.size <= 1) dockFolderId = null
-                        scope.launch { graph.prefs.removeFromDock(key) }
+                        vm.removeFromDock(key)
                     },
                     onDeleteFolder = {
                         dockFolderId = null
-                        scope.launch { graph.prefs.removeDockFolder(id) }
+                        vm.removeDockFolder(id)
                     },
                     onMoveLeft = if (dockIndex > 0) {
                         {
                             dockFolderId = null
-                            scope.launch { graph.prefs.moveDockSlot(id, -1) }
+                            vm.moveDockSlot(id, -1)
                         }
                     } else {
                         null
                     },
-                    onMoveRight = if (dockIndex >= 0 && dockIndex < dockSlots.size - 1) {
+                    onMoveRight = if (dockIndex >= 0 && dockIndex < layout.dockSlots.size - 1) {
                         {
                             dockFolderId = null
-                            scope.launch { graph.prefs.moveDockSlot(id, 1) }
+                            vm.moveDockSlot(id, 1)
                         }
                     } else {
                         null
@@ -1305,15 +666,22 @@ private fun LauncherContent(graph: Graph) {
             }
         }
 
-        itemMenuId?.let { id -> homeItems.firstOrNull { it.id == id } }?.let { item ->
+        itemMenuId?.let { id -> layout.homeItems.firstOrNull { it.id == id } }?.let { item ->
             val app = item.appKey?.let { appsByKey[it] }
+            val placeholderInfo = if (item.kind == HomeItemKind.WIDGET && item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                binder.providerFor(item.widgetProvider)
+            } else {
+                null
+            }
             HomeItemSheet(
                 item = item,
                 app = app,
+                grid = grid,
                 onOpen = {
                     itemMenuId = null
                     when (item.kind) {
                         HomeItemKind.APP -> app?.let { launch(it) }
+                        HomeItemKind.SHORTCUT -> vm.launchPinned(item, null)
                         HomeItemKind.FOLDER -> folderTargetId = item.id
                         HomeItemKind.WIDGET -> Unit
                     }
@@ -1324,17 +692,7 @@ private fun LauncherContent(graph: Graph) {
                 },
                 onSetSmart = { smart ->
                     itemMenuId = null
-                    scope.launch {
-                        graph.prefs.updateHome { list ->
-                            list.map { entry ->
-                                if (entry.id == item.id) {
-                                    entry.copy(folder = entry.folder?.copy(smart = smart))
-                                } else {
-                                    entry
-                                }
-                            }
-                        }
-                    }
+                    vm.setHomeFolderSmart(item.id, smart)
                 },
                 onAppInfo = {
                     itemMenuId = null
@@ -1342,55 +700,27 @@ private fun LauncherContent(graph: Graph) {
                 },
                 onRemove = {
                     itemMenuId = null
-                    if (homeLocked) {
-                        toast("Home is locked.")
-                    } else {
-                        if (item.kind == HomeItemKind.WIDGET) {
-                            runCatching { widgetHost.deleteAppWidgetId(item.appWidgetId) }
-                        }
-                        scope.launch {
-                            graph.prefs.updateHome { list -> list.filterNot { it.id == item.id } }
-                        }
+                    if (!vm.refuseWhenLocked()) {
+                        binder.release(item.appWidgetId)
+                        vm.removeHomeItem(item.id)
                     }
                 },
-                shortcuts = tileShortcuts,
+                onResize = { cols, rows -> vm.resizeWidget(item.id, cols, rows) },
+                onSetUpWidget = placeholderInfo?.let { info ->
+                    {
+                        itemMenuId = null
+                        binder.bind(info, WidgetTarget.Placeholder(item.id))
+                    }
+                },
+                shortcuts = menuShortcuts,
                 onShortcut = { shortcut ->
                     itemMenuId = null
-                    launchShortcut(context, shortcut)
+                    launchShortcut(context, shortcut, launchSource())
                 },
                 pageCount = pageCount,
                 onMoveToPage = { destination ->
                     itemMenuId = null
-                    scope.launch {
-                        graph.prefs.updateHome { list ->
-                            val moving = list.firstOrNull { it.id == item.id }
-                                ?: return@updateHome list
-                            val others = list.filterNot { it.id == item.id }
-                            val spot = firstFreeCell(
-                                others,
-                                moving.spanCols,
-                                moving.spanRows,
-                                grid.columns,
-                                grid.rows,
-                                destination,
-                            )
-                            if (spot == null) {
-                                list
-                            } else {
-                                list.map { entry ->
-                                    if (entry.id == item.id) {
-                                        entry.copy(
-                                            page = destination,
-                                            col = spot.first,
-                                            row = spot.second,
-                                        )
-                                    } else {
-                                        entry
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    vm.moveItemToPage(item.id, destination)
                 },
                 onDismiss = { itemMenuId = null },
             )
@@ -1399,30 +729,19 @@ private fun LauncherContent(graph: Graph) {
         if (homeMenuOpen) {
             HomeEmptySheet(
                 locked = homeLocked,
+                lockEnabled = settings.homeLock,
                 pageCount = pageCount,
                 onAddPage = {
                     homeMenuOpen = false
-                    if (homeLocked) {
-                        toast("Home is locked.")
-                    } else {
-                        homePages = pageCount + 1
-                        currentPage = pageCount
-                        scope.launch { graph.prefs.setHomePages(pageCount + 1) }
-                    }
+                    vm.addPage { page -> currentPage = page }
                 },
                 onAddWidget = {
                     homeMenuOpen = false
-                    if (homeLocked) {
-                        toast("Home is locked.")
-                    } else {
-                        widgetPickerTarget = WidgetTarget.Home
-                    }
+                    if (!vm.refuseWhenLocked()) widgetPickerTarget = WidgetTarget.Home
                 },
                 onWallpaper = {
                     homeMenuOpen = false
-                    if (!openWallpaperPicker(context)) {
-                        toast("No wallpaper picker on this device.")
-                    }
+                    if (!openWallpaperPicker(context)) toast(UiText.Res(R.string.msg_no_wallpaper_picker))
                 },
                 onOpenDrawer = {
                     homeMenuOpen = false
@@ -1430,29 +749,35 @@ private fun LauncherContent(graph: Graph) {
                 },
                 onOpenSettings = {
                     homeMenuOpen = false
-                    overlayReturnsToSettings = false
-                    overlay = Overlay.SETTINGS
+                    openOverlay(Overlay.SETTINGS, fromSettings = false)
                 },
-                onLockChange = { locked -> homeLocked = locked },
+                onLock = {
+                    homeMenuOpen = false
+                    vm.setHomeLock(true)
+                },
+                onUnlockForNow = {
+                    homeMenuOpen = false
+                    vm.unlockForNow()
+                },
                 onDismiss = { homeMenuOpen = false },
             )
         }
 
         widgetPickerTarget?.let { target ->
             WidgetPickerScreen(
-                manager = appWidgetManager,
-                hasWidget = target == WidgetTarget.Feed &&
-                    widgetId != AppWidgetManager.INVALID_APPWIDGET_ID,
+                manager = binder.manager,
+                hasWidget = target == WidgetTarget.Feed && layout.feedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID,
                 revision = packagesRevision,
-                subtitle = if (target == WidgetTarget.Feed) {
-                    "It will sit at the top of the feed, above what's next."
-                } else {
-                    "It will take the first free space on the desktop that fits its size."
+                subtitle = stringResource(
+                    if (target == WidgetTarget.Feed) R.string.widget_picker_feed else R.string.widget_picker_home,
+                ),
+                onSelect = { info ->
+                    widgetPickerTarget = null
+                    binder.bind(info, target)
                 },
-                onSelect = { info -> bindWidget(info, target) },
                 onRemove = {
                     if (target == WidgetTarget.Feed) {
-                        clearFeedWidget()
+                        binder.clearFeed(layout.feedWidgetId)
                         widgetPickerTarget = null
                     }
                 },
@@ -1461,98 +786,68 @@ private fun LauncherContent(graph: Graph) {
         }
 
         appSheetTarget?.let { target ->
-            val alreadyOnHome = homeItems.any { item ->
+            val onHome = layout.homeItems.any { item ->
                 item.appKey == target.key || item.folder?.appKeys?.contains(target.key) == true
             }
+            val inDock = target.key in dockAppKeys(layout.dockSlots)
             AppActionSheet(
                 entry = target,
-                tabs = tabs,
-                isOnHome = alreadyOnHome,
-                isHidden = target.key in hiddenKeys,
-                shortcuts = drawerShortcuts,
+                tabs = layout.tabs,
+                isOnHome = onHome,
+                isHidden = target.key in layout.hiddenKeys,
+                isOnDock = inDock,
+                shortcuts = menuShortcuts,
                 onShortcut = { shortcut ->
                     appSheetTarget = null
-                    launchShortcut(context, shortcut)
+                    launchShortcut(context, shortcut, launchSource())
                 },
-                onToggleTab = { tabId -> scope.launch { graph.prefs.toggleApp(tabId, target.key) } },
+                onToggleTab = { tabId -> vm.toggleTab(tabId, target.tabKey) },
                 onAddToHome = {
                     appSheetTarget = null
-                    if (homeLocked) {
-                        toast("Home is locked.")
-                    } else {
-                        scope.launch {
-                            var added = graph.prefs.addHomeApp(target.key, currentPage)
-                            if (!added) {
-                                for (page in currentPage + 1 until pageCount) {
-                                    if (graph.prefs.addHomeApp(target.key, page)) {
-                                        added = true
-                                        currentPage = page
-                                        break
-                                    }
-                                }
-                            }
-                            if (!added) {
-                                val next = pageCount
-                                homePages = next + 1
-                                graph.prefs.setHomePages(next + 1)
-                                added = graph.prefs.addHomeApp(target.key, next)
-                                if (added) currentPage = next
-                            }
-                            if (!added) toast("The desktop grid is full.")
-                        }
-                    }
+                    vm.addToHome(target, currentPage) { page -> currentPage = page }
+                },
+                onToggleDock = {
+                    appSheetTarget = null
+                    vm.toggleDock(target)
                 },
                 onRename = {
                     appSheetTarget = null
                     renamingApp = target
                 },
                 onToggleHidden = {
-                    val hide = target.key !in hiddenKeys
                     appSheetTarget = null
-                    scope.launch { graph.prefs.setHidden(target.key, hide) }
-                },
-                isOnDock = target.key in dockAppKeys(dockSlots),
-                onToggleDock = {
-                    appSheetTarget = null
-                    scope.launch {
-                        if (target.key in dockAppKeys(dockSlots)) {
-                            graph.prefs.removeFromDock(target.key)
-                        } else if (!graph.prefs.addToDock(target.key)) {
-                            toast("The dock is full (${grid.dock} icons).")
-                        }
-                    }
+                    vm.setHidden(target, target.key !in layout.hiddenKeys)
                 },
                 onOpen = { launch(target) },
                 onAppInfo = {
-                    openAppInfo(context, target)
                     appSheetTarget = null
+                    openAppInfo(context, target)
                 },
                 onDismiss = { appSheetTarget = null },
             )
         }
 
         dockSheetTarget?.let { slot ->
-            val dockIndex = dockSlots.indexOfFirst { it.id == slot.id }
+            val dockIndex = layout.dockSlots.indexOfFirst { it.id == slot.id }
             val folder = slot.folder
-            val folderApps = folder?.appKeys.orEmpty().mapNotNull(appsByKey::get)
+            val folderSize = folder?.appKeys.orEmpty().count { it in appsByKey }
             val app = slot.appKey?.let(appsByKey::get)
-            val appForInfo = app
             DockItemSheet(
-                title = folder?.name ?: app?.label ?: "Shortcut",
-                subtitle = when {
-                    folder == null -> "In the dock"
-                    folderApps.size == 1 -> "1 app · In the dock"
-                    else -> "${folderApps.size} apps · In the dock"
+                title = folder?.name ?: app?.label ?: stringResource(R.string.shortcut),
+                subtitle = if (folder == null) {
+                    stringResource(R.string.in_the_dock)
+                } else {
+                    pluralStringResource(R.plurals.app_count, folderSize, folderSize) + " · " + stringResource(R.string.in_the_dock)
                 },
                 canMoveLeft = dockIndex > 0,
-                canMoveRight = dockIndex >= 0 && dockIndex < dockSlots.size - 1,
+                canMoveRight = dockIndex >= 0 && dockIndex < layout.dockSlots.size - 1,
                 onMoveLeft = {
                     dockSheetTarget = null
-                    scope.launch { graph.prefs.moveDockSlot(slot.id, -1) }
+                    vm.moveDockSlot(slot.id, -1)
                 },
                 onMoveRight = {
                     dockSheetTarget = null
-                    scope.launch { graph.prefs.moveDockSlot(slot.id, 1) }
+                    vm.moveDockSlot(slot.id, 1)
                 },
                 onOpenContents = if (folder != null) {
                     {
@@ -1562,25 +857,17 @@ private fun LauncherContent(graph: Graph) {
                 } else {
                     null
                 },
-                onAppInfo = if (appForInfo != null) {
+                onAppInfo = app?.let { entry ->
                     {
                         dockSheetTarget = null
-                        openAppInfo(context, appForInfo)
+                        openAppInfo(context, entry)
                     }
-                } else {
-                    null
                 },
                 onRemove = {
                     dockSheetTarget = null
-                    scope.launch {
-                        if (folder != null) {
-                            graph.prefs.removeDockFolder(slot.id)
-                        } else {
-                            slot.appKey?.let { key -> graph.prefs.removeFromDock(key) }
-                        }
-                    }
+                    if (folder != null) vm.removeDockFolder(slot.id) else slot.appKey?.let(vm::removeFromDock)
                 },
-                removeLabel = if (folder != null) "Remove folder from dock" else "Remove from dock",
+                removeLabel = stringResource(if (folder != null) R.string.remove_folder_from_dock else R.string.remove_from_dock),
                 onDismiss = { dockSheetTarget = null },
             )
         }
@@ -1588,128 +875,13 @@ private fun LauncherContent(graph: Graph) {
         renamingApp?.let { entry ->
             RenameAppDialog(
                 entry = entry,
-                customName = labels[entry.key],
+                customName = layout.labels[entry.key],
                 onSave = { name ->
                     renamingApp = null
-                    scope.launch { graph.prefs.setLabel(entry.key, name) }
+                    vm.setLabel(entry, name)
                 },
                 onDismiss = { renamingApp = null },
             )
         }
-    }
-}
-
-@Composable
-private fun AppActionSheet(
-    entry: AppEntry,
-    tabs: List<DrawerTab>,
-    isOnHome: Boolean,
-    isHidden: Boolean,
-    isOnDock: Boolean,
-    shortcuts: List<AppShortcut>,
-    onShortcut: (AppShortcut) -> Unit,
-    onToggleTab: (String) -> Unit,
-    onAddToHome: () -> Unit,
-    onToggleDock: () -> Unit,
-    onRename: () -> Unit,
-    onToggleHidden: () -> Unit,
-    onOpen: () -> Unit,
-    onAppInfo: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    BottomSheet(title = entry.label, subtitle = entry.packageName, onDismiss = onDismiss) {
-        SheetAction(Icons.Rounded.PlayArrow, "Open", onOpen)
-        if (shortcuts.isNotEmpty()) {
-            Spacer(Modifier.size(10.dp))
-            SectionLabel("Shortcuts")
-            shortcuts.forEach { shortcut ->
-                ShortcutRow(shortcut) { onShortcut(shortcut) }
-            }
-        }
-        if (!isOnHome) {
-            SheetAction(Icons.Rounded.Add, "Add to home", onAddToHome)
-        }
-        SheetAction(
-            icon = if (isOnDock) Icons.Rounded.Remove else Icons.Rounded.Add,
-            label = if (isOnDock) "Remove from dock" else "Add to dock",
-            onClick = onToggleDock,
-        )
-        SheetAction(Icons.Rounded.Edit, "Rename", onRename)
-        SheetAction(
-            icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-            label = if (isHidden) "Unhide from drawer" else "Hide from drawer",
-            onClick = onToggleHidden,
-        )
-        SheetAction(Icons.Rounded.Info, "App info", onAppInfo)
-
-        if (tabs.isNotEmpty()) {
-            Spacer(Modifier.size(10.dp))
-            SectionLabel("In your tabs")
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 300.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                tabs.forEach { tab ->
-                    val selected = entry.key in tab.appKeys
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleTab(tab.id) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = tab.name,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (selected) {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Checkbox(checked = selected, onCheckedChange = { onToggleTab(tab.id) })
-                    }
-                }
-            }
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = "An app in a tab shows only there, not under All apps.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            )
-        } else {
-            Spacer(Modifier.size(12.dp))
-            Text(
-                text = "Give your drawer tabs names first, then you can assign apps like this one to them.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SheetAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium)
     }
 }

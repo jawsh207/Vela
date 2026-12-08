@@ -1,10 +1,12 @@
-/*
+/**
  * Loom's reader mode: the article's own text, pulled out of its page, with the pictures kept and
  * the navigation, ads and scripts left behind. The text is selectable, can be read aloud, and the
  * original page is always one tap away.
  */
 package app.vela.launcher.ui
 
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -85,6 +87,7 @@ private sealed interface ReaderState {
     data object Failed : ReaderState
 }
 
+/** One article in the reader: its text and pictures, with listen, star, share and mark read. */
 @Composable
 fun ArticleReaderScreen(
     item: FeedItem,
@@ -98,6 +101,7 @@ fun ArticleReaderScreen(
     onSetRead: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val byPrefix = stringResource(R.string.reader_by)
     val speaker = remember { Speaker(context) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
 
@@ -137,22 +141,9 @@ fun ArticleReaderScreen(
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = item.sourceName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back to the feed",
-                        )
-                    }
-                },
+            BackTopBar(
+                title = item.sourceName,
+                onBack = onClose,
                 actions = {
                     if (reading != null) {
                         IconButton(
@@ -160,20 +151,20 @@ fun ArticleReaderScreen(
                                 if (speaker.speaking) {
                                     speaker.stop()
                                 } else {
-                                    speaker.speak(listenText(item, reading.article, blocks))
+                                    speaker.speak(listenText(item, reading.article, blocks, byPrefix))
                                 }
                             },
                         ) {
                             Icon(
                                 if (speaker.speaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver,
-                                contentDescription = if (speaker.speaking) "Stop reading" else "Listen",
+                                contentDescription = stringResource(if (speaker.speaking) R.string.stop_reading else R.string.listen),
                             )
                         }
                     }
                     IconButton(onClick = { onSetStar(!starred) }) {
                         Icon(
                             if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = if (starred) "Remove star" else "Star",
+                            contentDescription = stringResource(if (starred) R.string.unstar else R.string.star),
                             tint = if (starred) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -182,19 +173,19 @@ fun ArticleReaderScreen(
                         )
                     }
                     IconButton(onClick = onShare) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share")
+                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share))
                     }
                     // Mark read lives here rather than taking a button of its own.
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
                         }
                         DropdownMenu(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (read) "Mark as unread" else "Mark as read") },
+                                text = { Text(stringResource(if (read) R.string.mark_unread else R.string.mark_read)) },
                                 leadingIcon = {
                                     Icon(
                                         if (read) Icons.Rounded.CheckCircle else Icons.Rounded.Check,
@@ -218,11 +209,10 @@ fun ArticleReaderScreen(
 
                 ReaderState.Failed -> EmptyState(
                     icon = Icons.Rounded.RssFeed,
-                    title = "Couldn't read this page",
-                    body = "The site may be blocking readers, or the article has moved. The " +
-                        "original page is still there.",
+                    title = stringResource(R.string.reader_failed),
+                    body = stringResource(R.string.reader_failed_body),
                     action = {
-                        TextButton(onClick = onOpenOriginal) { Text("Open original") }
+                        TextButton(onClick = onOpenOriginal) { Text(stringResource(R.string.open_original)) }
                     },
                 )
 
@@ -256,7 +246,7 @@ fun ArticleReaderScreen(
                                 }
                                 item.publishedAt?.let { published ->
                                     append("  ·  ")
-                                    append(formatRelative(published, System.currentTimeMillis()))
+                                    append(formatRelative(context, published, System.currentTimeMillis()))
                                 }
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -402,7 +392,7 @@ private fun ReaderBlockView(
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("Open embedded media")
+                Text(stringResource(R.string.reader_open_media))
             }
         }
 
@@ -447,12 +437,13 @@ private fun listenText(
     item: FeedItem,
     article: ReaderArticle,
     blocks: List<ReaderBlock>,
+    /** "By %1\$s" in the phone's language. */
+    byPrefix: String,
 ): String = buildString {
     append(item.title)
     append(". ")
     article.byline?.let { byline ->
-        append("By ")
-        append(byline)
+        append(byPrefix.format(byline))
         append(". ")
     }
     blocks.forEach { block ->

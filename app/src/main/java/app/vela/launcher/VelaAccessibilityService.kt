@@ -1,4 +1,4 @@
-/*
+/**
  * The one accessibility service Vela ships, and its only job: perform a global action on request.
  *
  * Android only lets an accessibility service turn the screen off (`GLOBAL_ACTION_LOCK_SCREEN`) and
@@ -15,6 +15,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 
+/** The accessibility service behind the lock and notification gestures; see the file description. */
 class VelaAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {

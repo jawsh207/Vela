@@ -1,4 +1,4 @@
-/*
+/**
  * Pure layout rules for the desktop grid: geometry, free-space search, what happens when one tile
  * is dropped on another, and how the layout moves onto a new grid size. Kept out of the UI so the
  * persisted result can be computed in one DataStore transaction.
@@ -124,7 +124,8 @@ fun resolveHomeDrop(
         }
     }
 
-    if (dragged.kind == HomeItemKind.WIDGET || target.kind == HomeItemKind.WIDGET) return items
+    // Widgets and pinned shortcuts take no part in folders.
+    if (!dragged.foldable || !target.foldable) return items
 
     val draggedKeys = itemAppKeys(dragged)
     if ((itemAppKeys(target) + draggedKeys).distinct().isEmpty()) return items
@@ -139,11 +140,15 @@ fun resolveHomeDrop(
     }
 }
 
+/** True for the tiles that can become or join a folder: apps and folders. */
+private val HomeItem.foldable: Boolean
+    get() = kind == HomeItemKind.APP || kind == HomeItemKind.FOLDER
+
 /** The app keys a tile stands for: its own, or everything inside its folder. */
 private fun itemAppKeys(item: HomeItem): List<String> = when (item.kind) {
     HomeItemKind.APP -> listOfNotNull(item.appKey)
     HomeItemKind.FOLDER -> item.folder?.appKeys.orEmpty()
-    HomeItemKind.WIDGET -> emptyList()
+    HomeItemKind.WIDGET, HomeItemKind.SHORTCUT -> emptyList()
 }
 
 /**
@@ -168,7 +173,7 @@ private fun foldInto(target: HomeItem, extra: List<String>): HomeItem = HomeItem
  * limit would be passed. Shared by the drops that cross between the dock and the desktop.
  */
 fun foldKeysInto(target: HomeItem, extra: List<String>): HomeItem? {
-    if (target.kind == HomeItemKind.WIDGET) return null
+    if (!target.foldable) return null
     val existing = itemAppKeys(target)
     val added = extra.filterNot { it in existing }
     if (added.isEmpty() || existing.size + added.size > 12) return null
@@ -203,7 +208,7 @@ fun dropAppOnHome(
             appKey = appKey,
         )
     }
-    if (target.kind == HomeItemKind.WIDGET) return null
+    if (!target.foldable) return null
     if (appKey.isBlank()) return null
     val existing = itemAppKeys(target)
     // Already inside that folder: nothing to change, but the drop still belongs there.
@@ -292,99 +297,146 @@ fun removeFolderApp(items: List<HomeItem>, folderId: String, appKey: String): Li
     }
 
 /**
- * Moves the desktop onto a new grid, the way Loom's GridMigration does:
- *
- * - everything keeps its cell when that cell still fits;
- * - anything that does not goes to the first free cell in reading order;
- * - widgets wider or taller than the new grid shrink to fit, then to a single cell if needed;
- * - nothing is dropped. If the grid is genuinely full, the remainder keeps a clamped position.
- *
- * The dock is a separate stored list of app keys, so migration never moves dock icons; a smaller
- * dock trims that list from the right instead.
+ * The desktop after [migrateLayout]: every item with its new place, and how many pages the
+ * layout now needs (more than before when something had to go onto a new page).
  */
-fun migrateHome(items: List<HomeItem>, grid: GridConfig): List<HomeItem> {
-    if (items.isEmpty()) return items
-    // Each page migrates on its own: filling page 0 never pushes page 1's icons around.
-    return items.groupBy { it.page }
-        .toSortedMap()
-        .flatMap { (page, pageItems) -> migratePage(pageItems, page, grid) }
-        .sortedWith(compareBy({ it.page }, { it.row }, { it.col }))
-}
+data class MigratedLayout(val items: List<HomeItem>, val pages: Int)
 
-private fun migratePage(items: List<HomeItem>, page: Int, grid: GridConfig): List<HomeItem> {
-    if (items.isEmpty()) return items
+/**
+ * Moves the desktop onto a new grid without losing anything, following Loom's GridMigration:
+ *
+ * - each item keeps its cell when it still fits there;
+ * - an item that does not goes to the nearest free cell on its own page, then to the first page
+ *   with room, then onto a new page at the end;
+ * - a widget wider or taller than the new grid shrinks to fit it, never further;
+ * - [incoming] items (dock icons that no longer fit a smaller dock) go to the first free cell on
+ *   any page, then onto a new page.
+ *
+ * Nothing is ever dropped or stacked on top of something else, because a new page always has room.
+ * [pages] is how many pages the desktop has now, so empty pages the user made are kept.
+ */
+fun migrateLayout(
+    items: List<HomeItem>,
+    grid: GridConfig,
+    pages: Int = 1,
+    incoming: List<HomeItem> = emptyList(),
+): MigratedLayout {
     val columns = grid.columns
     val rows = grid.rows
-    val occupied = Array(rows) { BooleanArray(columns) }
+    val boards = HashMap<Int, Array<BooleanArray>>()
 
-    fun vacant(col: Int, row: Int, w: Int, h: Int): Boolean {
+    fun board(page: Int) = boards.getOrPut(page) { Array(rows) { BooleanArray(columns) } }
+
+    fun vacant(page: Int, col: Int, row: Int, w: Int, h: Int): Boolean {
         if (col < 0 || row < 0 || col + w > columns || row + h > rows) return false
-        for (c in col until col + w) {
-            for (r in row until row + h) {
-                if (occupied[r][c]) return false
+        val cells = board(page)
+        for (r in row until row + h) {
+            for (c in col until col + w) {
+                if (cells[r][c]) return false
             }
         }
         return true
     }
 
-    fun mark(col: Int, row: Int, w: Int, h: Int) {
-        for (c in col until col + w) {
-            for (r in row until row + h) occupied[r][c] = true
+    fun mark(page: Int, col: Int, row: Int, w: Int, h: Int) {
+        val cells = board(page)
+        for (r in row until row + h) {
+            for (c in col until col + w) cells[r][c] = true
         }
     }
 
-    fun findFree(w: Int, h: Int): Pair<Int, Int>? {
+    fun firstFree(page: Int, w: Int, h: Int): Pair<Int, Int>? {
         for (r in 0..rows - h) {
             for (c in 0..columns - w) {
-                if (vacant(c, r, w, h)) return c to r
+                if (vacant(page, c, r, w, h)) return c to r
             }
         }
         return null
     }
 
-    val ordered = items
-        .map { item ->
-            item.copy(
-                page = page,
-                spanCols = item.spanCols.coerceIn(1, columns),
-                spanRows = item.spanRows.coerceIn(1, rows),
-            )
+    // The closest free block to where the item used to be; ties go to reading order.
+    fun nearest(item: HomeItem): Pair<Int, Int>? {
+        var best: Pair<Int, Int>? = null
+        var bestDistance = Int.MAX_VALUE
+        for (r in 0..rows - item.spanRows) {
+            for (c in 0..columns - item.spanCols) {
+                if (!vacant(item.page, c, r, item.spanCols, item.spanRows)) continue
+                val dc = c - item.col
+                val dr = r - item.row
+                val distance = dc * dc + dr * dr
+                if (distance < bestDistance) {
+                    best = c to r
+                    bestDistance = distance
+                }
+            }
         }
-        .sortedWith(compareBy({ it.row }, { it.col }))
+        return best
+    }
 
-    val placed = ArrayList<HomeItem>(ordered.size)
-    val homeless = ArrayList<HomeItem>(ordered.size)
+    fun fitted(item: HomeItem) = item.copy(
+        page = item.page.coerceAtLeast(0),
+        spanCols = item.spanCols.coerceIn(1, columns),
+        spanRows = item.spanRows.coerceIn(1, rows),
+    )
 
+    val ordered = items.map(::fitted).sortedWith(compareBy({ it.page }, { it.row }, { it.col }))
+    var lastPage = maxOf(pages - 1, ordered.maxOfOrNull { it.page } ?: 0, 0)
+
+    val placed = ArrayList<HomeItem>(items.size + incoming.size)
+    val homeless = ArrayList<HomeItem>()
     ordered.forEach { item ->
-        if (vacant(item.col, item.row, item.spanCols, item.spanRows)) {
-            mark(item.col, item.row, item.spanCols, item.spanRows)
+        if (vacant(item.page, item.col, item.row, item.spanCols, item.spanRows)) {
+            mark(item.page, item.col, item.row, item.spanCols, item.spanRows)
             placed += item
         } else {
             homeless += item
         }
     }
 
-    homeless.forEach { item ->
-        val spot = findFree(item.spanCols, item.spanRows) ?: findFree(1, 1)
-        if (spot != null) {
-            val w = if (findFree(item.spanCols, item.spanRows) != null) item.spanCols else 1
-            val h = if (findFree(item.spanCols, item.spanRows) != null) item.spanRows else 1
-            mark(spot.first, spot.second, w, h)
-            placed += item.copy(
-                page = page,
-                col = spot.first,
-                row = spot.second,
-                spanCols = w,
-                spanRows = h,
-            )
-        } else {
-            placed += item.copy(
-                page = page,
-                col = item.col.coerceIn(0, columns - 1),
-                row = item.row.coerceIn(0, rows - 1),
-            )
-        }
+    fun place(item: HomeItem, spot: Pair<Int, Pair<Int, Int>>) {
+        val (page, cell) = spot
+        mark(page, cell.first, cell.second, item.spanCols, item.spanRows)
+        placed += item.copy(page = page, col = cell.first, row = cell.second)
     }
 
-    return placed.sortedWith(compareBy({ it.row }, { it.col }))
+    fun anyPage(item: HomeItem): Pair<Int, Pair<Int, Int>> =
+        (0..lastPage).firstNotNullOfOrNull { page ->
+            firstFree(page, item.spanCols, item.spanRows)?.let { page to it }
+        } ?: run {
+            lastPage += 1
+            lastPage to (0 to 0)
+        }
+
+    homeless.forEach { item ->
+        place(item, nearest(item)?.let { item.page to it } ?: anyPage(item))
+    }
+    incoming.map(::fitted).forEach { item -> place(item, anyPage(item)) }
+
+    return MigratedLayout(
+        items = placed.sortedWith(compareBy({ it.page }, { it.row }, { it.col })),
+        pages = lastPage + 1,
+    )
+}
+
+/**
+ * A dock slot as a desktop item, for a dock icon or folder that has to move to the desktop because
+ * the dock got smaller. Its cell is a placeholder: [migrateLayout] gives it a real one. Null for an
+ * empty slot.
+ */
+fun dockSlotAsHomeItem(slot: DockSlot): HomeItem? = when {
+    slot.folder != null -> HomeItem(
+        id = UUID.randomUUID().toString(),
+        kind = HomeItemKind.FOLDER,
+        col = 0,
+        row = 0,
+        folder = slot.folder,
+    )
+    slot.appKey != null -> HomeItem(
+        id = UUID.randomUUID().toString(),
+        kind = HomeItemKind.APP,
+        col = 0,
+        row = 0,
+        appKey = slot.appKey,
+    )
+    else -> null
 }

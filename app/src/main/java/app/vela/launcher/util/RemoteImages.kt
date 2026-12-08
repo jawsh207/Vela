@@ -1,3 +1,6 @@
+/**
+ * A small image loader for feed thumbnails and article pictures, with a little memory cache.
+ */
 package app.vela.launcher.util
 
 import android.graphics.BitmapFactory

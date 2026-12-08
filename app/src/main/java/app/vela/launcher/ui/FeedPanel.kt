@@ -1,4 +1,4 @@
-/*
+/**
  * The feed, a full-screen page pulled in from the left edge.
  *
  * Top to bottom: the widget the user chose, an "up next" card built from the next alarm and the
@@ -10,6 +10,8 @@
  */
 package app.vela.launcher.ui
 
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -101,12 +103,9 @@ import app.vela.launcher.util.formatCountdown
 import app.vela.launcher.util.formatDayHeader
 import app.vela.launcher.util.formatRelative
 
-private enum class FeedFilter(val title: String) {
-    ALL("All"),
-    UNREAD("Unread"),
-    STARRED("Starred"),
-}
+private enum class FeedFilter { ALL, UNREAD, STARRED }
 
+/** The feed panel: the widget and Coming up card at the top, then stories grouped by day. */
 @Composable
 fun FeedPanel(
     fraction: Float,
@@ -187,18 +186,18 @@ fun FeedPanel(
         ) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
-                    title = { Text("Feed") },
+                    title = { Text(stringResource(R.string.settings_feed)) },
                     actions = {
                         if (feedState.loading) {
                             LoadingIndicator(Modifier.size(20.dp))
                             Spacer(Modifier.width(16.dp))
                         } else {
                             IconButton(onClick = onRefresh) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh feed")
+                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.feed_refresh))
                             }
                         }
                         IconButton(onClick = onManageSources) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Feed settings")
+                            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_sources))
                         }
                     },
                 )
@@ -209,7 +208,7 @@ fun FeedPanel(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     val now = remember(feedState.lastRefreshedAt) { System.currentTimeMillis() }
-                    val rows = remember(visible) { buildFeedRows(visible) }
+                    val rows = remember(visible) { buildFeedRows(context, visible) }
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -265,29 +264,23 @@ fun FeedPanel(
                                 EmptyState(
                                     icon = Icons.Rounded.RssFeed,
                                     title = when {
-                                        category != null -> "Nothing in $category"
-                                        filter == FeedFilter.STARRED -> "Nothing starred"
-                                        filter == FeedFilter.UNREAD -> "Nothing unread"
-                                        else -> "No stories yet"
+                                        category != null -> stringResource(R.string.feed_empty_category, category.orEmpty())
+                                        filter == FeedFilter.STARRED -> stringResource(R.string.feed_empty_starred)
+                                        filter == FeedFilter.UNREAD -> stringResource(R.string.feed_empty_unread)
+                                        else -> stringResource(R.string.feed_empty)
                                     },
                                     body = when {
-                                        category != null ->
-                                            "No stories from this category yet. Pick All feeds to " +
-                                                "see every source."
-                                        filter == FeedFilter.STARRED ->
-                                            "Star an article from its menu and it waits here."
-                                        filter == FeedFilter.UNREAD ->
-                                            "You are all caught up."
-                                        sources.isEmpty() ->
-                                            "Add a few sources and the newest posts will land here."
-                                        else ->
-                                            "Pull to refresh, or check that your sources are reachable."
+                                        category != null -> stringResource(R.string.feed_empty_category_body)
+                                        filter == FeedFilter.STARRED -> stringResource(R.string.feed_empty_starred_body)
+                                        filter == FeedFilter.UNREAD -> stringResource(R.string.feed_empty_unread_body)
+                                        sources.isEmpty() -> stringResource(R.string.feed_empty_no_sources_body)
+                                        else -> stringResource(R.string.feed_empty_body)
                                     },
                                     action = if (
                                         category == null && filter == FeedFilter.ALL &&
                                         sources.isEmpty()
                                     ) {
-                                        { TextButton(onClick = onManageSources) { Text("Manage sources") } }
+                                        { TextButton(onClick = onManageSources) { Text(stringResource(R.string.feed_manage_sources)) } }
                                     } else {
                                         null
                                     },
@@ -354,7 +347,7 @@ fun FeedPanel(
                 if (speaker.speaking) {
                     speaker.stop()
                 } else {
-                    speaker.speak(listenText(item))
+                    speaker.speak(listenText(context, item))
                 }
                 actionsFor = null
             },
@@ -387,9 +380,9 @@ private fun FeedCategoryPicker(
             modifier = Modifier.height(32.dp),
             contentPadding = PaddingValues(start = 12.dp, end = 6.dp),
         ) {
-            Text(selected ?: "All feeds")
+            Text(selected ?: stringResource(R.string.feed_all_feeds))
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Choose a feed category")
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.feed_choose_category))
         }
 
         DropdownMenu(
@@ -397,7 +390,7 @@ private fun FeedCategoryPicker(
             onDismissRequest = { expanded = false },
         ) {
             DropdownMenuItem(
-                text = { Text("All feeds") },
+                text = { Text(stringResource(R.string.feed_all_feeds)) },
                 onClick = {
                     expanded = false
                     onChange(null)
@@ -446,10 +439,17 @@ private fun FeedFilters(
                 label = {
                     Text(
                         when (option) {
-                            FeedFilter.ALL -> "All"
-                            FeedFilter.UNREAD -> if (unread == 0) "Unread" else "Unread $unread"
-                            FeedFilter.STARRED ->
-                                if (starred == 0) "Starred" else "Starred $starred"
+                            FeedFilter.ALL -> stringResource(R.string.feed_filter_all)
+                            FeedFilter.UNREAD -> if (unread == 0) {
+                                stringResource(R.string.feed_filter_unread)
+                            } else {
+                                stringResource(R.string.feed_filter_unread_count, unread)
+                            }
+                            FeedFilter.STARRED -> if (starred == 0) {
+                                stringResource(R.string.feed_filter_starred)
+                            } else {
+                                stringResource(R.string.feed_filter_starred_count, starred)
+                            }
                         },
                     )
                 },
@@ -473,7 +473,7 @@ private fun AgendaCard(
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Up next",
+                    text = stringResource(R.string.coming_up),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.weight(1f))
@@ -489,11 +489,7 @@ private fun AgendaCard(
 
             if (agenda.isEmpty()) {
                 Text(
-                    text = if (hasCalendar) {
-                        "The next week is clear."
-                    } else {
-                        "Connect your calendar to see what's next alongside your next alarm."
-                    },
+                    text = stringResource(if (hasCalendar) R.string.coming_up_clear else R.string.coming_up_connect_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -502,7 +498,7 @@ private fun AgendaCard(
                         onClick = onGrantCalendar,
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
-                        Text("Connect calendar")
+                        Text(stringResource(R.string.coming_up_connect))
                     }
                 }
             } else {
@@ -549,7 +545,7 @@ private fun AgendaRow(item: AgendaItem) {
             }
             if (item.kind == AgendaKind.ALARM) {
                 Text(
-                    text = formatCountdown(item.startMillis),
+                    text = formatCountdown(LocalContext.current, item.startMillis),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -618,7 +614,7 @@ private fun FeedArticleRow(
                         )
                         if (item.publishedAt != null) {
                             Text(
-                                text = "  ·  " + formatRelative(item.publishedAt, now),
+                                text = "  ·  " + formatRelative(LocalContext.current, item.publishedAt, now),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -627,7 +623,7 @@ private fun FeedArticleRow(
                             Spacer(Modifier.width(6.dp))
                             Icon(
                                 Icons.Rounded.Star,
-                                contentDescription = "Starred",
+                                contentDescription = stringResource(R.string.feed_filter_starred),
                                 modifier = Modifier.size(13.dp),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -727,30 +723,30 @@ private fun ArticleActionsSheet(
 
             ActionRow(
                 icon = if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                label = if (starred) "Remove star" else "Star article",
+                label = stringResource(if (starred) R.string.unstar else R.string.star),
                 tint = if (starred) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 onClick = onStar,
             )
             ActionRow(
                 icon = Icons.Rounded.CheckCircle,
-                label = if (read) "Mark as unread" else "Mark as read",
+                label = stringResource(if (read) R.string.mark_unread else R.string.mark_read),
                 onClick = onRead,
             )
             ActionRow(
                 icon = if (speaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver,
-                label = if (speaking) "Stop reading" else "Listen",
+                label = stringResource(if (speaking) R.string.stop_reading else R.string.listen),
                 onClick = onListen,
             )
             ActionRow(
                 icon = Icons.Rounded.Share,
-                label = "Share link",
+                label = stringResource(R.string.share),
                 enabled = item.link != null,
                 onClick = onShare,
             )
             if (item.link != null) {
                 ActionRow(
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    label = "Open in browser",
+                    label = stringResource(R.string.open_in_browser),
                     onClick = onOpen,
                 )
             }
@@ -785,14 +781,14 @@ private fun ActionRow(
     }
 }
 
-private fun listenText(item: FeedItem): String = buildString {
+private fun listenText(context: Context, item: FeedItem): String = buildString {
     append(item.title)
     append(". ")
     item.summary?.let { summary ->
         append(summary)
         append(' ')
     }
-    append("From ${item.sourceName}.")
+    append(context.getString(R.string.feed_listen_from, item.sourceName))
 }
 
 private fun shareArticle(context: Context, item: FeedItem) {
@@ -802,7 +798,7 @@ private fun shareArticle(context: Context, item: FeedItem) {
         putExtra(Intent.EXTRA_SUBJECT, item.title)
         putExtra(Intent.EXTRA_TEXT, link)
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Share article")) }
+    runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_article))) }
 }
 
 @Composable
@@ -813,7 +809,7 @@ private fun FeedErrors(errors: Map<String, String>, onManageSources: () -> Unit)
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(
-                text = "Some sources did not load",
+                text = stringResource(R.string.feed_errors),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -826,7 +822,7 @@ private fun FeedErrors(errors: Map<String, String>, onManageSources: () -> Unit)
                 )
             }
             TextButton(onClick = onManageSources, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text("Manage sources")
+                Text(stringResource(R.string.feed_manage_sources))
             }
         }
     }
@@ -838,13 +834,13 @@ private sealed interface FeedRow {
 }
 
 /** Groups articles under day headers, newest first, and numbers them for the segmented shapes. */
-private fun buildFeedRows(items: List<FeedItem>): List<FeedRow> {
+private fun buildFeedRows(context: Context, items: List<FeedItem>): List<FeedRow> {
     if (items.isEmpty()) return emptyList()
     val now = System.currentTimeMillis()
     val rows = ArrayList<FeedRow>(items.size + 8)
     var lastLabel: String? = null
     items.forEachIndexed { index, item ->
-        val label = item.publishedAt?.let { formatDayHeader(it, now) } ?: "Earlier"
+        val label = item.publishedAt?.let { formatDayHeader(context, it, now) } ?: context.getString(R.string.earlier)
         if (label != lastLabel) {
             rows += FeedRow.Day(label)
             lastLabel = label

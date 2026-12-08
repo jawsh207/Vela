@@ -1,3 +1,7 @@
+/**
+ * An article turned into blocks (headings, paragraphs, quotes, pictures, lists) that the reader
+ * draws natively.
+ */
 package app.vela.launcher.feed
 
 import androidx.compose.ui.graphics.Color

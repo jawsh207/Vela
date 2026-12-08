@@ -1,3 +1,7 @@
+/**
+ * The pieces of the launcher that live as long as the app does, made once per process: settings,
+ * the installed apps, the feed and its marks, and the Coming up card.
+ */
 package app.vela.launcher
 
 import android.content.Context
@@ -6,8 +10,13 @@ import app.vela.launcher.data.Prefs
 import app.vela.launcher.feed.AgendaStore
 import app.vela.launcher.feed.FeedCache
 import app.vela.launcher.feed.FeedLoader
+import app.vela.launcher.data.FeedMarkSets
+import app.vela.launcher.feed.FeedMarks
 import app.vela.launcher.feed.FeedStore
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The launcher's tiny service locator. One instance per process, created from the application
@@ -19,11 +28,54 @@ class Graph private constructor(context: Context) {
     val apps = AppRepository(context)
     val feedStore = FeedStore(FeedLoader(), FeedCache(context))
     val agenda = AgendaStore(context)
+    val feedMarks = FeedMarks(context)
+
+    private val marksMoved = Mutex()
+    private var marksChecked = false
+
+    /**
+     * Moves read and starred marks out of the main settings file, where versions before the
+     * separate [FeedMarks] store kept them. Runs once per process; cheap after that.
+     */
+    suspend fun moveLegacyFeedMarks() {
+        marksMoved.withLock {
+            if (marksChecked) return
+            prefs.takeLegacyFeedMarks()?.let { (starred, read) ->
+                feedMarks.merge(FeedMarkSets(starred = starred, read = read))
+            }
+            marksChecked = true
+        }
+    }
+
+    /**
+     * Refreshes the feed with the saved sources and settings, keeping starred articles, then
+     * forgets read marks for articles no longer kept. Shared by the panel and the background job.
+     */
+    suspend fun refreshFeed(force: Boolean) {
+        moveLegacyFeedMarks()
+        val settings = prefs.settings.first()
+        val feeds = prefs.layout.first().feeds
+        val starred = feedMarks.current().starred
+        feedStore.refresh(feeds, force = force, keepDays = settings.feedKeepDays, keep = starred)
+        val state = feedStore.state.value
+        if (!state.loading && state.items.isNotEmpty()) {
+            feedMarks.pruneRead(state.items.mapTo(HashSet()) { it.id })
+        }
+    }
 
     /** Emitted when HOME is pressed while Vela already is the home app. */
     val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
+    /**
+     * Whether a widget's own setup screen finished (true) or was backed out of (false). Android
+     * returns that answer to the activity, not to Compose, so MainActivity passes it on here.
+     */
+    val widgetConfigResults = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
+
     companion object {
+        /** The request code a widget's setup screen is started with. */
+        const val REQUEST_CONFIGURE_WIDGET = 0x5701
+
         @Volatile
         private var instance: Graph? = null
 

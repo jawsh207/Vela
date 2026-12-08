@@ -21,32 +21,50 @@ gesture away.
 - **A dock you arrange.** Three to eight slots, each an app or a folder. Reorder by dragging, drop
   an icon on another to fold them, or move icons between the dock and the desktop.
 - **Home settings.** Long-press an empty spot, or the gear beside the drawer's search bar. Grid
-  size, drawer tabs, feed, gestures, app names, and backup and restore all live here, each on its
-  own page. Changing the grid keeps every item where it fits and moves the rest to the nearest free
-  cell.
+  size, notification dots, app names, new apps on the home screen, drawer tabs, the feed, gestures,
+  rotation, the home screen lock, and backup and restore all live here. Changing the grid never removes anything: each item keeps its cell if it still fits,
+  otherwise it moves to the nearest free cell on its page, then to a page with room, then to a new
+  page. Dock icons that no longer fit a smaller dock move to the desktop the same way.
+- **Shortcuts from other apps.** A browser's, contact's or chat's *Add to home screen* asks once
+  and puts the shortcut where there's room. Long-pressing an app lists the shortcuts it publishes.
+- **New apps on the home screen.** With *Add new apps to home screen* on, a newly installed app gets
+  an icon where there's room.
 - **Rename and hide apps.** Long-press an app to rename it or hide it from the drawer while it stays
   on the home screen. Type **hidden** in drawer search to bring hidden apps back.
-- **App shortcuts.** Long-pressing an app lists the shortcuts it publishes above its actions.
 - **Notification dots.** A dot marks any app with a notification. Vela reads which packages have
   one, never the content. The switch and the permission live in Home settings.
 - **Gestures.** Double-tap an empty spot to lock the screen, swipe down on home for the notification
   shade. Both need the accessibility service, which Home settings links to. *Lock home screen*
-  freezes the layout until you unlock it.
-- **Feed.** Switch it on and drag right from the first page: a widget slot you choose, an *Up next*
-  card with the next alarm and the coming week of calendar events, then articles grouped by day.
+  freezes the layout and stays on until you switch it off; unlocking from an empty spot's menu
+  lasts only until you leave home or turn the screen off.
+- **Feed.** Switch it on and drag right from the first page: a widget slot you choose, a *Coming up*
+  card with the next alarm and the coming week of calendar events (updated as they change), then
+  articles grouped by day.
   RSS 2.0, RSS 1.0, Atom and JSON Feed, filed under folders, importable and exportable as OPML.
   Refresh runs on a schedule in the background (or only on Wi-Fi), with a cached copy so the feed is
-  there the moment it opens, and a retention window from a week to a year.
+  there the moment it opens. Stories stay for the window you choose, a week to a year, even after
+  their feed stops listing them; starred stories stay until you unstar them.
 - **Reading.** Filter to all, unread or starred, and narrow by folder. Star, share, mark read, or
   listen through the system's text-to-speech. Articles open in a reader with headings, quotes,
   pictures and selectable text at a size you choose; if a page can't be read, the original is one
   tap away.
+  A widget with its own setup screen (a weather place, a note) opens it before it is
+  placed; backing out of setup leaves the widget out.
+- **Work profile and Private Space.** Work apps appear beside personal ones with a briefcase badge,
+  and an app installed in both keeps a separate icon, place and name for each. A switch at the end
+  of *All apps* pauses work apps. Private Space has its own section there: locked, it shows only
+  its row; unlocked, its apps. Its apps never appear in tabs or search.
+- **Widgets.** A desktop widget takes the cells its size asks for; its menu changes its width and
+  height in cells.
+- **Looks like the rest of the family.** Settings, sheets and lists use the same grouped cards,
+  headings, search bar and colours as Calendar, Contacts, Dialtone and Notes.
 - **Icons.** Icons follow the icon shape set in the system, including a lettered fallback for apps
   with no icon. Apps that ship a dark symbol on a white tile are redrawn in white on the app's own
   colour so the home screen reads as a set.
 - **Backup and restore.** One `.zip` through the system file picker: layout, folders, pages, dock,
-  grid, tabs, feeds, renames and hidden apps, gestures. Widgets are not restored, since Android ties
-  a placed widget to the install that created it.
+  widgets, grid, tabs, feeds with read and starred stories, renames and hidden apps, and every
+  setting. Android ties a placed widget to the install that created it, so restored widgets come
+  back as placeholders you tap once to set up.
 - **First run.** If Vela isn't the home app yet it asks once, with a button that opens the system's
   home-app picker.
 
@@ -68,6 +86,11 @@ The release build signs itself when these environment variables are set — `KEY
 keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` — and stays unsigned
 when they are not. `KEYSTORE_FILE` points at a keystore on disk instead of using the base64 value.
 
+Every push and pull request is built and its unit tests run (`./gradlew :app:testDebugUnitTest`,
+workflow **Build** in `.github/workflows/build.yml`), after `python3 scripts/check-docs.py` checks
+that every file and declaration is described. The tests in `app/src/test` cover the grid
+migration, drops and folders, drawer tab keys, and how the feed keeps articles.
+
 Every `v*` tag builds a signed APK in CI and attaches it to a GitHub release; the workflow is
 **Build Release** in `.github/workflows/build-release.yml`.
 
@@ -82,28 +105,34 @@ The activity declares `MAIN` + `HOME` + `DEFAULT`, `singleTask`, `stateNotNeeded
 | Permission | Why | When |
 | --- | --- | --- |
 | `INTERNET` | Fetch feed sources | install |
-| `READ_CALENDAR` | Fill the *Up next* card | asked from the feed; the card works without it |
+| `READ_CALENDAR` | Fill the *Coming up* card | asked from the feed; the card works without it |
+| `ACCESS_HIDDEN_PROFILES` | See Private Space, to list it in the drawer and lock or unlock it | granted to the home app |
 | `BIND_APPWIDGET` | Host the widget above the feed | granted by the system when you pick a widget |
 | `RECEIVE_BOOT_COMPLETED` | Keep a scheduled feed refresh alive across reboots | install |
 | Notification access | Which apps have a notification, for the dots | asked from Home settings; package names only |
 | Accessibility service | Lock the screen and open the notification shade | asked from Home settings |
 
 Launchable apps come from `LauncherApps` rather than `QUERY_ALL_PACKAGES`, so work-profile apps
-appear without a broad package-visibility permission.
+appear without a broad package-visibility permission. Everything is in English for now, kept in
+`app/src/main/res/values/strings.xml` so it can be translated.
 
 ## Layout
 
 ```
 app/src/main/java/app/vela/launcher/
 ├── MainActivity.kt              home entry point, edge to edge
+├── PinShortcutActivity.kt       "Add to home screen" requests from other apps
 ├── VelaAccessibilityService.kt  lock the screen, open notifications
 ├── VelaNotificationListener.kt  packages with notifications, for the dots
-├── Graph.kt                     process-wide service locator
-├── data/     models, home layout and drop resolution, installed apps, DataStore preferences
-├── feed/     feed parsing, fetch and cache, scheduled refresh, discovery, OPML, reader, agenda
-├── ui/       home surface and grid, drawer, folders, feed, reader, settings, widgets, theme
+├── Graph.kt                     what lives as long as the app: settings, apps, feed
+├── data/     models, layout rules, installed apps and profiles, saved settings
+├── feed/     feed parsing, fetch and cache, read marks, scheduled refresh, OPML, reader, agenda
+├── ui/       the ViewModel, home surface and grid, drawer, sheets, feed, reader, settings, widgets
 └── util/     formatting, launching, thumbnails, backup, speech, files, home role, icons
 ```
+
+[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) explains each part in plain words, and
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rules every change follows.
 
 The bundled typeface is licensed under the SIL OFL 1.1 — see [NOTICE](NOTICE) and
 [licenses/OFL-1.1.txt](licenses/OFL-1.1.txt).

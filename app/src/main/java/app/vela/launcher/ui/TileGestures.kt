@@ -1,3 +1,6 @@
+/**
+ * Tap, long press and long-press drag on one tile, owned by a single gesture so they don't fight.
+ */
 package app.vela.launcher.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture

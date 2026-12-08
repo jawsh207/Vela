@@ -1,5 +1,9 @@
+/**
+ * Reading articles aloud with the phone's text-to-speech engine, a sentence or so at a time.
+ */
 package app.vela.launcher.util
 
+import app.vela.launcher.R
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -42,7 +46,7 @@ class Speaker(context: Context) {
         stop()
         Toast.makeText(
             appContext,
-            "The text-to-speech engine did not start reading.",
+            appContext.getString(R.string.tts_not_started),
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -87,7 +91,7 @@ class Speaker(context: Context) {
                     pending = emptyList()
                     Toast.makeText(
                         appContext,
-                        "No text-to-speech engine is available on this phone.",
+                        appContext.getString(R.string.tts_missing),
                         Toast.LENGTH_LONG,
                     ).show()
                     runCatching {
@@ -124,7 +128,7 @@ class Speaker(context: Context) {
                 pending = emptyList()
                 Toast.makeText(
                     appContext,
-                    "The text-to-speech engine rejected the article.",
+                    appContext.getString(R.string.tts_rejected),
                     Toast.LENGTH_LONG,
                 ).show()
                 unavailable?.invoke()

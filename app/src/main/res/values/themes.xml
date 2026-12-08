@@ -12,4 +12,15 @@
     <style name="Theme.Vela" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
+
+    <!--
+        For the "Add to home screen" question: a see-through window, so only the dialog drawn in it
+        shows over whatever app asked.
+    -->
+    <style name="Theme.Vela.Dialog" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

@@ -1,3 +1,8 @@
+/**
+ * The home activity Android starts when Home is pressed. It shows the launcher screen over the
+ * wallpaper, keeps the status and navigation bar icons readable against it, and passes Home presses
+ * and widget setup results on to the screen.
+ */
 package app.vela.launcher
 
 import android.app.WallpaperColors
@@ -43,7 +48,7 @@ class MainActivity : ComponentActivity() {
         // alone keeps the wallpaper behind home and nowhere else.
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         setContent {
-            LauncherScreen(graph = graph)
+            LauncherScreen()
         }
     }
 
@@ -106,6 +111,18 @@ class MainActivity : ComponentActivity() {
     private fun systemPrefersDarkIcons(): Boolean {
         val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return nightMode == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /**
+     * A widget's own setup screen can only be started through AppWidgetHost, which reports back
+     * here rather than to an ActivityResult launcher, so the answer is passed on to the screen.
+     */
+    @Deprecated("AppWidgetHost.startAppWidgetConfigureActivityForResult answers only here.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Graph.REQUEST_CONFIGURE_WIDGET) {
+            graph.widgetConfigResults.tryEmit(resultCode == RESULT_OK)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

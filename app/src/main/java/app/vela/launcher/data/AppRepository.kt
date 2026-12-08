@@ -1,14 +1,21 @@
+/**
+ * The installed apps, from every profile on the phone: personal, work and Private Space. Also the
+ * profiles themselves, app shortcuts, and the icons of shortcuts pinned to the home screen.
+ */
 package app.vela.launcher.data
 
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserHandle
+import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import app.vela.launcher.util.ColoredIcons
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.Collator
 
@@ -22,35 +29,49 @@ import java.text.Collator
 class AppRepository(private val context: Context) {
 
     private val launcherApps: LauncherApps? = context.getSystemService(LauncherApps::class.java)
+    private val userManager: UserManager? = context.getSystemService(UserManager::class.java)
     private val iconCache = HashMap<String, ImageBitmap?>()
     private var cached: List<AppEntry>? = null
 
-    suspend fun load(force: Boolean = false): List<AppEntry> = withContext(Dispatchers.IO) {
+    // An install and the first load can both ask for the list at once; one load at a time keeps
+    // the icon cache and the cached list consistent.
+    private val loading = Mutex()
+
+    suspend fun load(force: Boolean = false): List<AppEntry> = loading.withLock { loadLocked(force) }
+
+    private suspend fun loadLocked(force: Boolean): List<AppEntry> = withContext(Dispatchers.IO) {
         // A reload follows an install, an update or a profile change, any of which can change an
         // icon as well as the list, so the drawn icons go with the cached list.
         if (force) iconCache.clear()
         cached?.let { if (!force) return@withContext it }
         val launcher = launcherApps ?: return@withContext emptyList()
         val density = context.resources.displayMetrics.densityDpi
+        // Big enough for the largest home icon on this screen, so icons stay sharp.
+        val iconPx = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
+        val me = Process.myUserHandle()
         val out = ArrayList<AppEntry>(128)
 
         val profiles: List<UserHandle> = runCatching { launcher.profiles }
             .getOrElse { listOf(Process.myUserHandle()) }
 
         profiles.forEach { user ->
+            val profile = describe(user, me)
+            val serial = profile.serial
             val activities = runCatching { launcher.getActivityList(null, user) }
                 .getOrElse { emptyList() }
             activities.forEach { info ->
                 val component = info.componentName ?: return@forEach
-                val key = "${component.packageName}/${component.className}"
+                val key = appKey(component.packageName, component.className, serial)
                 val icon = iconCache.getOrPut(key) {
                     runCatching {
                         val drawable = ColoredIcons.apply(
                             context.resources,
                             component.packageName,
                             info.getIcon(density),
-                        )
-                        drawable?.toBitmap(144, 144)?.asImageBitmap()
+                        ) ?: return@runCatching null
+                        // The work badge is drawn over the icon by AppIcon rather than into it,
+                        // since the icon is clipped to the system's shape and would cut it off.
+                        drawable.toBitmap(iconPx, iconPx).asImageBitmap()
                     }.getOrNull()
                 }
                 val label = info.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -61,6 +82,9 @@ class AppRepository(private val context: Context) {
                     activityName = component.className,
                     icon = icon,
                     user = user,
+                    profileSerial = serial,
+                    profileKind = profile.kind,
+                    paused = profile.paused,
                 )
             }
         }
@@ -74,32 +98,112 @@ class AppRepository(private val context: Context) {
         sorted
     }
 
+    /** The profile a stored serial number stands for; null when that profile is gone. */
+    fun userForSerial(serial: Long?): UserHandle? =
+        if (serial == null) {
+            Process.myUserHandle()
+        } else {
+            runCatching { userManager?.getUserForSerialNumber(serial) }.getOrNull()
+        }
+
+    /** The serial number stored for [user]; null for the phone's own user. */
+    fun serialFor(user: UserHandle): Long? = describe(user, Process.myUserHandle()).serial
+
+    /**
+     * A pinned shortcut's current icon, asked of the app that published it. Null when the app no
+     * longer offers that shortcut or its profile is locked.
+     */
+    suspend fun pinnedShortcutIcon(shortcut: PinnedShortcut): ImageBitmap? = withContext(Dispatchers.IO) {
+        val launcher = launcherApps ?: return@withContext null
+        val user = userForSerial(shortcut.profileSerial) ?: return@withContext null
+        runCatching {
+            val query = LauncherApps.ShortcutQuery().apply {
+                setPackage(shortcut.packageName)
+                setShortcutIds(listOf(shortcut.id))
+                setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST,
+                )
+            }
+            val info = launcher.getShortcuts(query, user)?.firstOrNull() ?: return@runCatching null
+            val px = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
+            launcher.getShortcutIconDrawable(info, context.resources.displayMetrics.densityDpi)
+                ?.toBitmap(px, px)
+                ?.asImageBitmap()
+        }.getOrNull()
+    }
+
+    /** Every profile with apps a launcher may show, with whether each is paused or locked. */
+    fun profiles(): List<ProfileInfo> {
+        val launcher = launcherApps ?: return emptyList()
+        val me = Process.myUserHandle()
+        return runCatching { launcher.profiles }.getOrElse { listOf(me) }.map { describe(it, me) }
+    }
+
+    private fun describe(user: UserHandle, me: UserHandle): ProfileInfo {
+        if (user == me) return ProfileInfo(user, null, ProfileKind.PERSONAL, paused = false)
+        val serial = runCatching { userManager?.getSerialNumberForUser(user) }.getOrNull()
+            ?.takeIf { it >= 0 }
+            ?: user.hashCode().toLong()
+        // LauncherApps tells a launcher the profile's type from Android 15 on; the type names are
+        // the platform's own strings, written out so a renamed constant cannot break the match.
+        val type = runCatching { launcherApps?.getLauncherUserInfo(user)?.userType }.getOrNull()
+        val kind = when (type) {
+            USER_TYPE_PRIVATE -> ProfileKind.PRIVATE
+            USER_TYPE_MANAGED -> ProfileKind.WORK
+            null -> ProfileKind.WORK
+            else -> ProfileKind.OTHER
+        }
+        val paused = runCatching { userManager?.isQuietModeEnabled(user) == true }.getOrDefault(false)
+        return ProfileInfo(user, serial, kind, paused)
+    }
+
+    /**
+     * Pauses or resumes work apps, or locks or unlocks Private Space. Android lets the default
+     * home app do this; unlocking Private Space shows the system's own lock screen first. False
+     * when Android refused (for example when Vela is not the home app).
+     */
+    fun setProfilePaused(user: UserHandle, paused: Boolean): Boolean =
+        runCatching { userManager?.requestQuietModeEnabled(paused, user) == true }.getOrDefault(false)
+
+    private companion object {
+        /** The largest icon Vela draws is 54 dp; a little over keeps it sharp when scaled. */
+        const val ICON_SIZE_DP = 64
+
+        const val USER_TYPE_PRIVATE = "android.os.usertype.profile.PRIVATE"
+        const val USER_TYPE_MANAGED = "android.os.usertype.profile.MANAGED"
+    }
+
     fun byKey(apps: List<AppEntry>): Map<String, AppEntry> = apps.associateBy { it.key }
 
     /**
      * Calls [onChange] whenever the set of launchable apps changes: one installed, removed or
-     * updated, or a work profile appearing or going away. This is the callback a launcher is
+     * updated, or a work profile appearing or going away. A fresh install passes its package and
+     * profile, so "Add new apps to home screen" can place it. This is the callback a launcher is
      * meant to use, so a new app shows up in the drawer without the launcher being restarted.
      *
      * The callback arrives on the thread this was called from, which is the caller's main thread.
      * Returns a handle that unregisters it.
      */
-    fun watchChanges(onChange: () -> Unit): AutoCloseable {
+    fun watchChanges(onChange: (newPackage: Pair<String, UserHandle>?) -> Unit): AutoCloseable {
         val launcher = launcherApps ?: return AutoCloseable { }
         val callback = object : LauncherApps.Callback() {
-            override fun onPackageAdded(packageName: String, user: UserHandle) = onChange()
-            override fun onPackageRemoved(packageName: String, user: UserHandle) = onChange()
-            override fun onPackageChanged(packageName: String, user: UserHandle) = onChange()
+            // Only a fresh install arrives here; an update comes as a change.
+            override fun onPackageAdded(packageName: String, user: UserHandle) =
+                onChange(packageName to user)
+            override fun onPackageRemoved(packageName: String, user: UserHandle) = onChange(null)
+            override fun onPackageChanged(packageName: String, user: UserHandle) = onChange(null)
             override fun onPackagesAvailable(
                 packageNames: Array<out String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) = onChange()
+            ) = onChange(null)
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) = onChange()
+            ) = onChange(null)
         }
         return runCatching {
             launcher.registerCallback(callback)

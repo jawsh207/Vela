@@ -1,5 +1,9 @@
+/**
+ * The Coming up card's data: the next alarm and the next week of calendar events.
+ */
 package app.vela.launcher.feed
 
+import app.vela.launcher.R
 import android.Manifest
 import android.app.AlarmManager
 import android.content.ContentUris
@@ -38,7 +42,7 @@ class AgendaStore(private val context: Context) {
         if (trigger <= System.currentTimeMillis()) return null
         return AgendaItem(
             kind = AgendaKind.ALARM,
-            title = "Next alarm",
+            title = context.getString(R.string.next_alarm),
             detail = null,
             startMillis = trigger,
         )
@@ -84,7 +88,7 @@ class AgendaStore(private val context: Context) {
                     val allDay = cursor.getInt(allDayIndex) == 1
                     // Keep an event that started up to 30 minutes ago; it is still "up next".
                     if (begin < now - GRACE_MS) continue
-                    val title = cursor.getString(titleIndex)?.takeIf { it.isNotBlank() } ?: "Untitled event"
+                    val title = cursor.getString(titleIndex)?.takeIf { it.isNotBlank() } ?: context.getString(R.string.untitled_event)
                     val detail = cursor.getString(locationIndex)?.takeIf { it.isNotBlank() }
                         ?: cursor.getString(calendarIndex)
                     events += AgendaItem(

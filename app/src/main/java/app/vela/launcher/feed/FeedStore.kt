@@ -1,3 +1,7 @@
+/**
+ * Fetching feeds and keeping the articles: what each refresh adds, what the keep-articles window
+ * and starred stories keep, and per-feed errors.
+ */
 package app.vela.launcher.feed
 
 import app.vela.launcher.data.FeedItem
@@ -85,24 +89,40 @@ class FeedStore(
     private val _state = MutableStateFlow(FeedState())
     val state: StateFlow<FeedState> = _state.asStateFlow()
 
-    /** Fills the panel from the last saved fetch, before any network request is made. */
-    suspend fun loadCached(keepDays: Int = 30) {
+    /**
+     * Fills the panel from the last saved fetch, before any network request is made. Starred
+     * articles in [keep] stay whatever their age.
+     */
+    suspend fun loadCached(keepDays: Int = 30, keep: Set<String> = emptySet()) {
         if (_state.value.items.isNotEmpty()) return
         val cached = withContext(Dispatchers.IO) { cache.read() }
-            .retained(keepDays)
+            .retained(keepDays, keep)
         if (cached.isNotEmpty() && _state.value.items.isEmpty()) {
             _state.value = _state.value.copy(items = cached)
         }
     }
 
+    /**
+     * Fetches every source and adds what is new to the articles already kept.
+     *
+     * A feed only lists its latest few dozen stories, so the result is merged with what was kept
+     * before rather than replacing it: otherwise the "keep articles" window could never reach past
+     * what the feed happens to list today. Articles go once they are older than [keepDays] or their
+     * feed has been removed, except the starred ones in [keep], which stay until unstarred.
+     */
     suspend fun refresh(
         sources: List<FeedSource>,
         force: Boolean = false,
         keepDays: Int = 30,
+        keep: Set<String> = emptySet(),
     ) {
         val current = _state.value
         if (sources.isEmpty()) {
-            _state.value = FeedState(items = emptyList(), loading = false, lastRefreshedAt = 0L)
+            _state.value = FeedState(
+                items = current.items.filter { it.id in keep },
+                loading = false,
+                lastRefreshedAt = 0L,
+            )
             return
         }
         if (current.loading) return
@@ -117,18 +137,16 @@ class FeedStore(
             sources.map { source -> async { source to loader.load(source) } }.awaitAll()
         }
 
-        val items = ArrayList<FeedItem>(96)
+        val fresh = ArrayList<FeedItem>(96)
         val errors = HashMap<String, String>(2)
         results.forEach { (source, result) ->
-            result.onSuccess(items::addAll)
+            result.onSuccess(fresh::addAll)
             result.onFailure { error -> errors[source.id] = error.message ?: "Could not load this feed" }
         }
 
-        val sorted = items
-            .distinctBy { it.id }
-            .sortedWith(compareByDescending { it.publishedAt ?: 0L })
-
-        val kept = sorted.retained(keepDays).take(MAX_ITEMS)
+        val earlier = current.items.ifEmpty { withContext(Dispatchers.IO) { cache.read() } }
+        val sourceIds = sources.mapTo(HashSet()) { it.id }
+        val kept = mergeArticles(fresh, earlier, sourceIds, keepDays, keep)
         _state.value = FeedState(
             items = kept,
             loading = false,
@@ -138,15 +156,44 @@ class FeedStore(
         withContext(Dispatchers.IO) { cache.write(kept) }
     }
 
-    /** Loom's "keep articles": anything older than the chosen window is dropped. */
-    private fun List<FeedItem>.retained(keepDays: Int): List<FeedItem> {
-        if (keepDays <= 0) return this
-        val cutoff = System.currentTimeMillis() - keepDays * 24 * 60 * 60 * 1000L
-        return filter { item -> item.publishedAt == null || item.publishedAt >= cutoff }
-    }
-
     private companion object {
         const val STALE_AFTER_MS = 5 * 60 * 1000L
-        const val MAX_ITEMS = 120
     }
+}
+
+/** At most this many unstarred articles are kept, enough for a year of a few quiet feeds. */
+internal const val MAX_KEPT_ARTICLES = 1000
+
+/**
+ * The articles the feed keeps after a refresh: [fresh] ones first (a story fetched again replaces
+ * its older copy), then the [earlier] ones still wanted, newest first. Starred articles ([keep])
+ * always stay; the others go when older than [keepDays] (0 keeps everything), when their feed is no
+ * longer in [sourceIds], or past [MAX_KEPT_ARTICLES].
+ */
+internal fun mergeArticles(
+    fresh: List<FeedItem>,
+    earlier: List<FeedItem>,
+    sourceIds: Set<String>,
+    keepDays: Int,
+    keep: Set<String>,
+    now: Long = System.currentTimeMillis(),
+): List<FeedItem> {
+    val all = (fresh + earlier.filter { it.sourceId in sourceIds || it.id in keep })
+        .distinctBy { it.id }
+        .sortedWith(compareByDescending { it.publishedAt ?: 0L })
+    var unstarred = 0
+    return all.retained(keepDays, keep, now).filter { item ->
+        item.id in keep || unstarred++ < MAX_KEPT_ARTICLES
+    }
+}
+
+/** Loom's "keep articles": anything older than the chosen window goes, unless it is in [keep]. */
+internal fun List<FeedItem>.retained(
+    keepDays: Int,
+    keep: Set<String> = emptySet(),
+    now: Long = System.currentTimeMillis(),
+): List<FeedItem> {
+    if (keepDays <= 0) return this
+    val cutoff = now - keepDays * 24 * 60 * 60 * 1000L
+    return filter { item -> item.id in keep || item.publishedAt == null || item.publishedAt >= cutoff }
 }

@@ -1,15 +1,22 @@
-/*
- * The pieces shared by every screen, matching the rest of the family: one page gutter, segmented
- * cards, a circular search pill, a connected selector whose chosen item grows into a pill, and the
- * expressive loading indicator.
+/**
+ * The pieces shared by every screen, matching Calendar, Contacts, Dialtone and Notes: one page
+ * gutter, grouped cards with big outer and small inner corners, rows that give a little under the
+ * finger, section headings in the accent colour 32 dp from the edge, the round search bar, the
+ * connected tab row and the expressive loading indicator.
  */
 package app.vela.launcher.ui
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,26 +33,30 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.layout.ContentScale
-import app.vela.launcher.data.AppShortcut
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,19 +65,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.vela.launcher.R
+import app.vela.launcher.data.AppShortcut
 
 /** Side margin of every page, shared by search bars, cards and lists. */
 val PageGutter = 16.dp
+
+/** Space between the rows of a grouped list, as in the rest of the family. */
+val SEGMENT_GAP = 2.dp
 
 /** The search bar's fill: white in light mode, a step lighter than the page in dark. */
 @Composable
@@ -73,6 +92,189 @@ fun searchBarColor(): Color = if (isSystemInDarkTheme()) {
     MaterialTheme.colorScheme.surfaceContainerHighest
 } else {
     MaterialTheme.colorScheme.surfaceContainerLowest
+}
+
+/**
+ * Shrinks the element a little while it's pressed and springs it back with a slight bounce on
+ * release, so cards feel like they give under the finger. The same motion as Calendar's.
+ */
+@Composable
+fun Modifier.pressBounce(interaction: InteractionSource, pressedScale: Float = 0.96f): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "press",
+    )
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/** Corner radii for grouped lists, as in Dialtone and Calendar: big outer corners, tight inner ones. */
+fun segmentShape(index: Int, count: Int, large: Dp = 24.dp, small: Dp = 6.dp): Shape = when {
+    count <= 1 -> RoundedCornerShape(large)
+    index == 0 -> RoundedCornerShape(topStart = large, topEnd = large, bottomStart = small, bottomEnd = small)
+    index == count - 1 -> RoundedCornerShape(topStart = small, topEnd = small, bottomStart = large, bottomEnd = large)
+    else -> RoundedCornerShape(small)
+}
+
+/**
+ * A section heading in the theme's primary colour, 32 dp from the screen edge to line up with the
+ * text in the cards below. Inside something that already keeps 16 dp from the edge, [start] is 16 dp.
+ */
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier, start: Dp = 32.dp) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = start, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+/** A heading inside a sheet, where the sheet already keeps the margin: [SectionHeader] at 16 dp. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp),
+    )
+}
+
+/**
+ * A row in a grouped list, the family's ListRow: an optional icon, a title, an optional line under
+ * it and an optional control at the end, on the card colour. Tappable as a whole when [onClick] is
+ * given, giving a little under the finger.
+ */
+@Composable
+fun ListRow(
+    title: String,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    summary: String? = null,
+    summaryColor: Color? = null,
+    titleColor: Color? = null,
+    iconTint: Color? = null,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val content: @Composable () -> Unit = {
+        Row(
+            Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when {
+                leading != null -> {
+                    leading()
+                    Spacer(Modifier.width(16.dp))
+                }
+                icon != null -> {
+                    Icon(icon, null, tint = iconTint ?: scheme.onSurfaceVariant)
+                    Spacer(Modifier.width(16.dp))
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = when {
+                        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+                        else -> titleColor ?: scheme.onSurface
+                    },
+                )
+                if (summary != null) {
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = summaryColor ?: scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width(8.dp))
+                trailing()
+            }
+        }
+    }
+    if (onClick != null) {
+        val interaction = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = shape,
+            color = scheme.surfaceBright,
+            interactionSource = interaction,
+            modifier = modifier.pressBounce(interaction, pressedScale = 0.98f).fillMaxWidth(),
+        ) { content() }
+    } else {
+        Surface(shape = shape, color = scheme.surfaceBright, modifier = modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+/**
+ * Lays [rows] out as one grouped card: each row gets its place's corners and the family's small
+ * gap between rows. Each entry draws itself with the shape it is given.
+ */
+@Composable
+fun GroupedRows(
+    count: Int,
+    modifier: Modifier = Modifier,
+    row: @Composable (index: Int, shape: Shape) -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(SEGMENT_GAP)) {
+        repeat(count) { index -> row(index, segmentShape(index, count)) }
+    }
+}
+
+/**
+ * The top bar of every page that covers the home screen, as in Contacts' and Calendar's settings:
+ * back, a title and room for [actions], opaque in the page colour so lists scroll behind it.
+ */
+@Composable
+fun BackTopBar(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    insetStatusBar: Boolean = true,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (insetStatusBar) Modifier.statusBarsPadding() else Modifier)
+            .height(64.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+        )
+        actions()
+    }
 }
 
 /** A dismissable scrim that scales its darkness with how far a panel has been dragged. */
@@ -91,7 +293,10 @@ fun Scrim(alpha: Float, onClick: () -> Unit) {
     )
 }
 
-/** A bottom sheet built from primitives so the launcher depends on nothing experimental. */
+/**
+ * A bottom sheet built from primitives so the launcher depends on nothing experimental. Its rows
+ * are grouped cards on the sheet's own colour, like the family's dialogs and sheets.
+ */
 @Composable
 fun BottomSheet(
     title: String,
@@ -105,16 +310,17 @@ fun BottomSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
+                .heightIn(max = 640.dp)
                 .pointerInput(Unit) { detectTapGestures { } },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
                 Modifier
                     .navigationBarsPadding()
-                    .padding(start = PageGutter, end = PageGutter, top = 14.dp, bottom = 12.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = PageGutter, end = PageGutter, top = 14.dp, bottom = 16.dp),
             ) {
                 Box(
                     Modifier
@@ -125,32 +331,25 @@ fun BottomSheet(
                         .background(MaterialTheme.colorScheme.outlineVariant),
                 )
                 Spacer(Modifier.height(18.dp))
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
                 if (subtitle != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 content()
             }
         }
     }
-}
-
-/** Rows on a page are one card split into segments: big outer corners, small inner ones. */
-fun segmentShape(index: Int, count: Int): Shape {
-    val big = 24.dp
-    val small = 6.dp
-    return RoundedCornerShape(
-        topStart = if (index == 0) big else small,
-        topEnd = if (index == 0) big else small,
-        bottomStart = if (index == count - 1) big else small,
-        bottomEnd = if (index == count - 1) big else small,
-    )
 }
 
 /**
@@ -168,36 +367,36 @@ fun ConnectedTabs(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(SEGMENT_GAP),
         contentPadding = PaddingValues(horizontal = 2.dp),
     ) {
         itemsIndexed(labels) { index, label ->
             val active = index == selectedIndex
-            val shape by animateDpAsState(if (active) 22.dp else 10.dp, label = "tabShape")
+            val corner by animateDpAsState(if (active) 22.dp else 10.dp, label = "tabShape")
+            val interaction = remember { MutableInteractionSource() }
             Surface(
                 onClick = { onSelect(index) },
-                shape = RoundedCornerShape(shape),
-                color = if (active) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceBright
-                },
+                shape = RoundedCornerShape(corner),
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceBright,
                 contentColor = if (active) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                interactionSource = interaction,
                 modifier = Modifier
-                    .height(44.dp)
+                    .pressBounce(interaction)
                     .heightIn(min = 44.dp),
             ) {
                 Box(
-                    Modifier.padding(horizontal = 16.dp),
+                    Modifier
+                        .height(44.dp)
+                        .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -207,27 +406,17 @@ fun ConnectedTabs(
         }
         if (onAdd != null) {
             item {
+                val interaction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onAdd,
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceBright,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .height(44.dp)
-                        .heightIn(min = 44.dp),
+                    interactionSource = interaction,
+                    modifier = Modifier.pressBounce(interaction),
                 ) {
-                    Box(
-                        Modifier
-                            .width(44.dp)
-                            .semantics { contentDescription = "New tab" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "+",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.drawer_new_tab))
                     }
                 }
             }
@@ -236,7 +425,7 @@ fun ConnectedTabs(
 }
 
 /**
- * The circular search field used at the top of lists: white in light mode, a step lighter than the
+ * The round search field used at the top of lists: white in light mode, a step lighter than the
  * page in dark, with no outline. A trailing icon sits at its right edge, as the family's search
  * bars carry their settings gear.
  */
@@ -248,7 +437,7 @@ fun SearchPill(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
-    trailingDescription: String = "Settings",
+    trailingDescription: String? = null,
     onTrailingClick: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
@@ -281,7 +470,7 @@ fun SearchPill(
                 IconButton(onClick = { onTrailingClick?.invoke() }) {
                     Icon(
                         imageVector = imageVector,
-                        contentDescription = trailingDescription,
+                        contentDescription = trailingDescription ?: stringResource(R.string.settings),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -313,7 +502,10 @@ fun Loading(modifier: Modifier = Modifier.fillMaxWidth()) {
     }
 }
 
-/** A page's empty state: a short heading and a line of explanation, quietly set. */
+/**
+ * An empty or waiting state, as in the family: an icon in a cookie shape, a title and a line of
+ * text, with an optional [action] under them.
+ */
 @Composable
 fun EmptyState(
     title: String,
@@ -325,62 +517,76 @@ fun EmptyState(
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = PageGutter, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(2.dp))
+            Box(
+                Modifier
+                    .size(128.dp)
+                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    null,
+                    Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
         }
-        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
-            text = body,
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            body,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
-        action?.let {
-            Spacer(Modifier.height(2.dp))
-            it()
+        if (action != null) {
+            Spacer(Modifier.height(24.dp))
+            action()
         }
     }
 }
 
-/** A small label above a group, kept as quiet as a list's supporting text. */
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/** A row of a segmented card list, in the family's card colour. */
+/** A row of a grouped card list, in the family's card colour; [ListRow] for the usual layout. */
 @Composable
 fun SegmentRow(
     shape: Shape,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    var modifier = Modifier.fillMaxWidth().clip(shape)
-    if (onClick != null) modifier = modifier.clickable(onClick = onClick)
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceBright,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        content()
+    if (onClick != null) {
+        val interaction = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceBright,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            interactionSource = interaction,
+            modifier = Modifier
+                .pressBounce(interaction, pressedScale = 0.98f)
+                .fillMaxWidth(),
+        ) { content() }
+    } else {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceBright,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        ) { content() }
     }
 }
 
-/** A row of a segmented list, with a leading and trailing slot. */
+/** A grouped-list row with a leading and trailing slot: [ListRow] with a custom leading element. */
 @Composable
 fun SegmentListItem(
     shape: Shape,
@@ -390,40 +596,15 @@ fun SegmentListItem(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .background(MaterialTheme.colorScheme.surfaceBright)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(14.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (supporting != null) {
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        trailing?.invoke()
-    }
+    ListRow(
+        title = headline,
+        shape = shape,
+        summary = supporting,
+        leading = leading,
+        trailing = trailing,
+        onClick = onClick,
+    )
 }
-
 
 /** The small dot Loom puts on an icon whose app has a notification. */
 @Composable
@@ -436,39 +617,29 @@ fun NotificationDot(modifier: Modifier = Modifier) {
     )
 }
 
-/** One of an app's published shortcuts, as the long-press menus list them. */
+/** One of an app's published shortcuts, as a row in a long-press menu's grouped card. */
 @Composable
-fun ShortcutRow(shortcut: AppShortcut, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val icon = shortcut.icon
-        if (icon != null) {
-            Image(
-                bitmap = icon,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                contentScale = ContentScale.Fit,
-            )
-        } else {
-            Icon(
-                Icons.Rounded.Bolt,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = shortcut.label,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+fun ShortcutRow(shortcut: AppShortcut, shape: Shape, onClick: () -> Unit) {
+    ListRow(
+        title = shortcut.label,
+        shape = shape,
+        onClick = onClick,
+        leading = {
+            val icon = shortcut.icon
+            if (icon != null) {
+                Image(
+                    bitmap = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    )
 }

@@ -1,3 +1,7 @@
+/**
+ * GrapheneOS's white-tile app icons redrawn in each app's own colour, so the home screen reads as a
+ * set, as Loom does.
+ */
 package app.vela.launcher.util
 
 import android.content.res.Resources

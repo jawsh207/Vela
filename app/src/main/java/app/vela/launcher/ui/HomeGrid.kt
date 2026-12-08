@@ -1,4 +1,4 @@
-/*
+/**
  * The desktop: a grid of cells holding app shortcuts, folders and widgets, sized by Home settings.
  *
  * Placement is absolute rather than a LazyVerticalGrid because dragging needs to know where every
@@ -9,6 +9,11 @@
  */
 package app.vela.launcher.ui
 
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -71,6 +76,7 @@ import kotlin.math.roundToInt
 
 private val CellGap = 6.dp
 
+/** One desktop page: its tiles in their cells, with dragging, dropping and folding. */
 @Composable
 fun HomeGrid(
     items: List<HomeItem>,
@@ -96,6 +102,10 @@ fun HomeGrid(
     /** The dock's top edge in window coordinates; a tile carried below it is dropped there. */
     dockTop: Float? = null,
     onDropOnDock: (id: String, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    /** Starts a pinned shortcut that was tapped. */
+    onLaunchShortcut: (HomeItem) -> Unit = {},
+    /** A pinned shortcut's icon, when the app still publishes it. */
+    shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
 ) {
     val dropItem by rememberUpdatedState(onDropItem)
     val longPressItem by rememberUpdatedState(onLongPressItem)
@@ -288,7 +298,7 @@ fun HomeGrid(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Remove",
+                        contentDescription = stringResource(R.string.remove),
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -318,6 +328,7 @@ fun HomeGrid(
                     val folderApps = item.folder?.appKeys.orEmpty().mapNotNull(appsByKey::get)
                     val onTap: () -> Unit = when {
                         item.kind == HomeItemKind.WIDGET -> ({})
+                        item.kind == HomeItemKind.SHORTCUT -> ({ onLaunchShortcut(item) })
                         item.kind == HomeItemKind.FOLDER && item.folder?.smart == true &&
                             folderApps.isNotEmpty() -> ({ onLaunch(folderApps.first()) })
                         item.kind == HomeItemKind.FOLDER -> ({ onOpenFolder(item) })
@@ -379,6 +390,7 @@ fun HomeGrid(
                         dots = dots,
                         onOpenFolder = onOpenFolder,
                         widget = widget,
+                        shortcutIcon = shortcutIcon,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -399,9 +411,47 @@ private fun HomeCell(
     dots: Set<String>,
     onOpenFolder: (HomeItem) -> Unit,
     widget: @Composable (HomeItem) -> Unit,
+    shortcutIcon: (HomeItem) -> ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
     when (item.kind) {
+        HomeItemKind.SHORTCUT -> {
+            val label = item.shortcut?.label.orEmpty()
+            val icon = shortcutIcon(item)
+            Column(
+                modifier.then(gestureModifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                val shape = rememberSystemIconShape()
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(iconSize)
+                            .clip(shape),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .size(iconSize)
+                            .clip(shape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                if (showLabels) HomeLabel(label)
+            }
+        }
+
         // The gesture sits on the container, not on an overlay: a widget's own buttons, lists and
         // taps must reach it, and only a long press belongs to the grid.
         HomeItemKind.WIDGET -> Box(modifier.then(gestureModifier)) {
@@ -434,7 +484,7 @@ private fun HomeCell(
                         )
                     }
                 }
-                if (showLabels) HomeLabel(app?.label ?: "Unavailable")
+                if (showLabels) HomeLabel(app?.label ?: stringResource(R.string.unavailable_app))
             }
         }
 
@@ -483,13 +533,14 @@ private fun HomeCell(
                             )
                         }
                     }
-                    if (showLabels) HomeLabel(folder?.name ?: "Folder")
+                    if (showLabels) HomeLabel(folder?.name ?: stringResource(R.string.folder))
                 }
             }
         }
     }
 }
 
+/** A folder's tile: a small grid of the first apps inside it. */
 @Composable
 internal fun FolderTile(apps: List<AppEntry>, iconSize: Dp) {
     Surface(
@@ -551,7 +602,7 @@ private fun HomeLabel(text: String) {
 @Composable
 private fun HomeLabel(coverLabel: String?, appLabel: String) {
     val shown = coverLabel?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals("Folder", ignoreCase = true) }
+        ?.takeIf { it.isNotEmpty() && !it.equals(stringResource(R.string.folder), ignoreCase = true) }
         ?: appLabel
     HomeLabel(shown)
 }

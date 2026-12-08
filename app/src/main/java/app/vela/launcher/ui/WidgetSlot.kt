@@ -1,9 +1,10 @@
-/*
+/**
  * Hosts the widget the user picked for the top of the feed. Widgets are real remote views, so this
  * is an AppWidgetHostView embedded in Compose rather than anything reimplemented.
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.res.stringResource
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
@@ -70,6 +71,7 @@ import androidx.core.graphics.drawable.toBitmap
 import app.vela.launcher.R
 import kotlin.math.roundToInt
 
+/** The widget at the top of the feed, with its resize handle, or an invitation to pick one. */
 @Composable
 fun WidgetSlot(
     host: AppWidgetHost,
@@ -115,13 +117,13 @@ fun WidgetSlot(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Pick a widget for the top",
+                        text = stringResource(R.string.feed_widget_pick),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
                 Text(
-                    text = error ?: "Any installed widget can live here: the clock, weather, your calendar, a to-do list.",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = error ?: stringResource(R.string.feed_widget_pick_body),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -141,8 +143,9 @@ fun WidgetSlot(
                 .coerceIn(MIN_WIDGET_HEIGHT_DP, maxHeight),
         )
     }
+    val fallbackLabel = stringResource(R.string.widget)
     val label = remember(info) {
-        runCatching { info.loadLabel(context.packageManager).toString() }.getOrDefault("Widget")
+        runCatching { info.loadLabel(context.packageManager).toString() }.getOrDefault(fallbackLabel)
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -163,7 +166,7 @@ fun WidgetSlot(
             IconButton(onClick = onPick, modifier = Modifier.size(30.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Widgets,
-                    contentDescription = "Change widget",
+                    contentDescription = stringResource(R.string.feed_widget_change),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -171,7 +174,7 @@ fun WidgetSlot(
             IconButton(onClick = onClear, modifier = Modifier.size(30.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove widget",
+                    contentDescription = stringResource(R.string.remove_widget),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -284,7 +287,7 @@ fun HomeWidgetView(
         if (info == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "Widget unavailable",
+                    text = stringResource(R.string.widget_unavailable),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -371,24 +374,17 @@ fun WidgetPickerScreen(
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text("Choose a widget") },
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            BackTopBar(title = stringResource(R.string.widget_picker_title), onBack = onDismiss)
             Text(
                 text = subtitle,
-                modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = PageGutter + 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             if (groups.isEmpty()) {
                 Text(
-                    text = "This device reports no installed widgets.",
+                    text = stringResource(R.string.widget_picker_none),
                     modifier = Modifier.padding(PageGutter),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -417,7 +413,7 @@ fun WidgetPickerScreen(
                     onClick = onRemove,
                     modifier = Modifier.padding(horizontal = PageGutter),
                 ) {
-                    Text("Remove current widget", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.widget_picker_remove), color = MaterialTheme.colorScheme.error)
                 }
             }
         }

@@ -1,4 +1,4 @@
-/*
+/**
  * The look of the launcher, shared with the other apps in the family: colours from the wallpaper
  * (Material You), Google Sans Flex, and Material 3 Expressive.
  */

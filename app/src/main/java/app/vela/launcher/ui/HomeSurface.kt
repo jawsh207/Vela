@@ -1,4 +1,4 @@
-/*
+/**
  * The home layer: wallpaper, the desktop grid and the dock.
  *
  * The wallpaper is left visible on purpose: apps live one gesture up, the feed one gesture to the
@@ -7,6 +7,13 @@
  */
 package app.vela.launcher.ui
 
+import app.vela.launcher.data.ProfileKind
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -65,6 +72,7 @@ import app.vela.launcher.data.HomeItem
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** The home screen's pages, page dots and dock, over the wallpaper. */
 @Composable
 fun HomeSurface(
     dockSlots: List<DockSlot>,
@@ -102,6 +110,10 @@ fun HomeSurface(
     onExternalDropCell: (Pair<Int, Int>?) -> Unit = {},
     /** The dock's bounds in window coordinates, so the gesture layer can leave it out. */
     onDockBounds: (Rect) -> Unit = {},
+    /** Starts a pinned shortcut that was tapped. */
+    onLaunchShortcut: (HomeItem) -> Unit = {},
+    /** A pinned shortcut's icon, when the app still publishes it. */
+    shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
 ) {
     val pagerState = rememberPagerState(
         initialPage = currentPage.coerceIn(0, pages - 1),
@@ -169,6 +181,8 @@ fun HomeSurface(
                             .fillMaxSize()
                             .padding(top = 12.dp),
                         widget = widget,
+                        onLaunchShortcut = onLaunchShortcut,
+                        shortcutIcon = shortcutIcon,
                         dragPoint = if (index == currentPage) {
                             dockCarry?.pointer ?: externalDragPoint
                         } else {
@@ -205,7 +219,7 @@ fun HomeSurface(
 
                 if (homeItems.isEmpty()) {
                     Text(
-                        text = "Long-press an app in the drawer → Add to home",
+                        text = stringResource(R.string.home_empty_hint),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 10.dp),
@@ -446,7 +460,7 @@ private fun Dock(
         ) {
             if (shown.isEmpty()) {
                 Text(
-                    text = "Loading apps…",
+                    text = stringResource(R.string.loading_apps),
                     modifier = Modifier.padding(start = 18.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -581,26 +595,50 @@ private fun Dock(
 fun AppIcon(app: AppEntry, modifier: Modifier = Modifier) {
     val iconShape = rememberSystemIconShape()
     val icon = app.icon
-    if (icon != null) {
-        Image(
-            bitmap = icon,
-            contentDescription = null,
-            modifier = modifier.clip(iconShape),
-            contentScale = ContentScale.Fit,
-        )
-    } else {
-        Box(
-            modifier
-                .clip(iconShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = app.label.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                overflow = TextOverflow.Clip,
+    // Paused work apps and a locked Private Space look switched off, as in other launchers.
+    Box(modifier.graphicsLayer { alpha = if (app.paused) 0.45f else 1f }) {
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(iconShape),
+                contentScale = ContentScale.Fit,
             )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(iconShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = app.label.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    overflow = TextOverflow.Clip,
+                )
+            }
+        }
+        // Work apps carry the briefcase, drawn over the icon so the icon's shape can't clip it.
+        if (app.profileKind == ProfileKind.WORK) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .fillMaxSize(0.38f)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Work,
+                    contentDescription = stringResource(R.string.work_app),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.fillMaxSize(0.62f),
+                )
+            }
         }
     }
 }

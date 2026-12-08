@@ -1,3 +1,6 @@
+/**
+ * Pulling the article out of a web page, the way Firefox's Reader View does, with Readability4J.
+ */
 package app.vela.launcher.feed
 
 import java.io.ByteArrayOutputStream

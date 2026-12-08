@@ -1,10 +1,7 @@
-/*
- * Home settings, laid out like Loom's: the root is a short list of grouped cards — notification
- * dots, the grid and drawer tabs, the feed and gestures, backup, then rotation and the home screen
- * lock — and Grid, Gestures, Feed and Backup open as pages of their own with a back arrow.
- *
- * Every change still applies immediately; the grid change also moves the desktop onto its new
- * shape, so there is no Apply button and no way to lose an arrangement.
+/**
+ * Home settings, as in Loom: notification dots, the grid, drawer tabs, the feed, gestures, app
+ * names, new apps on the home screen, backup and restore, rotation and the home screen lock. The
+ * root page and each sub-page are grouped cards under headings, the same as the family's settings.
  */
 package app.vela.launcher.ui
 
@@ -18,8 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,31 +22,45 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,66 +75,44 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.vela.launcher.R
 import app.vela.launcher.data.GridConfig
+import app.vela.launcher.data.LauncherSettings
+import app.vela.launcher.data.LayoutData
 
-/** Where the settings screen is: its root list, or one of the pages it opens. */
-private enum class SettingsPage { Root, Grid, Gestures, Feed, Backup }
+private enum class SettingsPage { Root, Grid, Feed, Gestures, Backup }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Home settings; see the file description. Changes go straight to [vm]. */
 @Composable
 fun SettingsScreen(
-    grid: GridConfig,
-    onGridChange: (GridConfig) -> Unit,
-    doubleTapLock: Boolean,
-    onDoubleTapLock: (Boolean) -> Unit,
-    swipeDownNotifications: Boolean,
-    onSwipeDownNotifications: (Boolean) -> Unit,
-    rotateHome: Boolean,
-    onRotateHome: (Boolean) -> Unit,
-    showHomeLabels: Boolean,
-    onShowHomeLabels: (Boolean) -> Unit,
-    notificationDots: Boolean,
-    onNotificationDots: (Boolean) -> Unit,
+    vm: LauncherViewModel,
+    settings: LauncherSettings,
+    layout: LayoutData,
     notificationAccess: Boolean,
-    onOpenNotificationAccess: () -> Unit,
-    homeLocked: Boolean,
-    onHomeLockChange: (Boolean) -> Unit,
     accessibilityEnabled: Boolean,
+    onOpenNotificationAccess: () -> Unit,
     onOpenAccessibility: () -> Unit,
-    tabCount: Int,
     onEditTabs: () -> Unit,
-    feedCount: Int,
-    feedEnabled: Boolean,
-    onFeedEnabled: (Boolean) -> Unit,
-    feedLargeImages: Boolean,
-    onFeedLargeImages: (Boolean) -> Unit,
-    feedTextSize: Int,
-    onFeedTextSize: (Int) -> Unit,
-    feedRefreshMinutes: Int,
-    onFeedRefreshMinutes: (Int) -> Unit,
-    feedWifiOnly: Boolean,
-    onFeedWifiOnly: (Boolean) -> Unit,
-    feedWidgetFirst: Boolean,
-    onFeedWidgetFirst: (Boolean) -> Unit,
-    feedKeepDays: Int,
-    onFeedKeepDays: (Int) -> Unit,
     onManageFeeds: () -> Unit,
-    onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
     onBack: () -> Unit,
 ) {
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri -> if (uri != null) onExportBackup(uri) }
+    ) { uri -> if (uri != null) vm.exportBackup(uri) }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) onImportBackup(uri) }
     var page by remember { mutableStateOf(SettingsPage.Root) }
     var pickingRefresh by remember { mutableStateOf(false) }
     var pickingKeep by remember { mutableStateOf(false) }
+    var pickingTextSize by remember { mutableStateOf(false) }
+    val grid = layout.grid
+    val s = settings
 
     BackHandler(enabled = page != SettingsPage.Root) { page = SettingsPage.Root }
 
@@ -135,365 +122,331 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         when (page) {
-            SettingsPage.Root -> SettingsPage("Home settings", onBack = onBack) {
-                item {
-                    SwitchRow(
-                        title = "Notification dots",
-                        supporting = "A dot on the icon of any app with a notification.",
-                        checked = notificationDots,
-                        onChange = onNotificationDots,
-                    )
+            SettingsPage.Root -> SettingsPage(stringResource(R.string.home_settings), onBack = onBack) {
+                section(R.string.settings_section_home) {
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Notifications,
+                            stringResource(R.string.settings_dots),
+                            stringResource(R.string.settings_dots_summary),
+                            s.notificationDots,
+                            it,
+                        ) { on -> vm.edit { setNotificationDots(on) } }
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.GridView,
+                            stringResource(R.string.settings_grid),
+                            stringResource(R.string.settings_grid_summary, grid.columns, grid.rows, grid.dock, grid.drawerColumns),
+                            it,
+                        ) { page = SettingsPage.Grid }
+                    }
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Title,
+                            stringResource(R.string.settings_labels),
+                            stringResource(R.string.settings_labels_summary),
+                            s.showHomeLabels,
+                            it,
+                        ) { on -> vm.edit { setShowHomeLabels(on) } }
+                    }
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Add,
+                            stringResource(R.string.settings_add_new_apps),
+                            stringResource(R.string.settings_add_new_apps_summary),
+                            s.addNewApps,
+                            it,
+                        ) { on -> vm.edit { setAddNewApps(on) } }
+                    }
                 }
-                if (notificationDots && !notificationAccess) {
+                if (s.notificationDots && !notificationAccess) {
                     item {
                         AccessCard(
                             Icons.Rounded.Notifications,
-                            "Turn on notification access",
-                            "Dots need Android's notification access. Vela reads which apps have a " +
-                                "notification, never what it says.",
-                            onClick = onOpenNotificationAccess,
+                            stringResource(R.string.settings_dots_access),
+                            stringResource(R.string.settings_dots_access_body),
+                            onOpenNotificationAccess,
                         )
                     }
                 }
-
-                item { GroupGap() }
-                item {
-                    DestinationRow(
-                        "Grid",
-                        "${grid.columns} × ${grid.rows} · dock ${grid.dock} · " +
-                            "${grid.drawerColumns} drawer columns",
-                    ) { page = SettingsPage.Grid }
+                section(R.string.settings_section_drawer_feed) {
+                    add {
+                        NavRow(
+                            Icons.Rounded.Folder,
+                            stringResource(R.string.settings_tabs),
+                            if (layout.tabs.isEmpty()) {
+                                stringResource(R.string.settings_tabs_none)
+                            } else {
+                                pluralStringResource(R.plurals.settings_tab_count, layout.tabs.size, layout.tabs.size)
+                            },
+                            it,
+                            onEditTabs,
+                        )
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.RssFeed,
+                            stringResource(R.string.settings_feed),
+                            if (!s.feedEnabled) {
+                                stringResource(R.string.off)
+                            } else {
+                                pluralStringResource(R.plurals.settings_feed_on, layout.feeds.size, layout.feeds.size)
+                            },
+                            it,
+                        ) { page = SettingsPage.Feed }
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.Gesture,
+                            stringResource(R.string.settings_gestures),
+                            stringResource(R.string.settings_gestures_summary),
+                            it,
+                        ) { page = SettingsPage.Gestures }
+                    }
                 }
-                item {
-                    DestinationRow(
-                        "Drawer tabs",
-                        when (tabCount) {
-                            0 -> "Name tabs and choose which apps live in them"
-                            1 -> "1 tab"
-                            else -> "$tabCount tabs"
-                        },
-                    ) { onEditTabs() }
-                }
-
-                item { GroupGap() }
-                item {
-                    DestinationRow(
-                        "Feed",
-                        when {
-                            !feedEnabled -> "Off"
-                            feedCount == 1 -> "On · 1 source"
-                            else -> "On · $feedCount sources"
-                        },
-                    ) { page = SettingsPage.Feed }
-                }
-                item {
-                    DestinationRow(
-                        "Gestures",
-                        "Double-tap to lock and swipe down for notifications",
-                    ) { page = SettingsPage.Gestures }
-                }
-                item {
-                    SwitchRow(
-                        title = "Show app names on home",
-                        supporting = "The name under each home screen icon.",
-                        checked = showHomeLabels,
-                        onChange = onShowHomeLabels,
-                    )
-                }
-
-                item { GroupGap() }
-                item {
-                    DestinationRow(
-                        "Backup & restore",
-                        "Save a .zip of your layout, or restore one",
-                    ) { page = SettingsPage.Backup }
-                }
-
-                item { GroupGap() }
-                item {
-                    SwitchRow(
-                        title = "Allow home screen rotation",
-                        supporting = "The home screen turns with the phone when auto-rotate is on.",
-                        checked = rotateHome,
-                        onChange = onRotateHome,
-                    )
-                }
-                item {
-                    SwitchRow(
-                        title = "Lock home screen",
-                        supporting = "Stops icons, folders and widgets from being moved, removed or " +
-                            "added. Apps still open, and their menus still work.",
-                        checked = homeLocked,
-                        onChange = onHomeLockChange,
-                    )
+                section(R.string.settings_section_layout) {
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.ScreenRotation,
+                            stringResource(R.string.settings_rotation),
+                            stringResource(R.string.settings_rotation_summary),
+                            s.rotateHome,
+                            it,
+                        ) { on -> vm.edit { setRotateHome(on) } }
+                    }
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Lock,
+                            stringResource(R.string.lock_desktop),
+                            stringResource(R.string.settings_lock_summary),
+                            s.homeLock,
+                            it,
+                        ) { on -> vm.setHomeLock(on) }
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.Backup,
+                            stringResource(R.string.settings_backup),
+                            stringResource(R.string.settings_backup_summary),
+                            it,
+                        ) { page = SettingsPage.Backup }
+                    }
                 }
             }
 
-            SettingsPage.Grid -> SettingsPage("Grid", onBack = { page = SettingsPage.Root }) {
+            SettingsPage.Grid -> SettingsPage(stringResource(R.string.settings_grid), onBack = { page = SettingsPage.Root }) {
                 item { GridPreviews(grid) }
-
-                item { SectionHeading("Home") }
-                item {
-                    StepperRow("Columns", grid.columns, GridConfig.Columns) {
-                        onGridChange(grid.copy(columns = it))
-                    }
+                section(R.string.settings_grid_home) {
+                    add { StepperRow(stringResource(R.string.settings_columns), grid.columns, GridConfig.Columns, it) { n -> vm.setGrid(grid.copy(columns = n)) } }
+                    add { StepperRow(stringResource(R.string.settings_rows), grid.rows, GridConfig.Rows, it) { n -> vm.setGrid(grid.copy(rows = n)) } }
+                    add { StepperRow(stringResource(R.string.settings_dock_icons), grid.dock, GridConfig.Columns, it) { n -> vm.setGrid(grid.copy(dock = n)) } }
                 }
-                item {
-                    StepperRow("Rows", grid.rows, GridConfig.Rows) {
-                        onGridChange(grid.copy(rows = it))
-                    }
-                }
-
-                item { SectionHeading("Dock") }
-                item {
-                    StepperRow("Dock icons", grid.dock, GridConfig.Columns) {
-                        onGridChange(grid.copy(dock = it))
-                    }
-                }
-
-                item { SectionHeading("App drawer") }
-                item {
-                    StepperRow("Drawer columns", grid.drawerColumns, GridConfig.Columns) {
-                        onGridChange(grid.copy(drawerColumns = it))
-                    }
-                }
-                item {
-                    Hint(
-                        "Changing the home screen keeps everything: an item stays where it is while " +
-                            "it still fits and moves to the nearest free spot when it doesn't. " +
-                            "Widgets shrink to fit the new grid.",
-                    )
-                }
-            }
-
-            SettingsPage.Gestures -> SettingsPage("Gestures", onBack = { page = SettingsPage.Root }) {
-                item {
-                    SwitchRow(
-                        title = "Double-tap to lock",
-                        supporting = "Turns the screen off when you double-tap an empty spot.",
-                        checked = doubleTapLock,
-                        onChange = onDoubleTapLock,
-                    )
-                }
-                item {
-                    SwitchRow(
-                        title = "Swipe down for notifications",
-                        supporting = "Opens the notification shade from anywhere on home.",
-                        checked = swipeDownNotifications,
-                        onChange = onSwipeDownNotifications,
-                    )
-                }
-                if (!accessibilityEnabled && (doubleTapLock || swipeDownNotifications)) {
-                    item {
-                        AccessCard(
-                            Icons.Rounded.Accessibility,
-                            "Turn on Vela gestures",
-                            "Both gestures need Vela's accessibility service. Open Accessibility " +
-                                "settings and switch on Vela gestures.",
-                            onClick = onOpenAccessibility,
-                        )
-                    }
-                }
-            }
-
-            SettingsPage.Feed -> SettingsPage("Feed", onBack = { page = SettingsPage.Root }) {
-                item { SectionHeading("Page") }
-                item {
-                    SwitchRow(
-                        title = "Feed page",
-                        supporting = "Pull the news in by dragging right anywhere on home. Off by " +
-                            "default, like Loom.",
-                        checked = feedEnabled,
-                        onChange = onFeedEnabled,
-                    )
-                }
-                item {
-                    SwitchRow(
-                        title = "Large images",
-                        supporting = "Full-width pictures in the feed instead of thumbnails.",
-                        checked = feedLargeImages,
-                        onChange = onFeedLargeImages,
-                    )
-                }
-                item {
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            text = "Reader text size",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Small", "Normal", "Large", "Larger", "Largest")
-                                .forEachIndexed { index, label ->
-                                    FilterChip(
-                                        selected = feedTextSize == index,
-                                        onClick = { onFeedTextSize(index) },
-                                        label = { Text(label) },
-                                    )
-                                }
+                section(R.string.settings_grid_drawer) {
+                    add {
+                        StepperRow(stringResource(R.string.settings_columns), grid.drawerColumns, GridConfig.Columns, it) { n ->
+                            vm.setGrid(grid.copy(drawerColumns = n))
                         }
                     }
                 }
+                item { Hint(stringResource(R.string.settings_grid_hint)) }
+            }
 
-                item { SectionHeading("At the top") }
-                item {
-                    SwitchRow(
-                        title = "Widget above Up next",
-                        supporting = "Puts the feed widget above the Up next card instead of below " +
-                            "it. Drag the handle under the widget to resize it.",
-                        checked = feedWidgetFirst,
-                        onChange = onFeedWidgetFirst,
-                    )
+            SettingsPage.Gestures -> SettingsPage(stringResource(R.string.settings_gestures), onBack = { page = SettingsPage.Root }) {
+                section(null) {
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.TouchApp,
+                            stringResource(R.string.settings_double_tap),
+                            stringResource(R.string.settings_double_tap_summary),
+                            s.doubleTapLock,
+                            it,
+                        ) { on -> vm.edit { setDoubleTapLock(on) } }
+                    }
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.ExpandMore,
+                            stringResource(R.string.settings_swipe_down),
+                            stringResource(R.string.settings_swipe_down_summary),
+                            s.swipeDownNotifications,
+                            it,
+                        ) { on -> vm.edit { setSwipeDownNotifications(on) } }
+                    }
                 }
-
-                item { SectionHeading("Refreshing") }
-                item {
-                    NavigationRow(
-                        headline = "Refresh in the background",
-                        supporting = refreshLabel(feedRefreshMinutes),
-                    ) { pickingRefresh = true }
-                }
-                item {
-                    SwitchRow(
-                        title = "Only on Wi-Fi",
-                        supporting = "A scheduled refresh waits for an unmetered network.",
-                        checked = feedWifiOnly,
-                        onChange = onFeedWifiOnly,
-                    )
-                }
-                item {
-                    NavigationRow(
-                        headline = "Keep articles",
-                        supporting = keepLabel(feedKeepDays),
-                    ) { pickingKeep = true }
-                }
-
-                item { SectionHeading("Sources") }
-                item {
-                    NavigationRow(
-                        headline = "Feed sources",
-                        supporting = if (feedCount == 1) {
-                            "1 feed · folders, OPML"
-                        } else {
-                            "$feedCount feeds · folders, OPML"
-                        },
-                        onClick = onManageFeeds,
-                    )
+                if (!accessibilityEnabled && (s.doubleTapLock || s.swipeDownNotifications)) {
+                    item {
+                        AccessCard(
+                            Icons.Rounded.Accessibility,
+                            stringResource(R.string.settings_gestures_access),
+                            stringResource(R.string.settings_gestures_access_body),
+                            onOpenAccessibility,
+                        )
+                    }
                 }
             }
 
-            SettingsPage.Backup -> SettingsPage(
-                "Backup & restore",
-                onBack = { page = SettingsPage.Root },
-            ) {
-                item {
-                    NavigationRow(
-                        headline = "Save a backup",
-                        supporting = "Home layout, folders, grid, tabs, renamed and hidden apps, feeds.",
-                        onClick = { exportLauncher.launch("vela-backup.zip") },
-                    )
+            SettingsPage.Feed -> SettingsPage(stringResource(R.string.settings_feed), onBack = { page = SettingsPage.Root }) {
+                section(R.string.settings_section_page) {
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.RssFeed,
+                            stringResource(R.string.settings_feed_page),
+                            stringResource(R.string.settings_feed_page_summary),
+                            s.feedEnabled,
+                            it,
+                        ) { on -> vm.edit { setFeedEnabled(on) } }
+                    }
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Image,
+                            stringResource(R.string.settings_large_images),
+                            stringResource(R.string.settings_large_images_summary),
+                            s.feedLargeImages,
+                            it,
+                        ) { on -> vm.edit { setFeedLargeImages(on) } }
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.TextFields,
+                            stringResource(R.string.settings_text_size),
+                            stringResource(TEXT_SIZES.getOrElse(s.feedTextSize) { TEXT_SIZES[1] }),
+                            it,
+                        ) { pickingTextSize = true }
+                    }
                 }
-                item {
-                    NavigationRow(
-                        headline = "Restore from a backup",
-                        supporting = "Widgets are left out; add them again afterwards.",
-                        onClick = {
-                            importLauncher.launch(
-                                arrayOf(
-                                    "application/zip",
-                                    "application/json",
-                                    "application/octet-stream",
-                                ),
-                            )
-                        },
-                    )
+                section(R.string.settings_section_top) {
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Widgets,
+                            stringResource(R.string.settings_widget_first),
+                            stringResource(R.string.settings_widget_first_summary),
+                            s.feedWidgetFirst,
+                            it,
+                        ) { on -> vm.edit { setFeedWidgetFirst(on) } }
+                    }
                 }
-                item {
-                    Hint(
-                        "A backup is a .zip you choose where to keep. Nothing leaves the phone " +
-                            "unless you move the file yourself.",
-                    )
+                section(R.string.settings_section_refreshing) {
+                    add {
+                        NavRow(
+                            Icons.Rounded.Schedule,
+                            stringResource(R.string.settings_refresh),
+                            stringResource(refreshLabel(s.feedRefreshMinutes)),
+                            it,
+                        ) { pickingRefresh = true }
+                    }
+                    add {
+                        SwitchRow(
+                            Icons.Rounded.Wifi,
+                            stringResource(R.string.settings_wifi_only),
+                            stringResource(R.string.settings_wifi_only_summary),
+                            s.feedWifiOnly,
+                            it,
+                        ) { on -> vm.edit { setFeedWifiOnly(on) } }
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.DeleteSweep,
+                            stringResource(R.string.settings_keep),
+                            keepLabel(s.feedKeepDays),
+                            it,
+                        ) { pickingKeep = true }
+                    }
                 }
+                section(R.string.settings_section_sources) {
+                    add {
+                        NavRow(
+                            Icons.Rounded.ViewAgenda,
+                            stringResource(R.string.settings_sources),
+                            pluralStringResource(R.plurals.settings_source_count, layout.feeds.size, layout.feeds.size),
+                            it,
+                            onManageFeeds,
+                        )
+                    }
+                }
+            }
+
+            SettingsPage.Backup -> SettingsPage(stringResource(R.string.settings_backup), onBack = { page = SettingsPage.Root }) {
+                section(null) {
+                    add {
+                        NavRow(
+                            Icons.Rounded.Save,
+                            stringResource(R.string.settings_backup_save),
+                            stringResource(R.string.settings_backup_save_summary),
+                            it,
+                        ) { exportLauncher.launch("vela-backup.zip") }
+                    }
+                    add {
+                        NavRow(
+                            Icons.Rounded.FileUpload,
+                            stringResource(R.string.settings_backup_restore),
+                            stringResource(R.string.settings_backup_restore_summary),
+                            it,
+                        ) {
+                            importLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream"))
+                        }
+                    }
+                }
+                item { Hint(stringResource(R.string.settings_backup_hint)) }
             }
         }
     }
 
     if (pickingKeep) {
-        AlertDialog(
-            onDismissRequest = { pickingKeep = false },
-            title = { Text("Keep articles") },
-            text = {
-                Column {
-                    KEEP_OPTIONS.forEach { (days, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    pickingKeep = false
-                                    onFeedKeepDays(days)
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = feedKeepDays == days,
-                                onClick = {
-                                    pickingKeep = false
-                                    onFeedKeepDays(days)
-                                },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickingKeep = false }) { Text("Cancel") }
-            },
+        ChoiceDialog(
+            title = stringResource(R.string.settings_keep),
+            options = KEEP_OPTIONS.map { days -> days to keepLabel(days) },
+            selected = s.feedKeepDays,
+            onPick = { days -> vm.edit { setFeedKeepDays(days) } },
+            onDismiss = { pickingKeep = false },
         )
     }
-
     if (pickingRefresh) {
-        AlertDialog(
-            onDismissRequest = { pickingRefresh = false },
-            title = { Text("Refresh the feed") },
-            text = {
-                Column {
-                    REFRESH_OPTIONS.forEach { (minutes, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    pickingRefresh = false
-                                    onFeedRefreshMinutes(minutes)
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = feedRefreshMinutes == minutes,
-                                onClick = {
-                                    pickingRefresh = false
-                                    onFeedRefreshMinutes(minutes)
-                                },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickingRefresh = false }) { Text("Cancel") }
-            },
+        ChoiceDialog(
+            title = stringResource(R.string.settings_refresh),
+            options = REFRESH_OPTIONS.map { minutes -> minutes to stringResource(refreshLabel(minutes)) },
+            selected = s.feedRefreshMinutes,
+            onPick = { minutes -> vm.edit { setFeedRefreshMinutes(minutes) } },
+            onDismiss = { pickingRefresh = false },
+        )
+    }
+    if (pickingTextSize) {
+        ChoiceDialog(
+            title = stringResource(R.string.settings_text_size),
+            options = TEXT_SIZES.mapIndexed { index, label -> index to stringResource(label) },
+            selected = s.feedTextSize,
+            onPick = { step -> vm.edit { setFeedTextSize(step) } },
+            onDismiss = { pickingTextSize = false },
         )
     }
 }
 
-/** One settings page: a top bar with its name and a back arrow, then its grouped rows. */
+/** Rows collected for one grouped card; each gets the shape of its place in the card. */
+private class SectionRows {
+    val rows = mutableListOf<@Composable (androidx.compose.ui.graphics.Shape) -> Unit>()
+
+    fun add(row: @Composable (androidx.compose.ui.graphics.Shape) -> Unit) {
+        rows += row
+    }
+}
+
+/** A heading (none when [title] is null) and its rows as one grouped card. */
+private fun LazyListScope.section(title: Int?, build: SectionRows.() -> Unit) {
+    val rows = SectionRows().apply(build).rows
+    if (title != null) {
+        item { SectionHeader(stringResource(title), start = 16.dp) }
+    } else {
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+    rows.forEachIndexed { index, row ->
+        item {
+            Box(Modifier.padding(bottom = if (index < rows.lastIndex) SEGMENT_GAP else 0.dp)) {
+                row(segmentShape(index, rows.size))
+            }
+        }
+    }
+}
+
+/** One settings page: the family's top bar with back, then its grouped rows. */
 @Composable
 private fun SettingsPage(
     title: String,
@@ -501,157 +454,59 @@ private fun SettingsPage(
     content: LazyListScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(title) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-            },
-        )
+        BackTopBar(title = title, onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = PageGutter,
-                end = PageGutter,
-                top = 4.dp,
-                bottom = 32.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            content = content,
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 0.dp, bottom = 32.dp),
+            content = {
+                content()
+                item { Spacer(Modifier.navigationBarsPadding()) }
+            },
         )
     }
 }
 
-private val REFRESH_OPTIONS = listOf(
-    0 to "Manual — refresh when the feed opens",
-    60 to "Every hour",
-    180 to "Every 3 hours",
-    360 to "Every 6 hours",
-    720 to "Every 12 hours",
-    1440 to "Once a day",
-)
-
-private val KEEP_OPTIONS = listOf(
-    7 to "One week",
-    30 to "30 days",
-    90 to "90 days",
-    365 to "One year",
-)
-
-private fun keepLabel(days: Int): String = when (days) {
-    7 -> "One week"
-    30 -> "30 days"
-    90 -> "90 days"
-    365 -> "One year"
-    else -> "$days days"
-}
-
-private fun refreshLabel(minutes: Int): String = when (minutes) {
-    0 -> "Manual — refresh when the feed opens"
-    60 -> "Every hour"
-    180 -> "Every 3 hours"
-    360 -> "Every 6 hours"
-    720 -> "Every 12 hours"
-    1440 -> "Once a day"
-    else -> "Every $minutes minutes"
-}
-
-/** The gap Loom leaves between untitled groups of cards. */
 @Composable
-private fun GroupGap() {
-    Spacer(Modifier.height(16.dp))
-}
-
-@Composable
-private fun SectionHeading(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 6.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+private fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    checked: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
+    onChange: (Boolean) -> Unit,
+) {
+    ListRow(
+        title = title,
+        summary = summary,
+        icon = icon,
+        shape = shape,
+        onClick = { onChange(!checked) },
+        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
     )
 }
 
 @Composable
-private fun Hint(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/** A row that opens one of the pages, drawn the way Loom's preference rows are. */
-@Composable
-private fun DestinationRow(
-    headline: String,
-    supporting: String,
+private fun NavRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
 ) {
-    NavigationRow(headline = headline, supporting = supporting, onClick = onClick)
-}
-
-@Composable
-private fun NavigationRow(
-    headline: String,
-    supporting: String,
-    onClick: () -> Unit,
-) {
-    SegmentListItem(
-        shape = segmentShape(0, 1),
-        headline = headline,
-        supporting = supporting,
+    ListRow(
+        title = title,
+        summary = summary,
+        icon = icon,
+        shape = shape,
         onClick = onClick,
         trailing = {
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
     )
-}
-
-/** Loom's tinted card under a switch that needs a system permission switched on. */
-@Composable
-private fun AccessCard(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp)
-            .clip(segmentShape(0, 1))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-    }
 }
 
 @Composable
@@ -659,60 +514,118 @@ private fun StepperRow(
     label: String,
     value: Int,
     range: IntRange,
+    shape: androidx.compose.ui.graphics.Shape,
     onChange: (Int) -> Unit,
 ) {
-    Row(
-        Modifier
+    ListRow(
+        title = label,
+        shape = shape,
+        trailing = { SizeStepper(value = value, range = range, label = label, onChange = onChange) },
+    )
+}
+
+/** A card in the accent colour asking for an Android permission a feature needs. */
+@Composable
+private fun AccessCard(icon: ImageVector, title: String, body: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = segmentShape(0, 1),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(segmentShape(0, 1))
-            .background(MaterialTheme.colorScheme.surfaceBright)
-            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(top = 12.dp),
     ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        FilledTonalIconButton(
-            onClick = { onChange(value - 1) },
-            enabled = value > range.first,
-            modifier = Modifier.size(40.dp),
-        ) {
-            Icon(Icons.Rounded.Remove, contentDescription = "Fewer $label")
-        }
-        Text(
-            text = "$value",
-            modifier = Modifier.width(42.dp),
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        FilledTonalIconButton(
-            onClick = { onChange(value + 1) },
-            enabled = value < range.last,
-            modifier = Modifier.size(40.dp),
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "More $label")
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(body, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
 
 @Composable
-private fun SwitchRow(
-    title: String,
-    supporting: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    SegmentListItem(
-        shape = segmentShape(0, 1),
-        headline = title,
-        supporting = supporting,
-        onClick = { onChange(!checked) },
-        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
+private fun Hint(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** A dialog of radio choices; picking one closes it. */
+@Composable
+private fun <T> ChoiceDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onPick: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (value, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                onDismiss()
+                                onPick(value)
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = value == selected,
+                            onClick = {
+                                onDismiss()
+                                onPick(value)
+                            },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private val TEXT_SIZES = listOf(
+    R.string.text_size_small,
+    R.string.text_size_normal,
+    R.string.text_size_large,
+    R.string.text_size_larger,
+    R.string.text_size_largest,
+)
+
+private val REFRESH_OPTIONS = listOf(0, 60, 180, 360, 720, 1440)
+
+private val KEEP_OPTIONS = listOf(7, 30, 90, 365)
+
+@Composable
+private fun keepLabel(days: Int): String = when (days) {
+    7 -> stringResource(R.string.keep_week)
+    365 -> stringResource(R.string.keep_year)
+    else -> pluralStringResource(R.plurals.keep_days, days, days)
+}
+
+private fun refreshLabel(minutes: Int): Int = when (minutes) {
+    0 -> R.string.refresh_manual
+    60 -> R.string.refresh_hour
+    180 -> R.string.refresh_3h
+    360 -> R.string.refresh_6h
+    720 -> R.string.refresh_12h
+    else -> R.string.refresh_day
 }
 
 /** Two phone-shaped previews, drawn as dots: the home screen with its dock, and the drawer. */
@@ -726,8 +639,8 @@ private fun GridPreviews(grid: GridConfig) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PreviewColumn(
-            title = "Home",
-            subtitle = "${grid.columns} × ${grid.rows} · dock ${grid.dock}",
+            title = stringResource(R.string.settings_grid_home),
+            subtitle = stringResource(R.string.settings_grid_home_preview, grid.columns, grid.rows, grid.dock),
             modifier = Modifier.weight(1f),
         ) {
             val dockHeight = size.height * 0.13f
@@ -753,8 +666,8 @@ private fun GridPreviews(grid: GridConfig) {
             )
         }
         PreviewColumn(
-            title = "Drawer",
-            subtitle = "${grid.drawerColumns} columns",
+            title = stringResource(R.string.settings_grid_drawer),
+            subtitle = pluralStringResource(R.plurals.settings_columns, grid.drawerColumns, grid.drawerColumns),
             modifier = Modifier.weight(1f),
         ) {
             dots(
@@ -781,7 +694,7 @@ private fun PreviewColumn(
                 .fillMaxWidth()
                 .aspectRatio(0.56f),
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceBright,
         ) {
             Canvas(
                 modifier = Modifier
