@@ -81,8 +81,6 @@ import app.vela.launcher.data.DrawerTab
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** An app being dragged out of the drawer, with the pointer in window coordinates. */
-data class DrawerDrag(val app: AppEntry, val position: Offset)
 
 /** The app drawer: search, tabs, the apps of the chosen tab, and the work and Private Space rows. */
 @Composable

@@ -291,7 +291,17 @@ fun FeedPanel(
                             }
                         }
 
-                        items(rows) { row ->
+                        // Keys keep each story's place (and its picture) when the list refreshes.
+                        items(
+                            rows,
+                            key = { row ->
+                                when (row) {
+                                    is FeedRow.Day -> "day:${row.label}"
+                                    is FeedRow.Article -> "story:${row.item.id}"
+                                }
+                            },
+                            contentType = { row -> if (row is FeedRow.Day) 0 else 1 },
+                        ) { row ->
                             when (row) {
                                 is FeedRow.Day -> Text(
                                     text = row.label,

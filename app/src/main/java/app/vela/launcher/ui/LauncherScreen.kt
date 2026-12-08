@@ -152,7 +152,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
 
     // Which panel, page or menu is open. Nothing else about the home screen is kept here.
     val drawer = remember(scope) { DrawerSlide(scope) }
-    var drawerDrag by remember { mutableStateOf<DrawerDrag?>(null) }
+    // An app carried out of the drawer, and where the finger is: the second is read only while
+    // laying out, so the carry never recomposes this screen.
+    var drawerDragApp by remember { mutableStateOf<AppEntry?>(null) }
+    var drawerDragPos by remember { mutableStateOf(Offset.Zero) }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
@@ -183,7 +186,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
     var lastTouch by remember { mutableStateOf<Offset?>(null) }
 
     val drawerSlide by animateFloatAsState(
-        targetValue = if (drawerDrag != null) 1f else 0f,
+        targetValue = if (drawerDragApp != null) 1f else 0f,
         animationSpec = tween(150),
         label = "drawerSlide",
     )
@@ -305,7 +308,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
             dockFolderId != null -> dockFolderId = null
             itemMenuId != null -> itemMenuId = null
             homeMenuOpen -> homeMenuOpen = false
-            drawerDrag != null -> drawerDrag = null
+            drawerDragApp != null -> drawerDragApp = null
             appSheetTarget != null -> appSheetTarget = null
             dockSheetTarget != null -> dockSheetTarget = null
             widgetPickerTarget != null -> widgetPickerTarget = null
@@ -409,7 +412,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
             onFoldHomeIntoDock = vm::foldHomeIntoDock,
             onMoveHomeToDock = vm::moveHomeToDock,
             onDockBounds = { dockBounds = it },
-            externalDragPoint = drawerDrag?.position,
+            externalDragPoint = { if (drawerDragApp != null) drawerDragPos else null },
             onExternalDropCell = { externalDropCell = it },
             onOpenDrawer = { openDrawer() },
             onOpenFolder = { item -> folderTargetId = item.id },
@@ -561,17 +564,20 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onLongPressApp = { app -> appSheetTarget = app },
                     onDragStart = { app, position ->
                         appSheetTarget = null
-                        if (!homeLocked) drawerDrag = DrawerDrag(app, position)
+                        if (!homeLocked) {
+                            drawerDragPos = position
+                            drawerDragApp = app
+                        }
                     },
-                    onDragMove = { position -> drawerDrag = drawerDrag?.copy(position = position) },
+                    onDragMove = { position -> drawerDragPos = position },
                     onDragEnd = { app ->
                         val cell = externalDropCell
-                        drawerDrag = null
+                        drawerDragApp = null
                         if (cell != null) {
                             vm.dropAppFromDrawer(app, currentPage, cell.first, cell.second) { drawer.close() }
                         }
                     },
-                    onDragCancel = { drawerDrag = null },
+                    onDragCancel = { drawerDragApp = null },
                     // A pull carries the drawer one pixel for one pixel of finger, from wherever
                     // it already is, and letting go settles it from there.
                     onPullDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
@@ -581,19 +587,19 @@ private fun LauncherContent(vm: LauncherViewModel) {
             }
         }
 
-        drawerDrag?.let { drag ->
+        drawerDragApp?.let { app ->
             Box(
                 Modifier
                     .offset {
                         IntOffset(
-                            (drag.position.x - ghostHalfPx).roundToInt(),
-                            (drag.position.y - ghostHalfPx).roundToInt(),
+                            (drawerDragPos.x - ghostHalfPx).roundToInt(),
+                            (drawerDragPos.y - ghostHalfPx).roundToInt(),
                         )
                     }
                     .size(56.dp)
                     .zIndex(20f),
             ) {
-                AppIcon(drag.app, Modifier.fillMaxSize())
+                AppIcon(app, Modifier.fillMaxSize())
             }
         }
 
