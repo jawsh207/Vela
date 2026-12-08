@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         // alone keeps the wallpaper behind home and nowhere else.
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         setContent {
-            LauncherScreen(graph = graph)
+            LauncherScreen()
         }
     }
 

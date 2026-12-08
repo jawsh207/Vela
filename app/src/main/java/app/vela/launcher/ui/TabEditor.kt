@@ -228,13 +228,13 @@ private fun AppAssignment(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(filtered, key = { _, app -> app.key }) { index, app ->
-            val selected = app.key in tab.appKeys
+            val selected = app.tabKey in tab.appKeys
             val shape = segmentShape(index, filtered.size)
             Row(
                 Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceBright, shape)
-                    .clickable { onToggle(app.key) }
+                    .clickable { onToggle(app.tabKey) }
                     .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -247,7 +247,7 @@ private fun AppAssignment(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Checkbox(checked = selected, onCheckedChange = { onToggle(app.key) })
+                Checkbox(checked = selected, onCheckedChange = { onToggle(app.tabKey) })
             }
         }
     }

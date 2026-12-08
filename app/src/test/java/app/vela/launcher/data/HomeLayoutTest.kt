@@ -178,4 +178,25 @@ class HomeLayoutTest {
         assertEquals("org.app/org.app.Main", personal)
         assertFalse(personal == work)
     }
+
+    @Test
+    fun tabsRememberTheAppNotItsActivity() {
+        assertEquals("org.app", tabKeyOf("org.app/org.app.MainActivity"))
+        assertEquals("org.app@10", tabKeyOf("org.app/org.app.MainActivity@10"))
+        assertEquals("org.app", tabKeyOf("org.app"))
+    }
+
+    @Test
+    fun shortcutsAndWidgetsNeverFoldIntoFolders() {
+        val pinned = HomeItem(
+            id = "s",
+            kind = HomeItemKind.SHORTCUT,
+            col = 1,
+            row = 0,
+            shortcut = PinnedShortcut("id", "org.web", null, "Page"),
+        )
+        val items = listOf(app("a", 0, 0), pinned)
+        assertEquals(items, resolveHomeDrop(items, draggedId = "a", col = 1, row = 0, columns = 4, rows = 4))
+        assertNull(dropAppOnHome(items, "x/.M", 0, 1, 0, 4, 4))
+    }
 }

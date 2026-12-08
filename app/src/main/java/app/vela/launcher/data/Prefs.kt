@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -29,83 +30,11 @@ class Prefs(private val context: Context) {
 
     private val data = context.velaStore.data
 
-    val tabs: Flow<List<DrawerTab>> = data.map { prefs -> decodeTabs(prefs[KEY_TABS]) }
+    /** Home settings' switches and numbers, passed on only when one of them changes. */
+    val settings: Flow<LauncherSettings> = data.map(::decodeSettings).distinctUntilChanged()
 
-    val feeds: Flow<List<FeedSource>> = data.map { prefs ->
-        val raw = prefs[KEY_FEEDS]
-        if (raw == null) emptyList() else decodeFeeds(raw)
-    }
-
-    val widgetId: Flow<Int> = data.map { prefs ->
-        prefs[KEY_WIDGET_ID] ?: AppWidgetManager.INVALID_APPWIDGET_ID
-    }
-
-    val activeTabId: Flow<String?> = data.map { prefs -> prefs[KEY_ACTIVE_TAB] }
-
-    val homeItems: Flow<List<HomeItem>> = data.map { prefs -> decodeHome(prefs[KEY_HOME]) }
-
-    val grid: Flow<GridConfig> = data.map { prefs -> decodeGrid(prefs) }
-
-    /** Custom app names, keyed by component name. */
-    val labels: Flow<Map<String, String>> = data.map { prefs -> decodeLabels(prefs[KEY_LABELS]) }
-
-    /** App keys hidden from the drawer; they still work from the home screen and dock. */
-    val hiddenKeys: Flow<Set<String>> = data.map { prefs -> prefs[KEY_HIDDEN] ?: emptySet() }
-
-    val doubleTapLock: Flow<Boolean> = data.map { prefs -> prefs[KEY_DOUBLE_TAP_LOCK] ?: true }
-
-    val swipeDownNotifications: Flow<Boolean> =
-        data.map { prefs -> prefs[KEY_SWIPE_DOWN] ?: true }
-
-    val rotateHome: Flow<Boolean> = data.map { prefs -> prefs[KEY_ROTATE] ?: false }
-
-    /**
-     * Home settings' "Lock home screen". It stays on until switched off; unlocking from an empty
-     * spot's menu only lasts until you leave home (see LauncherScreen).
-     */
-    val homeLock: Flow<Boolean> = data.map { prefs -> prefs[KEY_HOME_LOCK] ?: false }
-
-    /** Names under home screen icons; on unless the user turns them off. */
-    val showHomeLabels: Flow<Boolean> = data.map { prefs -> prefs[KEY_HOME_LABELS] ?: true }
-
-    /** The feed page is opt-in, as in Loom: off means the swipe never opens it. */
-    val feedEnabled: Flow<Boolean> = data.map { prefs -> prefs[KEY_FEED_ENABLED] ?: false }
-
-    val starredArticles: Flow<Set<String>> = data.map { prefs -> prefs[KEY_STARRED] ?: emptySet() }
-
-    val readArticles: Flow<Set<String>> = data.map { prefs -> prefs[KEY_READ] ?: emptySet() }
-
-    /** Loom's "large images" feed style: full-width pictures instead of thumbnails. */
-    val feedLargeImages: Flow<Boolean> = data.map { prefs -> prefs[KEY_FEED_IMAGES] ?: false }
-
-    /** Reader text size, 0 small, 1 default, 2 large. */
-    val feedTextSize: Flow<Int> = data.map { prefs -> prefs[KEY_FEED_TEXT_SIZE] ?: 1 }
-
-    /** Background refresh interval in minutes; 0 means only when the feed opens. */
-    val feedRefreshMinutes: Flow<Int> = data.map { prefs -> prefs[KEY_FEED_REFRESH] ?: 180 }
-
-    /** The feed widget's height in dp, chosen with its handle; 0 means the widget's own height. */
-    val feedWidgetHeight: Flow<Int> = data.map { prefs -> prefs[KEY_WIDGET_HEIGHT] ?: 0 }
-
-    /** True puts the widget above the Up next card instead of below it. */
-    val feedWidgetFirst: Flow<Boolean> = data.map { prefs -> prefs[KEY_WIDGET_FIRST] ?: false }
-
-    val feedWifiOnly: Flow<Boolean> = data.map { prefs -> prefs[KEY_FEED_WIFI] ?: false }
-
-    /** The dock's slots in the order the user arranged them: app shortcuts and folders. */
-    val dockSlots: Flow<List<DockSlot>> = data.map { prefs -> decodeDock(prefs[KEY_DOCK]) }
-
-    /** How many desktop pages exist; items on higher pages keep their page visible too. */
-    val homePages: Flow<Int> = data.map { prefs -> (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1) }
-
-    /** How many days of articles the feed keeps; Loom's 7/30/90/365 choice, 30 by default. */
-    val feedKeepDays: Flow<Int> = data.map { prefs -> prefs[KEY_FEED_KEEP] ?: 30 }
-
-    /** Dots on app icons for apps with a notification; on unless turned off. */
-    val notificationDots: Flow<Boolean> = data.map { prefs -> prefs[KEY_DOTS] ?: true }
-
-    /** True once the "make Vela your home app" prompt has been answered. */
-    val homePromptSeen: Flow<Boolean> = data.map { prefs -> prefs[KEY_HOME_PROMPT] ?: false }
+    /** The desktop, dock, tabs, names and feeds, passed on only when one of them changes. */
+    val layout: Flow<LayoutData> = data.map(::decodeLayout).distinctUntilChanged()
 
     suspend fun setTabs(tabs: List<DrawerTab>) {
         context.velaStore.edit { prefs -> prefs[KEY_TABS] = encodeTabs(tabs) }
@@ -231,7 +160,7 @@ class Prefs(private val context: Context) {
      * Everything a backup holds, as JSON: the desktop (without widgets), the grid, drawer tabs,
      * feeds, renamed and hidden apps, and the gesture and rotation settings.
      */
-    suspend fun exportSnapshot(): String {
+    suspend fun exportSnapshot(marks: FeedMarkSets): String {
         val prefs = context.velaStore.data.first()
         val grid = decodeGrid(prefs)
         val home = decodeHome(prefs[KEY_HOME]).filterNot { it.kind == HomeItemKind.WIDGET }
@@ -269,22 +198,24 @@ class Prefs(private val context: Context) {
             put("feedWifiOnly", prefs[KEY_FEED_WIFI] ?: false)
             put("notificationDots", prefs[KEY_DOTS] ?: true)
             put("homePromptSeen", prefs[KEY_HOME_PROMPT] ?: false)
-            put("starred", JSONArray(prefs[KEY_STARRED]?.toList().orEmpty()))
-            put("read", JSONArray(prefs[KEY_READ]?.toList().orEmpty()))
+            put("addNewApps", prefs[KEY_ADD_NEW_APPS] ?: false)
+            put("starred", JSONArray(marks.starred.toList()))
+            put("read", JSONArray(marks.read.toList()))
         }.toString(2)
     }
 
     /**
-     * Applies a backup. False when the file is not a Vela backup this version understands.
+     * Applies a backup and returns its read and starred marks for the feed, or null when the
+     * file is not a Vela backup this version understands.
      *
      * Widgets are left out: Android ties a placed widget to the install that created it, so the
      * feed's slot comes back empty and the home screen's widgets are dropped rather than shown
      * broken. Apps that are not installed on this phone are left out of the layout, like Loom.
      */
-    suspend fun importSnapshot(raw: String, installedKeys: Set<String> = emptySet()): Boolean {
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+    suspend fun importSnapshot(raw: String, installedKeys: Set<String> = emptySet()): FeedMarkSets? {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         // Version 1 stored the dock as a plain list of app keys; version 2 can also hold folders.
-        if (root.optInt("version") !in 1..SNAPSHOT_VERSION) return false
+        if (root.optInt("version") !in 1..SNAPSHOT_VERSION) return null
 
         val rawGrid = root.optJSONObject("grid")
         val grid = GridConfig(
@@ -341,11 +272,10 @@ class Prefs(private val context: Context) {
             prefs[KEY_FEED_WIFI] = root.optBoolean("feedWifiOnly", false)
             prefs[KEY_DOTS] = root.optBoolean("notificationDots", true)
             prefs[KEY_HOME_PROMPT] = root.optBoolean("homePromptSeen", false)
-            prefs[KEY_STARRED] = root.optStringSet("starred")
-            prefs[KEY_READ] = root.optStringSet("read")
+            prefs[KEY_ADD_NEW_APPS] = root.optBoolean("addNewApps", false)
             prefs[KEY_WIDGET_ID] = AppWidgetManager.INVALID_APPWIDGET_ID
         }
-        return true
+        return FeedMarkSets(starred = root.optStringSet("starred"), read = root.optStringSet("read"))
     }
 
     private fun keepInstalled(item: HomeItem, installed: Set<String>): HomeItem? {
@@ -357,6 +287,9 @@ class Prefs(private val context: Context) {
                 if (keys.isEmpty()) null else item.copy(folder = item.folder?.copy(appKeys = keys))
             }
             HomeItemKind.WIDGET -> item
+            HomeItemKind.SHORTCUT -> if (
+                installed.any { it.startsWith("${item.shortcut?.packageName}/") }
+            ) item else null
         }
     }
 
@@ -380,6 +313,107 @@ class Prefs(private val context: Context) {
             added = true
         }
         return added
+    }
+
+    /**
+     * Puts an app on the desktop wherever there is room, in one step: [preferredPage] first, then
+     * the pages after it, then any page, then a new page at the end. Returns the page it landed
+     * on, so the home screen can show it.
+     */
+    suspend fun addHomeAppAnywhere(appKey: String, preferredPage: Int): Int = addHomeItemAnywhere(
+        HomeItem(
+            id = UUID.randomUUID().toString(),
+            kind = HomeItemKind.APP,
+            col = 0,
+            row = 0,
+            appKey = appKey,
+        ),
+        preferredPage,
+    )
+
+    /**
+     * Puts any desktop item (an app, a pinned shortcut, a widget) where its size fits, the same way
+     * as [addHomeAppAnywhere]. Its own cell and page are ignored. Returns the page it landed on.
+     */
+    suspend fun addHomeItemAnywhere(item: HomeItem, preferredPage: Int): Int {
+        var landed = preferredPage
+        context.velaStore.edit { prefs ->
+            val current = decodeHome(prefs[KEY_HOME])
+            val grid = decodeGrid(prefs)
+            val w = item.spanCols.coerceIn(1, grid.columns)
+            val h = item.spanRows.coerceIn(1, grid.rows)
+            val pages = maxOf(
+                (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1),
+                (current.maxOfOrNull { it.page } ?: 0) + 1,
+            )
+            val start = preferredPage.coerceIn(0, pages - 1)
+            val order = (start until pages) + (0 until start)
+            var spot: Triple<Int, Int, Int>? = null
+            for (page in order) {
+                val cell = firstFreeCell(current, w, h, grid.columns, grid.rows, page) ?: continue
+                spot = Triple(page, cell.first, cell.second)
+                break
+            }
+            val (page, col, row) = spot ?: Triple(pages, 0, 0)
+            if (page >= pages) prefs[KEY_HOME_PAGES] = page + 1
+            prefs[KEY_HOME] = encodeHome(
+                current + item.copy(page = page, col = col, row = row, spanCols = w, spanRows = h),
+            )
+            landed = page
+        }
+        return landed
+    }
+
+    /**
+     * Gives a desktop item a new size in cells, keeping its top-left corner where it is when the
+     * room is free, otherwise sliding it left and up within its page. False when it doesn't fit.
+     */
+    suspend fun resizeHomeItem(itemId: String, spanCols: Int, spanRows: Int): Boolean {
+        var resized = false
+        context.velaStore.edit { prefs ->
+            val current = decodeHome(prefs[KEY_HOME])
+            val item = current.firstOrNull { it.id == itemId } ?: return@edit
+            val grid = decodeGrid(prefs)
+            val w = spanCols.coerceIn(1, grid.columns)
+            val h = spanRows.coerceIn(1, grid.rows)
+            val others = current.filter { it.id != itemId && it.page == item.page }
+            val col = item.col.coerceAtMost(grid.columns - w)
+            val row = item.row.coerceAtMost(grid.rows - h)
+            if (others.any { overlaps(it, col, row, w, h) }) return@edit
+            prefs[KEY_HOME] = encodeHome(
+                current.map { if (it.id == itemId) it.copy(col = col, row = row, spanCols = w, spanRows = h) else it },
+            )
+            resized = true
+        }
+        return resized
+    }
+
+    /** Moves a desktop item to the first free spot on [page]; false when that page has no room. */
+    suspend fun moveHomeItemToPage(itemId: String, page: Int): Boolean {
+        var moved = false
+        context.velaStore.edit { prefs ->
+            val current = decodeHome(prefs[KEY_HOME])
+            val item = current.firstOrNull { it.id == itemId } ?: return@edit
+            val grid = decodeGrid(prefs)
+            val others = current.filterNot { it.id == itemId }
+            val cell = firstFreeCell(others, item.spanCols, item.spanRows, grid.columns, grid.rows, page)
+                ?: return@edit
+            prefs[KEY_HOME] = encodeHome(
+                others + item.copy(page = page, col = cell.first, row = cell.second),
+            )
+            moved = true
+        }
+        return moved
+    }
+
+    /** Changes the folder a desktop tile holds; nothing else on the desktop is touched. */
+    suspend fun updateHomeFolder(itemId: String, transform: (HomeFolder) -> HomeFolder) {
+        updateHome { list ->
+            list.map { item ->
+                val folder = item.folder
+                if (item.id == itemId && folder != null) item.copy(folder = transform(folder)) else item
+            }
+        }
     }
 
     /**
@@ -417,6 +451,7 @@ class Prefs(private val context: Context) {
         page: Int = 0,
         spanCols: Int,
         spanRows: Int,
+        provider: String? = null,
     ): Boolean {
         var placed = false
         context.velaStore.edit { prefs ->
@@ -436,6 +471,7 @@ class Prefs(private val context: Context) {
                     appWidgetId = appWidgetId,
                     spanCols = cols,
                     spanRows = rows,
+                    widgetProvider = provider,
                 ),
             )
             placed = true
@@ -472,7 +508,8 @@ class Prefs(private val context: Context) {
         }
     }
 
-    suspend fun toggleApp(tabId: String, appKey: String) {
+    /** Adds an app to a tab or takes it out; [tabKey] is [AppEntry.tabKey]. */
+    suspend fun toggleApp(tabId: String, tabKey: String) {
         context.velaStore.edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])
             prefs[KEY_TABS] = encodeTabs(
@@ -481,7 +518,7 @@ class Prefs(private val context: Context) {
                         tab
                     } else {
                         tab.copy(
-                            appKeys = if (appKey in tab.appKeys) tab.appKeys - appKey else tab.appKeys + appKey,
+                            appKeys = if (tabKey in tab.appKeys) tab.appKeys - tabKey else tab.appKeys + tabKey,
                         )
                     }
                 },
@@ -616,7 +653,7 @@ class Prefs(private val context: Context) {
             val keys = when (item.kind) {
                 HomeItemKind.APP -> listOfNotNull(item.appKey)
                 HomeItemKind.FOLDER -> item.folder?.appKeys.orEmpty()
-                HomeItemKind.WIDGET -> emptyList()
+                HomeItemKind.WIDGET, HomeItemKind.SHORTCUT -> emptyList()
             }
             if (keys.isEmpty()) {
                 result = DropResult.Unsupported
@@ -662,7 +699,7 @@ class Prefs(private val context: Context) {
             val keys = when (item.kind) {
                 HomeItemKind.APP -> listOfNotNull(item.appKey)
                 HomeItemKind.FOLDER -> item.folder?.appKeys.orEmpty()
-                HomeItemKind.WIDGET -> emptyList()
+                HomeItemKind.WIDGET, HomeItemKind.SHORTCUT -> emptyList()
             }
             if (keys.isEmpty()) {
                 result = DropResult.Unsupported
@@ -813,18 +850,25 @@ class Prefs(private val context: Context) {
         context.velaStore.edit { prefs -> prefs[KEY_HOME_PROMPT] = seen }
     }
 
-    suspend fun setArticleStarred(id: String, starred: Boolean) {
+    /**
+     * Hands over the read and starred marks an earlier version kept here, and removes them, so
+     * [app.vela.launcher.feed.FeedMarks] can hold them from now on. Null once they have moved.
+     */
+    suspend fun takeLegacyFeedMarks(): Pair<Set<String>, Set<String>>? {
+        var taken: Pair<Set<String>, Set<String>>? = null
         context.velaStore.edit { prefs ->
-            val current = prefs[KEY_STARRED] ?: emptySet()
-            prefs[KEY_STARRED] = if (starred) current + id else current - id
+            val starred = prefs[KEY_STARRED]
+            val read = prefs[KEY_READ]
+            if (starred == null && read == null) return@edit
+            taken = starred.orEmpty() to read.orEmpty()
+            prefs.remove(KEY_STARRED)
+            prefs.remove(KEY_READ)
         }
+        return taken
     }
 
-    suspend fun setArticleRead(id: String, read: Boolean) {
-        context.velaStore.edit { prefs ->
-            val current = prefs[KEY_READ] ?: emptySet()
-            prefs[KEY_READ] = if (read) current + id else current - id
-        }
+    suspend fun setAddNewApps(enabled: Boolean) {
+        context.velaStore.edit { prefs -> prefs[KEY_ADD_NEW_APPS] = enabled }
     }
 
     suspend fun removeFeed(id: String) {
@@ -876,8 +920,44 @@ class Prefs(private val context: Context) {
         val KEY_FEED_WIFI = booleanPreferencesKey("feed_wifi_only")
         val KEY_DOTS = booleanPreferencesKey("notification_dots")
         val KEY_HOME_PROMPT = booleanPreferencesKey("home_prompt_seen")
+        val KEY_ADD_NEW_APPS = booleanPreferencesKey("add_new_apps")
         val KEY_STARRED = stringSetPreferencesKey("feed_starred")
         val KEY_READ = stringSetPreferencesKey("feed_read")
+
+        fun decodeSettings(prefs: Preferences): LauncherSettings = LauncherSettings(
+            doubleTapLock = prefs[KEY_DOUBLE_TAP_LOCK] ?: true,
+            swipeDownNotifications = prefs[KEY_SWIPE_DOWN] ?: true,
+            rotateHome = prefs[KEY_ROTATE] ?: false,
+            homeLock = prefs[KEY_HOME_LOCK] ?: false,
+            showHomeLabels = prefs[KEY_HOME_LABELS] ?: true,
+            addNewApps = prefs[KEY_ADD_NEW_APPS] ?: false,
+            notificationDots = prefs[KEY_DOTS] ?: true,
+            homePromptSeen = prefs[KEY_HOME_PROMPT] ?: false,
+            feedEnabled = prefs[KEY_FEED_ENABLED] ?: false,
+            feedLargeImages = prefs[KEY_FEED_IMAGES] ?: false,
+            feedTextSize = prefs[KEY_FEED_TEXT_SIZE] ?: 1,
+            feedRefreshMinutes = prefs[KEY_FEED_REFRESH] ?: 180,
+            feedWidgetHeight = prefs[KEY_WIDGET_HEIGHT] ?: 0,
+            feedWidgetFirst = prefs[KEY_WIDGET_FIRST] ?: false,
+            feedKeepDays = prefs[KEY_FEED_KEEP] ?: 30,
+            feedWifiOnly = prefs[KEY_FEED_WIFI] ?: false,
+            loaded = true,
+        )
+
+        fun decodeLayout(prefs: Preferences): LayoutData = LayoutData(
+            grid = decodeGrid(prefs),
+            homeItems = decodeHome(prefs[KEY_HOME]),
+            homePages = (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1),
+            dockSlots = decodeDock(prefs[KEY_DOCK]),
+            dockSeeded = prefs[KEY_DOCK] != null,
+            tabs = decodeTabs(prefs[KEY_TABS]),
+            activeTabId = prefs[KEY_ACTIVE_TAB],
+            labels = decodeLabels(prefs[KEY_LABELS]),
+            hiddenKeys = prefs[KEY_HIDDEN] ?: emptySet(),
+            feeds = prefs[KEY_FEEDS]?.let(::decodeFeeds).orEmpty(),
+            feedWidgetId = prefs[KEY_WIDGET_ID] ?: AppWidgetManager.INVALID_APPWIDGET_ID,
+            loaded = true,
+        )
 
         fun decodeGrid(prefs: Preferences): GridConfig = GridConfig(
             columns = (prefs[KEY_GRID_COLUMNS] ?: 5).coerceIn(GridConfig.Columns),
@@ -919,6 +999,18 @@ class Prefs(private val context: Context) {
                         item.appKey?.let { put("appKey", it) }
                         if (item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                             put("widgetId", item.appWidgetId)
+                        }
+                        item.widgetProvider?.let { put("widgetProvider", it) }
+                        item.shortcut?.let { shortcut ->
+                            put(
+                                "shortcut",
+                                JSONObject().apply {
+                                    put("id", shortcut.id)
+                                    put("package", shortcut.packageName)
+                                    shortcut.profileSerial?.let { put("profile", it) }
+                                    put("label", shortcut.label)
+                                },
+                            )
                         }
                         item.folder?.let { folder ->
                             put(
@@ -975,8 +1067,25 @@ class Prefs(private val context: Context) {
                         ),
                         spanCols = obj.optInt("spanCols", 1).coerceAtLeast(1),
                         spanRows = obj.optInt("spanRows", 1).coerceAtLeast(1),
+                        shortcut = obj.optJSONObject("shortcut")?.let { raw ->
+                            val shortcutId = raw.optString("id")
+                            val pkg = raw.optString("package")
+                            if (shortcutId.isBlank() || pkg.isBlank()) {
+                                null
+                            } else {
+                                PinnedShortcut(
+                                    id = shortcutId,
+                                    packageName = pkg,
+                                    profileSerial = if (raw.has("profile")) raw.optLong("profile") else null,
+                                    label = raw.optString("label"),
+                                )
+                            }
+                        },
+                        widgetProvider = obj.optString("widgetProvider").takeIf { it.isNotBlank() },
                     )
                 }
+                // A shortcut whose details were lost cannot be shown or started.
+                out.removeAll { it.kind == HomeItemKind.SHORTCUT && it.shortcut == null }
                 out
             }.getOrElse { emptyList() }
         }
@@ -1074,7 +1183,10 @@ class Prefs(private val context: Context) {
                             val keys = buildSet {
                                 if (apps != null) {
                                     for (i in 0 until apps.length()) {
-                                        apps.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                                        // Older versions stored whole app keys; tabs now
+                                        // remember the app, so they are read as tab keys.
+                                        apps.optString(i).takeIf { it.isNotBlank() }
+                                            ?.let { add(tabKeyOf(it)) }
                                     }
                                 }
                             }

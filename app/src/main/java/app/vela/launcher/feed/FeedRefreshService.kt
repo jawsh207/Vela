@@ -5,13 +5,13 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
+import android.os.PersistableBundle
 import android.content.Context
 import app.vela.launcher.Graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -25,11 +25,21 @@ import kotlinx.coroutines.launch
 object FeedRefreshScheduler {
 
     private const val JOB_ID = 0x56454C42
+    private const val EXTRA_SIGNATURE = "signature"
 
     fun schedule(context: Context, intervalMinutes: Int, wifiOnly: Boolean) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+        val signature = "$intervalMinutes/$wifiOnly"
+        if (intervalMinutes <= 0) {
+            scheduler.cancel(JOB_ID)
+            return
+        }
+        // The launcher calls this every time it starts. Scheduling the same job again would restart
+        // its period, so a phone that restarts the launcher often might never refresh; an
+        // unchanged job is left alone.
+        val pending = runCatching { scheduler.getPendingJob(JOB_ID) }.getOrNull()
+        if (pending?.extras?.getString(EXTRA_SIGNATURE) == signature) return
         scheduler.cancel(JOB_ID)
-        if (intervalMinutes <= 0) return
 
         val info = JobInfo.Builder(
             JOB_ID,
@@ -40,6 +50,7 @@ object FeedRefreshScheduler {
             )
             .setPeriodic(intervalMinutes * 60_000L)
             .setPersisted(true)
+            .setExtras(PersistableBundle().apply { putString(EXTRA_SIGNATURE, signature) })
             .build()
 
         runCatching { scheduler.schedule(info) }
@@ -52,15 +63,7 @@ class FeedRefreshService : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         scope.launch {
-            runCatching {
-                val graph = Graph.of(this@FeedRefreshService)
-                val sources = graph.prefs.feeds.first()
-                val keepDays = graph.prefs.feedKeepDays.first()
-                val starred = graph.prefs.starredArticles.first()
-                if (sources.isNotEmpty()) {
-                    graph.feedStore.refresh(sources, force = true, keepDays = keepDays, keep = starred)
-                }
-            }
+            runCatching { Graph.of(this@FeedRefreshService).refreshFeed(force = true) }
             jobFinished(params, false)
         }
         return true

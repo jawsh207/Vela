@@ -1,0 +1,240 @@
+/**
+ * Placing widgets, from the widget picker to the cell they land in.
+ *
+ * Android asks three things of a launcher before a widget shows anything: an id from the launcher's
+ * widget host, permission to bind that id to the provider (asked once per provider, on a system
+ * screen), and, for widgets that have one, the widget's own setup screen. This walks a widget
+ * through those steps and then puts it in the feed, on the desktop, or into a placeholder a
+ * restored backup left. Ids that end up unused are handed back to the host.
+ */
+package app.vela.launcher.ui
+
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Intent
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import app.vela.launcher.Graph
+import app.vela.launcher.R
+import app.vela.launcher.data.GridConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.ceil
+
+/** The launcher's one widget host; its id must stay the same so placed widgets keep working. */
+const val WIDGET_HOST_ID = 0x56454C41
+
+/** Where a widget that is being placed should end up. */
+sealed interface WidgetTarget {
+    /** The slot at the top of the feed. */
+    data object Feed : WidgetTarget
+
+    /** The first free space on the desktop page being shown. */
+    data object Home : WidgetTarget
+
+    /** A placeholder a restored backup left on the desktop, by its item id. */
+    data class Placeholder(val itemId: String) : WidgetTarget
+}
+
+/**
+ * The steps from a picked widget to a placed one; see the file description. Create it with
+ * [rememberWidgetBinder].
+ */
+class WidgetBinder internal constructor(
+    val host: AppWidgetHost,
+    val manager: AppWidgetManager,
+    private val vm: LauncherViewModel,
+    private val scope: CoroutineScope,
+    private val activity: Activity?,
+) {
+    internal var currentPage: Int = 0
+    internal var grid: GridConfig = GridConfig()
+    internal var screenWidthDp: Int = 0
+    internal var screenHeightDp: Int = 0
+    internal var bindLauncher: ActivityResultLauncher<Intent>? = null
+
+    /** A message for the feed's widget slot when placing its widget failed. */
+    var feedError by mutableStateOf<UiText?>(null)
+        private set
+
+    private var pendingBind: Triple<WidgetTarget, Int, AppWidgetProviderInfo>? = null
+    private var pendingSetup: Triple<WidgetTarget, Int, AppWidgetProviderInfo>? = null
+
+    /** The provider a placeholder stands for, when it is still installed. */
+    fun providerFor(flattened: String?): AppWidgetProviderInfo? {
+        val component = flattened?.let(ComponentName::unflattenFromString) ?: return null
+        return runCatching { manager.installedProviders.firstOrNull { it.provider == component } }.getOrNull()
+    }
+
+    /** Starts placing [info] at [target]: bind, ask permission if needed, set up, then place. */
+    fun bind(info: AppWidgetProviderInfo, target: WidgetTarget) {
+        if (target == WidgetTarget.Feed) feedError = null
+        val id = host.allocateAppWidgetId()
+        val allowed = runCatching { manager.bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)
+        if (allowed) {
+            setUp(target, id, info)
+            return
+        }
+        // The framework needs the person to confirm binding this provider to Vela once.
+        pendingBind = Triple(target, id, info)
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+        }
+        val opened = runCatching { bindLauncher?.launch(intent) }.isSuccess && bindLauncher != null
+        if (!opened) {
+            pendingBind = null
+            release(id)
+            fail(target, UiText.Res(R.string.msg_widget_no_permission_screen))
+        }
+    }
+
+    internal fun onBindResult(result: ActivityResult) {
+        val (target, id, info) = pendingBind ?: return
+        pendingBind = null
+        val bound = runCatching { manager.bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)
+        if (bound) {
+            setUp(target, id, info)
+        } else {
+            release(id)
+            fail(
+                target,
+                UiText.Res(
+                    if (result.resultCode == Activity.RESULT_OK) R.string.msg_widget_not_bound else R.string.msg_widget_declined,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Opens the widget's own setup screen if it has one (a weather widget's place, a notes widget's
+     * note), the way Launcher3 does; widgets that say setup is optional go straight in.
+     */
+    private fun setUp(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo) {
+        val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        if (info.configure == null || optional || activity == null) {
+            place(target, id, info)
+            return
+        }
+        pendingSetup = Triple(target, id, info)
+        val started = runCatching {
+            host.startAppWidgetConfigureActivityForResult(activity, id, 0, Graph.REQUEST_CONFIGURE_WIDGET, null)
+        }.isSuccess
+        if (!started) {
+            // The setup screen could not be opened; place the widget as it is rather than lose it.
+            pendingSetup = null
+            place(target, id, info)
+        }
+    }
+
+    internal fun onSetupResult(done: Boolean) {
+        val (target, id, info) = pendingSetup ?: return
+        pendingSetup = null
+        // Backed out of setup: the widget would show nothing useful, so it is not placed.
+        if (done) place(target, id, info) else release(id)
+    }
+
+    private fun place(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo) {
+        when (target) {
+            WidgetTarget.Feed -> {
+                feedError = null
+                vm.setFeedWidget(id)
+            }
+            WidgetTarget.Home -> scope.launch {
+                val (cols, rows) = spanFor(info)
+                val placed = vm.placeHomeWidget(id, info.provider.flattenToString(), currentPage, cols, rows)
+                if (!placed) {
+                    release(id)
+                    fail(target, UiText.Res(R.string.msg_widget_no_room))
+                }
+            }
+            is WidgetTarget.Placeholder -> vm.fillWidgetPlaceholder(target.itemId, id)
+        }
+    }
+
+    /** Hands a widget id back to the host, so its provider stops updating it. */
+    fun release(id: Int) {
+        if (id > 0) runCatching { host.deleteAppWidgetId(id) }
+    }
+
+    /** Takes the feed's widget away. */
+    fun clearFeed(currentId: Int) {
+        release(currentId)
+        vm.setFeedWidget(AppWidgetManager.INVALID_APPWIDGET_ID)
+    }
+
+    private fun fail(target: WidgetTarget, message: UiText) {
+        if (target == WidgetTarget.Feed) {
+            feedError = message
+        } else {
+            vm.show(message)
+        }
+    }
+
+    /**
+     * How many cells a widget asks for, from its provider's minimum size against the cells this
+     * screen gives the grid: Loom's rule for laying a widget out at its own size.
+     */
+    private fun spanFor(info: AppWidgetProviderInfo): Pair<Int, Int> {
+        val gap = 6f
+        val cellWidth = ((screenWidthDp - 2 * 16 - gap * (grid.columns - 1)) / grid.columns).coerceAtLeast(24f)
+        // The top bar, page dots, dock and paddings take roughly this much before the grid starts.
+        val chrome = 200f
+        val cellHeight = ((screenHeightDp - chrome - gap * (grid.rows - 1)) / grid.rows)
+            .coerceAtLeast(cellWidth + 18f)
+        val cols = ceil((info.minWidth + gap) / (cellWidth + gap)).toInt().coerceIn(1, grid.columns)
+        val rows = ceil((info.minHeight + gap) / (cellHeight + gap)).toInt().coerceIn(1, grid.rows)
+        return cols to rows
+    }
+}
+
+/** The screen's [WidgetBinder], with its host listening while the screen is shown. */
+@Composable
+fun rememberWidgetBinder(vm: LauncherViewModel, currentPage: Int, grid: GridConfig): WidgetBinder {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val graph = remember { Graph.of(context) }
+    val binder = remember {
+        WidgetBinder(
+            host = AppWidgetHost(context, WIDGET_HOST_ID),
+            manager = AppWidgetManager.getInstance(context),
+            vm = vm,
+            scope = scope,
+            activity = activity,
+        )
+    }
+    binder.currentPage = currentPage
+    binder.grid = grid
+    binder.screenWidthDp = configuration.screenWidthDp
+    binder.screenHeightDp = configuration.screenHeightDp
+    binder.bindLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result -> binder.onBindResult(result) }
+
+    DisposableEffect(binder) {
+        binder.host.startListening()
+        onDispose { binder.host.stopListening() }
+    }
+    LaunchedEffect(binder) {
+        graph.widgetConfigResults.collect { done -> binder.onSetupResult(done) }
+    }
+    return binder
+}

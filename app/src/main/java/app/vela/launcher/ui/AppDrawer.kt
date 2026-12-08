@@ -10,6 +10,16 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import app.vela.launcher.data.ProfileKind
+import app.vela.launcher.data.ProfileInfo
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +91,9 @@ fun AppDrawer(
     activeTabId: String?,
     drawerColumns: Int,
     hiddenKeys: Set<String>,
+    /** The phone's profiles, for the Private Space section and the work apps switch. */
+    profiles: List<ProfileInfo>,
+    onSetProfilePaused: (ProfileInfo, Boolean) -> Unit,
     onSelectTab: (String?) -> Unit,
     onAddTab: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -104,11 +117,19 @@ fun AppDrawer(
     val assignedKeys = remember(tabs) { tabs.flatMap { it.appKeys }.toSet() }
     val showingHidden = query.trim().equals("hidden", ignoreCase = true)
 
-    val visibleApps = remember(apps, tabs, activeTabId, query, hiddenKeys, assignedKeys) {
+    // Private Space apps live only in their own section at the end of All apps, as Android asks
+    // of launchers: never in tabs, search results or the hidden list.
+    val privateProfile = profiles.firstOrNull { it.kind == ProfileKind.PRIVATE }
+    val workProfile = profiles.firstOrNull { it.kind == ProfileKind.WORK }
+    val privateApps = remember(apps) { apps.filter { it.profileKind == ProfileKind.PRIVATE } }
+    val regularApps = remember(apps) { apps.filter { it.profileKind != ProfileKind.PRIVATE } }
+
+    val visibleApps = remember(regularApps, tabs, activeTabId, query, hiddenKeys, assignedKeys) {
+        val apps = regularApps
         val inTab = if (activeTab == null) {
-            apps.filter { it.key !in assignedKeys }
+            apps.filter { it.tabKey !in assignedKeys }
         } else {
-            apps.filter { it.key in activeTab.appKeys }
+            apps.filter { it.tabKey in activeTab.appKeys }
         }
         val base = if (showingHidden) {
             apps.filter { it.key in hiddenKeys }
@@ -122,7 +143,8 @@ fun AppDrawer(
         }
     }
 
-    val labels = listOf("All apps") + tabs.map { it.name }
+    val labels = listOf(stringResource(R.string.drawer_all_apps)) + tabs.map { it.name }
+    val showProfileSections = activeTab == null && query.isBlank()
     val selectedIndex = if (activeTab == null) 0 else tabs.indexOfFirst { it.id == activeTab.id } + 1
 
     fun selectIndex(index: Int) {
@@ -258,11 +280,11 @@ fun AppDrawer(
                 SearchPill(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = "Search apps",
+                    placeholder = stringResource(R.string.drawer_search),
                     modifier = Modifier.padding(horizontal = PageGutter),
                     icon = Icons.Rounded.Search,
                     trailingIcon = Icons.Rounded.Settings,
-                    trailingDescription = "Home settings",
+                    trailingDescription = stringResource(R.string.home_settings),
                     onTrailingClick = onOpenSettings,
                 )
 
@@ -280,10 +302,7 @@ fun AppDrawer(
             }
 
             if (showingHidden) {
-                SectionLabel(
-                    text = "Hidden apps",
-                    modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp),
-                )
+                SectionHeader(stringResource(R.string.drawer_hidden_apps))
             }
 
             Box(
@@ -311,21 +330,19 @@ fun AppDrawer(
                         )
                     },
             ) {
-                if (visibleApps.isEmpty()) {
+                if (visibleApps.isEmpty() && !(showProfileSections && (privateProfile != null || workProfile != null))) {
                     Box(Modifier.fillMaxSize()) {
                         EmptyState(
                             icon = Icons.Rounded.Search,
                             title = when {
-                                showingHidden -> "No hidden apps"
-                                activeTab == null -> "No apps match"
-                                else -> "This tab is empty"
+                                showingHidden -> stringResource(R.string.drawer_no_hidden)
+                                activeTab == null -> stringResource(R.string.drawer_no_match)
+                                else -> stringResource(R.string.drawer_tab_empty)
                             },
                             body = when {
-                                showingHidden ->
-                                    "Long-press an app and choose Hide from drawer. It will show up here."
-                                activeTab == null -> "Try a different search."
-                                else ->
-                                    "Long-press any app to add it to \"${activeTab.name}\", or use the edit button to rename and fill your tabs."
+                                showingHidden -> stringResource(R.string.drawer_no_hidden_body)
+                                activeTab == null -> stringResource(R.string.drawer_no_match_body)
+                                else -> stringResource(R.string.drawer_tab_empty_body, activeTab.name)
                             },
                         )
                     }
@@ -343,10 +360,11 @@ fun AppDrawer(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val tileSize = if (drawerColumns >= 7) 40.dp else 50.dp
                         items(visibleApps, key = { it.key }) { app ->
                             AppTile(
                                 app = app,
-                                iconSize = if (drawerColumns >= 7) 40.dp else 50.dp,
+                                iconSize = tileSize,
                                 isHidden = app.key in hiddenKeys,
                                 onLaunch = onLaunch,
                                 onLongPress = onLongPressApp,
@@ -355,6 +373,47 @@ fun AppDrawer(
                                 onDragEnd = onDragEnd,
                                 onDragCancel = onDragCancel,
                             )
+                        }
+                        if (showProfileSections && workProfile != null) {
+                            item(key = "work", span = { GridItemSpan(maxLineSpan) }) {
+                                ProfileRow(
+                                    icon = Icons.Rounded.Work,
+                                    title = stringResource(R.string.drawer_work_apps),
+                                    summary = stringResource(
+                                        if (workProfile.paused) R.string.drawer_work_paused else R.string.drawer_work_on,
+                                    ),
+                                    checked = !workProfile.paused,
+                                    onChange = { on -> onSetProfilePaused(workProfile, !on) },
+                                )
+                            }
+                        }
+                        if (showProfileSections && privateProfile != null) {
+                            item(key = "private", span = { GridItemSpan(maxLineSpan) }) {
+                                ProfileRow(
+                                    icon = if (privateProfile.paused) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                    title = stringResource(R.string.drawer_private_space),
+                                    summary = stringResource(
+                                        if (privateProfile.paused) R.string.drawer_private_locked else R.string.drawer_private_unlocked,
+                                    ),
+                                    checked = !privateProfile.paused,
+                                    onChange = { open -> onSetProfilePaused(privateProfile, !open) },
+                                )
+                            }
+                            if (!privateProfile.paused) {
+                                items(privateApps, key = { it.key }) { app ->
+                                    AppTile(
+                                        app = app,
+                                        iconSize = tileSize,
+                                        isHidden = false,
+                                        onLaunch = onLaunch,
+                                        onLongPress = onLongPressApp,
+                                        onDragStart = onDragStart,
+                                        onDragMove = onDragMove,
+                                        onDragEnd = onDragEnd,
+                                        onDragCancel = onDragCancel,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -371,35 +430,6 @@ fun AppDrawer(
             },
         )
     }
-}
-
-/** Names a new drawer tab, as Loom's "+" chip does before it creates one. */
-@Composable
-private fun NewTabDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
-    var value by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New tab") },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                label = { Text("Tab name") },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onCreate(value.trim()) },
-                enabled = value.isNotBlank(),
-            ) { Text("Create") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -447,7 +477,7 @@ private fun AppTile(
         AppIcon(app, Modifier.size(iconSize))
         Spacer(Modifier.height(7.dp))
         Text(
-            text = if (isHidden) "${app.label} · hidden" else app.label,
+            text = if (isHidden) stringResource(R.string.drawer_hidden_label, app.label) else app.label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -455,3 +485,27 @@ private fun AppTile(
         )
     }
 }
+
+/**
+ * A switch row across the drawer's width: pause or resume work apps, lock or unlock Private Space.
+ * Unlocking Private Space shows Android's own lock screen first.
+ */
+@Composable
+private fun ProfileRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    ListRow(
+        title = title,
+        summary = summary,
+        icon = icon,
+        shape = segmentShape(0, 1),
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        onClick = { onChange(!checked) },
+        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
+    )
+}
+

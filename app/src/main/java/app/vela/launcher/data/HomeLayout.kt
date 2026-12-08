@@ -124,7 +124,8 @@ fun resolveHomeDrop(
         }
     }
 
-    if (dragged.kind == HomeItemKind.WIDGET || target.kind == HomeItemKind.WIDGET) return items
+    // Widgets and pinned shortcuts take no part in folders.
+    if (!dragged.foldable || !target.foldable) return items
 
     val draggedKeys = itemAppKeys(dragged)
     if ((itemAppKeys(target) + draggedKeys).distinct().isEmpty()) return items
@@ -139,11 +140,15 @@ fun resolveHomeDrop(
     }
 }
 
+/** True for the tiles that can become or join a folder: apps and folders. */
+private val HomeItem.foldable: Boolean
+    get() = kind == HomeItemKind.APP || kind == HomeItemKind.FOLDER
+
 /** The app keys a tile stands for: its own, or everything inside its folder. */
 private fun itemAppKeys(item: HomeItem): List<String> = when (item.kind) {
     HomeItemKind.APP -> listOfNotNull(item.appKey)
     HomeItemKind.FOLDER -> item.folder?.appKeys.orEmpty()
-    HomeItemKind.WIDGET -> emptyList()
+    HomeItemKind.WIDGET, HomeItemKind.SHORTCUT -> emptyList()
 }
 
 /**
@@ -168,7 +173,7 @@ private fun foldInto(target: HomeItem, extra: List<String>): HomeItem = HomeItem
  * limit would be passed. Shared by the drops that cross between the dock and the desktop.
  */
 fun foldKeysInto(target: HomeItem, extra: List<String>): HomeItem? {
-    if (target.kind == HomeItemKind.WIDGET) return null
+    if (!target.foldable) return null
     val existing = itemAppKeys(target)
     val added = extra.filterNot { it in existing }
     if (added.isEmpty() || existing.size + added.size > 12) return null
@@ -203,7 +208,7 @@ fun dropAppOnHome(
             appKey = appKey,
         )
     }
-    if (target.kind == HomeItemKind.WIDGET) return null
+    if (!target.foldable) return null
     if (appKey.isBlank()) return null
     val existing = itemAppKeys(target)
     // Already inside that folder: nothing to change, but the drop still belongs there.

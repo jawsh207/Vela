@@ -1,44 +1,83 @@
+/**
+ * Starting things from the home screen: apps, their shortcuts, pinned shortcuts, App info, links and
+ * the wallpaper picker. Apps and shortcuts go through LauncherApps so a work or Private Space app
+ * starts in its own profile, and open with the system's grow-from-the-icon animation.
+ */
 package app.vela.launcher.util
 
+import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
-import android.app.ActivityOptions
 import android.content.pm.LauncherApps
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.UserHandle
+import android.view.View
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.AppShortcut
 
 /**
- * Launches an app the way a launcher should: through LauncherApps so work-profile apps start in
- * their own user, with a plain intent as the fallback.
+ * Where a launch came from on screen, in window pixels: the app grows out of this square, as it
+ * does from Launcher3's icons. Null starts it with the system's default animation.
  */
-fun launchApp(context: Context, entry: AppEntry) {
-    val component = ComponentName(entry.packageName, entry.activityName)
-    val options = runCatching {
-        ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
-    }.getOrNull()
-    val bounds = Rect(0, 0, 0, 0)
+data class LaunchSource(val view: View, val bounds: Rect)
 
+private fun LaunchSource?.options(): Bundle? = this?.let { source ->
+    runCatching {
+        ActivityOptions.makeScaleUpAnimation(
+            source.view,
+            source.bounds.left,
+            source.bounds.top,
+            source.bounds.width(),
+            source.bounds.height(),
+        ).toBundle()
+    }.getOrNull()
+}
+
+/** Launches an app in its own profile, with a plain intent as the fallback for the phone's user. */
+fun launchApp(context: Context, entry: AppEntry, source: LaunchSource? = null) {
+    val component = ComponentName(entry.packageName, entry.activityName)
+    val options = source.options()
     val launcherApps = context.getSystemService(LauncherApps::class.java)
     val started = launcherApps != null && runCatching {
-        launcherApps.startMainActivity(component, entry.user, bounds, options)
+        launcherApps.startMainActivity(component, entry.user, source?.bounds, options)
     }.isSuccess
-
-    if (started) return
+    if (started || entry.isManagedProfile) return
 
     runCatching {
         context.startActivity(
             Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                .also { intent -> source?.let { intent.sourceBounds = it.bounds } },
+            options,
         )
     }
 }
 
-/** Opens a feed article, app details or any other link in whatever handles it. */
+/** Runs one of an app's published shortcuts, in the app's own profile. */
+fun launchShortcut(context: Context, shortcut: AppShortcut, source: LaunchSource? = null) {
+    startShortcut(context, shortcut.packageName, shortcut.id, shortcut.user, source)
+}
+
+/** Runs a shortcut by package and id, as pinned shortcuts on the desktop are stored. */
+fun startShortcut(
+    context: Context,
+    packageName: String,
+    id: String,
+    user: UserHandle,
+    source: LaunchSource? = null,
+): Boolean {
+    val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return false
+    return runCatching {
+        launcherApps.startShortcut(packageName, id, source?.bounds, source.options(), user)
+    }.isSuccess
+}
+
+/** Opens a feed article, or any other link, in whatever handles it. */
 fun openExternal(context: Context, uri: String) {
     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -50,8 +89,8 @@ fun openExternal(context: Context, uri: String) {
 }
 
 /**
- * Opens the system wallpaper picker, where the home screen's wallpaper (and only its) is chosen.
- * Returns false when the device has nothing that handles the intent.
+ * Opens the system wallpaper picker, where the home screen's wallpaper is chosen. Returns false
+ * when the device has nothing that handles the intent.
  */
 fun openWallpaperPicker(context: Context): Boolean = try {
     context.startActivity(
@@ -62,22 +101,17 @@ fun openWallpaperPicker(context: Context): Boolean = try {
     false
 }
 
-/** Opens the system App Info page for an app, where it can be force-stopped or uninstalled. */
-/** Runs one of an app's published shortcuts, in the app's own profile. */
-fun launchShortcut(context: Context, shortcut: AppShortcut) {
-    val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
-    runCatching {
-        launcherApps.startShortcut(
-            shortcut.packageName,
-            shortcut.id,
-            null,
-            null,
-            shortcut.user,
-        )
-    }
-}
-
+/**
+ * Opens the system App Info page for an app, where it can be force-stopped or uninstalled: for a
+ * work or Private Space app, the page of that copy.
+ */
 fun openAppInfo(context: Context, entry: AppEntry) {
+    val launcherApps = context.getSystemService(LauncherApps::class.java)
+    val component = ComponentName(entry.packageName, entry.activityName)
+    val shown = launcherApps != null && runCatching {
+        launcherApps.startAppDetailsActivity(component, entry.user, null, null)
+    }.isSuccess
+    if (shown) return
     runCatching {
         context.startActivity(
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)

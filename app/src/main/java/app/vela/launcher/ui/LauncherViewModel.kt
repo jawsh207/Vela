@@ -1,0 +1,641 @@
+/**
+ * Everything the home screen shows and every change it makes, kept out of the composables.
+ *
+ * The screen used to hold some sixty pieces of state and twenty-five separate readers of the
+ * settings file in one function. This holds them instead: the saved settings and layout as two
+ * snapshots, the installed apps and profiles, the feed and its read and starred marks, the Coming
+ * up card, and the temporary unlock of a locked home screen. The screen reads these and calls the
+ * actions below; anything worth telling the person comes back through [messages].
+ */
+package app.vela.launcher.ui
+
+import android.app.AlarmManager
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.CalendarContract
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.vela.launcher.Graph
+import app.vela.launcher.R
+import app.vela.launcher.data.AgendaItem
+import app.vela.launcher.data.AppEntry
+import app.vela.launcher.data.AppShortcut
+import app.vela.launcher.data.DefaultFeeds
+import app.vela.launcher.data.DropResult
+import app.vela.launcher.data.FeedItem
+import app.vela.launcher.data.FeedMarkSets
+import app.vela.launcher.data.FeedState
+import app.vela.launcher.data.GridConfig
+import app.vela.launcher.data.HomeItem
+import app.vela.launcher.data.HomeFolder
+import app.vela.launcher.data.LauncherSettings
+import app.vela.launcher.data.LayoutData
+import app.vela.launcher.data.Prefs
+import app.vela.launcher.data.ProfileInfo
+import app.vela.launcher.data.ProfileKind
+import app.vela.launcher.data.dockAppKeys
+import app.vela.launcher.data.dockDefaults
+import app.vela.launcher.data.removeFolderApp
+import app.vela.launcher.data.resolveHomeDrop
+import app.vela.launcher.feed.FeedDiscovery
+import app.vela.launcher.feed.FeedRefreshScheduler
+import app.vela.launcher.feed.Opml
+import app.vela.launcher.util.BackupArchive
+import app.vela.launcher.util.LaunchSource
+import app.vela.launcher.util.TextFiles
+import app.vela.launcher.util.startShortcut
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** The home screen's state and actions; see the file description. */
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val context: Context get() = getApplication()
+    private val graph = Graph.of(application)
+    private val prefs: Prefs = graph.prefs
+
+    /** Home settings' switches and numbers. */
+    val settings: StateFlow<LauncherSettings> =
+        prefs.settings.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
+
+    /** The desktop, dock, tabs, names and feeds. */
+    val layout: StateFlow<LayoutData> =
+        prefs.layout.stateIn(viewModelScope, SharingStarted.Eagerly, LayoutData())
+
+    private val installedApps = MutableStateFlow<List<AppEntry>>(emptyList())
+
+    /** Every launchable app with the user's own names applied, Private Space included. */
+    val apps: StateFlow<List<AppEntry>> = combine(installedApps, layout.map { it.labels }.distinctUntilChanged()) {
+            list, labels ->
+        list.map { app -> labels[app.key]?.let { app.copy(label = it) } ?: app }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Apps by key, for the desktop and dock to look their tiles up. */
+    val appsByKey: StateFlow<Map<String, AppEntry>> =
+        apps.map { list -> list.associateBy { it.key } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _profiles = MutableStateFlow<List<ProfileInfo>>(emptyList())
+
+    /** The phone's profiles: personal, work, Private Space, and whether each is paused or locked. */
+    val profiles: StateFlow<List<ProfileInfo>> = _profiles.asStateFlow()
+
+    private val _packagesRevision = MutableStateFlow(0)
+
+    /** Goes up on every install, update or removal, so lists of widgets re-read their data. */
+    val packagesRevision: StateFlow<Int> = _packagesRevision.asStateFlow()
+
+    /** The feed's articles, loading state and per-feed errors. */
+    val feed: StateFlow<FeedState> = graph.feedStore.state
+
+    /** Read and starred marks. */
+    val marks: StateFlow<FeedMarkSets> =
+        graph.feedMarks.marks.stateIn(viewModelScope, SharingStarted.Eagerly, FeedMarkSets())
+
+    private val _agenda = MutableStateFlow<List<AgendaItem>>(emptyList())
+
+    /** The Coming up card: the next alarm and the coming week's events. */
+    val agenda: StateFlow<List<AgendaItem>> = _agenda.asStateFlow()
+
+    private val _hasCalendar = MutableStateFlow(graph.agenda.hasCalendarPermission())
+
+    /** True once calendar access was granted. */
+    val hasCalendar: StateFlow<Boolean> = _hasCalendar.asStateFlow()
+
+    private val unlockedForNow = MutableStateFlow(false)
+
+    /**
+     * True while the home screen can't be changed: "Lock home screen" is on and it hasn't been
+     * unlocked for this visit from an empty spot's menu.
+     */
+    val homeLocked: StateFlow<Boolean> = combine(settings, unlockedForNow) { s, unlocked ->
+        s.homeLock && !unlocked
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _shortcutIcons = MutableStateFlow<Map<String, ImageBitmap?>>(emptyMap())
+
+    /** Icons of the pinned shortcuts on the desktop, by desktop item id. */
+    val shortcutIcons: StateFlow<Map<String, ImageBitmap?>> = _shortcutIcons.asStateFlow()
+
+    private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 8)
+
+    /** Short messages for a toast: why a drop was refused, that a backup was saved. */
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
+
+    /** Emitted when HOME is pressed while Vela is already showing. */
+    val homePresses: SharedFlow<Unit> = graph.homePresses
+
+    private val appWatcher: AutoCloseable
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // Coming up follows calendar edits and alarm changes as they happen, as in Loom.
+    private val calendarObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) = reloadAgenda()
+    }
+    private val changeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> reloadAgenda()
+                // A work profile paused or resumed, Private Space locked or unlocked.
+                else -> reloadApps(newPackage = null)
+            }
+        }
+    }
+
+    init {
+        reloadApps(newPackage = null)
+        appWatcher = graph.apps.watchChanges { newPackage ->
+            _packagesRevision.value++
+            reloadApps(newPackage)
+        }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                CalendarContract.CONTENT_URI,
+                true,
+                calendarObserver,
+            )
+        }
+        val filter = IntentFilter().apply {
+            addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+            addAction(Intent.ACTION_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+        }
+        runCatching { context.registerReceiver(changeReceiver, filter, Context.RECEIVER_NOT_EXPORTED) }
+
+        viewModelScope.launch { graph.moveLegacyFeedMarks() }
+
+        // Fill the dock the first time apps are known; a dock emptied later stays empty. Slots
+        // that don't fit the dock any more move to the desktop rather than away.
+        viewModelScope.launch {
+            combine(apps, layout) { list, data -> list to data }.collect { (list, data) ->
+                if (!data.loaded || list.isEmpty()) return@collect
+                if (!data.dockSeeded) {
+                    prefs.seedDock(dockDefaults(list.filter { !it.isManagedProfile }, data.grid.dock).map { it.key })
+                } else if (data.dockSlots.size > data.grid.dock) {
+                    prefs.fitDockToGrid()
+                }
+            }
+        }
+
+        // Pinned shortcuts' icons come from their apps, so they're asked again after any install.
+        viewModelScope.launch {
+            combine(
+                layout.map { data -> data.homeItems.filter { it.shortcut != null } }.distinctUntilChanged(),
+                packagesRevision,
+            ) { items, _ -> items }.collect { items ->
+                _shortcutIcons.value = items.associate { item ->
+                    item.id to item.shortcut?.let { graph.apps.pinnedShortcutIcon(it) }
+                }
+            }
+        }
+
+        // The background refresh follows the feed switch, the interval and the Wi-Fi setting.
+        viewModelScope.launch {
+            settings.filter { it.loaded }
+                .map { Triple(it.feedEnabled, it.feedRefreshMinutes, it.feedWifiOnly) }
+                .distinctUntilChanged()
+                .collect { (enabled, minutes, wifi) ->
+                    FeedRefreshScheduler.schedule(context, if (enabled) minutes else 0, wifi)
+                }
+        }
+
+        // Show the saved articles at once, then fetch when the feed is on and has sources.
+        viewModelScope.launch {
+            val first = settings.first { it.loaded }
+            graph.moveLegacyFeedMarks()
+            graph.feedStore.loadCached(first.feedKeepDays, graph.feedMarks.current().starred)
+            combine(settings, layout) { s, l -> Triple(s.feedEnabled, l.feeds, s.feedKeepDays) }
+                .distinctUntilChanged()
+                .collect { (enabled, feeds, _) ->
+                    if (enabled && feeds.isNotEmpty()) graph.refreshFeed(force = false)
+                }
+        }
+    }
+
+    override fun onCleared() {
+        appWatcher.close()
+        runCatching { context.contentResolver.unregisterContentObserver(calendarObserver) }
+        runCatching { context.unregisterReceiver(changeReceiver) }
+    }
+
+    private fun say(id: Int, vararg args: Any) {
+        _messages.tryEmit(UiText.Res(id, args.toList()))
+    }
+
+    /** Shows a message the screen worked out itself. */
+    fun show(message: UiText) {
+        _messages.tryEmit(message)
+    }
+
+    // ---- apps and profiles -------------------------------------------------------------------
+
+    private fun reloadApps(newPackage: Pair<String, UserHandle>?) {
+        viewModelScope.launch {
+            _profiles.value = graph.apps.profiles()
+            installedApps.value = graph.apps.load(force = true)
+            if (newPackage != null) placeNewApp(newPackage.first, newPackage.second)
+        }
+    }
+
+    /** "Add new apps to home screen": a fresh install gets an icon where there is room. */
+    private suspend fun placeNewApp(packageName: String, user: UserHandle) {
+        val s = settings.value
+        if (!s.addNewApps || homeLocked.value) return
+        val data = layout.value
+        val placed = data.homeItems.flatMap { listOfNotNull(it.appKey) + it.folder?.appKeys.orEmpty() } +
+            dockAppKeys(data.dockSlots)
+        // Private Space apps stay in their own part of the drawer, as Android asks of launchers.
+        installedApps.value
+            .filter { it.packageName == packageName && it.user == user && it.profileKind != ProfileKind.PRIVATE }
+            .filter { it.key !in placed }
+            .take(1)
+            .forEach { app -> prefs.addHomeAppAnywhere(app.key, preferredPage = 0) }
+    }
+
+    /** Starts a pinned shortcut from the desktop; says so when its app no longer offers it. */
+    fun launchPinned(item: HomeItem, source: LaunchSource?) {
+        val shortcut = item.shortcut ?: return
+        val user = graph.apps.userForSerial(shortcut.profileSerial)
+        if (user == null || !startShortcut(context, shortcut.packageName, shortcut.id, user, source)) {
+            say(R.string.msg_shortcut_gone)
+        }
+    }
+
+    /** The shortcuts an app publishes, for its long-press menu. */
+    suspend fun shortcuts(app: AppEntry): List<AppShortcut> = graph.apps.shortcuts(app)
+
+    /**
+     * Pauses or resumes work apps, or locks or unlocks Private Space. Unlocking Private Space
+     * shows Android's own lock screen first; the drawer updates when Android says it changed.
+     */
+    fun setProfilePaused(profile: ProfileInfo, paused: Boolean) {
+        if (!graph.apps.setProfilePaused(profile.user, paused)) {
+            say(R.string.msg_profile_refused)
+        }
+    }
+
+    // ---- home lock ---------------------------------------------------------------------------
+
+    /** Turns "Lock home screen" on or off; either way any temporary unlock ends. */
+    fun setHomeLock(enabled: Boolean) {
+        unlockedForNow.value = false
+        viewModelScope.launch { prefs.setHomeLock(enabled) }
+    }
+
+    /** Unlocks the home screen until the person leaves it. */
+    fun unlockForNow() {
+        unlockedForNow.value = true
+    }
+
+    /** Called when home is left or the screen goes off: a temporary unlock ends there. */
+    fun onLeftHome() {
+        unlockedForNow.value = false
+    }
+
+    /** True, with a message, when the layout is locked and a change must be refused. */
+    fun refuseWhenLocked(): Boolean {
+        if (homeLocked.value) say(R.string.msg_home_locked)
+        return homeLocked.value
+    }
+
+    // ---- settings ----------------------------------------------------------------------------
+
+    /** Runs a settings change in the ViewModel's scope, so it finishes even if the screen goes. */
+    fun edit(change: suspend Prefs.() -> Unit) {
+        viewModelScope.launch { prefs.change() }
+    }
+
+    /** Gives a new install the grid its screen works out to; later grids are the user's. */
+    fun ensureDefaultGrid(widthDp: Int, heightDp: Int, smallestWidthDp: Int) {
+        edit { ensureDefaultGrid(widthDp, heightDp, smallestWidthDp) }
+    }
+
+    fun setGrid(grid: GridConfig) {
+        edit { setGrid(grid) }
+    }
+
+    // ---- desktop -----------------------------------------------------------------------------
+
+    /** A tile was dragged to (col, row) of [page]: move it there or fold it into what is there. */
+    fun dropHomeItem(id: String, col: Int, row: Int, page: Int) {
+        if (refuseWhenLocked()) return
+        val grid = layout.value.grid
+        edit { updateHome { list -> resolveHomeDrop(list, id, col, row, grid.columns, grid.rows, page) } }
+    }
+
+    /** Removes a desktop tile. A widget's host id is released by the caller, which owns the host. */
+    fun removeHomeItem(id: String) {
+        if (refuseWhenLocked()) return
+        edit { updateHome { list -> list.filterNot { it.id == id } } }
+    }
+
+    /** An app dragged out of the drawer onto a desktop cell. */
+    fun dropAppFromDrawer(app: AppEntry, page: Int, col: Int, row: Int, onLanded: () -> Unit) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (prefs.addHomeAppAt(app.key, page, col, row)) onLanded() else say(R.string.msg_space_taken)
+        }
+    }
+
+    /** "Add to home" from an app's menu: wherever there is room. Calls [onPage] with the page. */
+    fun addToHome(app: AppEntry, preferredPage: Int, onPage: (Int) -> Unit) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch { onPage(prefs.addHomeAppAnywhere(app.key, preferredPage)) }
+    }
+
+    fun moveItemToPage(id: String, page: Int) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (!prefs.moveHomeItemToPage(id, page)) say(R.string.msg_page_full)
+        }
+    }
+
+    /** Widens or narrows a widget; refused with a message when the space it needs is taken. */
+    fun resizeWidget(id: String, spanCols: Int, spanRows: Int) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (!prefs.resizeHomeItem(id, spanCols, spanRows)) say(R.string.msg_widget_no_room_resize)
+        }
+    }
+
+    fun addPage(onAdded: (Int) -> Unit) {
+        if (refuseWhenLocked()) return
+        val next = layout.value.pageCount
+        edit { setHomePages(next + 1) }
+        onAdded(next)
+    }
+
+    fun setHomeFolderSmart(id: String, smart: Boolean) {
+        edit { updateHomeFolder(id) { it.copy(smart = smart) } }
+    }
+
+    fun renameHomeFolder(id: String, name: String) {
+        edit { updateHomeFolder(id) { it.copy(name = name) } }
+    }
+
+    fun removeAppFromHomeFolder(id: String, appKey: String) {
+        if (refuseWhenLocked()) return
+        edit { updateHome { list -> removeFolderApp(list, id, appKey) } }
+    }
+
+    // ---- dock --------------------------------------------------------------------------------
+
+    fun moveDockSlotTo(from: String, to: String) {
+        edit { moveDockSlotTo(from, to) }
+    }
+
+    fun foldDockSlots(dragged: String, target: String) {
+        edit { foldDockSlots(dragged, target) }
+    }
+
+    fun moveDockSlot(id: String, delta: Int) {
+        edit { moveDockSlot(id, delta) }
+    }
+
+    fun updateDockFolder(id: String, transform: (HomeFolder) -> HomeFolder) {
+        edit { updateDockFolder(id, transform) }
+    }
+
+    fun removeDockFolder(id: String) {
+        edit { removeDockFolder(id) }
+    }
+
+    fun removeFromDock(appKey: String) {
+        edit { removeFromDock(appKey) }
+    }
+
+    fun toggleDock(app: AppEntry) {
+        viewModelScope.launch {
+            if (app.key in dockAppKeys(layout.value.dockSlots)) {
+                prefs.removeFromDock(app.key)
+            } else if (!prefs.addToDock(app.key)) {
+                say(R.string.msg_dock_full, layout.value.grid.dock)
+            }
+        }
+    }
+
+    fun moveDockToHome(slotId: String, page: Int, col: Int, row: Int) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (prefs.moveDockSlotToHome(slotId, page, col, row) != DropResult.Landed) {
+                say(R.string.msg_spot_no_room)
+            }
+        }
+    }
+
+    fun foldHomeIntoDock(itemId: String, slotId: String) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch { explain(prefs.foldHomeItemIntoDockSlot(itemId, slotId), folder = true) }
+    }
+
+    fun moveHomeToDock(itemId: String, index: Int) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch { explain(prefs.moveHomeItemToDock(itemId, index), folder = false) }
+    }
+
+    private fun explain(result: DropResult, folder: Boolean) {
+        when (result) {
+            DropResult.Landed -> Unit
+            DropResult.Unsupported -> say(R.string.msg_not_in_dock)
+            DropResult.AlreadyInDock -> say(R.string.msg_already_in_dock)
+            DropResult.NoRoom -> if (folder) {
+                say(R.string.msg_folder_full)
+            } else {
+                say(R.string.msg_dock_full, layout.value.grid.dock)
+            }
+        }
+    }
+
+    // ---- drawer ------------------------------------------------------------------------------
+
+    fun selectTab(id: String?) {
+        edit { setActiveTabId(id) }
+    }
+
+    fun addTab(name: String, select: Boolean) {
+        viewModelScope.launch {
+            val id = prefs.addTab(name)
+            if (select) prefs.setActiveTabId(id)
+        }
+    }
+
+    fun renameTab(id: String, name: String) {
+        edit { renameTab(id, name) }
+    }
+
+    fun deleteTab(id: String) {
+        viewModelScope.launch {
+            prefs.deleteTab(id)
+            if (layout.value.activeTabId == id) prefs.setActiveTabId(null)
+        }
+    }
+
+    fun toggleTab(tabId: String, tabKey: String) {
+        edit { toggleApp(tabId, tabKey) }
+    }
+
+    fun setLabel(app: AppEntry, name: String?) {
+        edit { setLabel(app.key, name) }
+    }
+
+    fun setHidden(app: AppEntry, hidden: Boolean) {
+        edit { setHidden(app.key, hidden) }
+    }
+
+    // ---- feed --------------------------------------------------------------------------------
+
+    /** The feed panel opened: fetch if it's due, and bring Coming up up to date. */
+    fun onFeedOpened() {
+        viewModelScope.launch {
+            _hasCalendar.value = graph.agenda.hasCalendarPermission()
+            _agenda.value = graph.agenda.load()
+            graph.refreshFeed(force = false)
+        }
+    }
+
+    /** Pull to refresh, or the refresh button. */
+    fun refreshFeed() {
+        viewModelScope.launch {
+            _agenda.value = graph.agenda.load()
+            graph.refreshFeed(force = true)
+        }
+    }
+
+    fun onCalendarPermission(granted: Boolean) {
+        _hasCalendar.value = granted
+        if (granted) reloadAgenda()
+    }
+
+    private fun reloadAgenda() {
+        viewModelScope.launch { _agenda.value = graph.agenda.load() }
+    }
+
+    fun setStarred(item: FeedItem, starred: Boolean) {
+        viewModelScope.launch { graph.feedMarks.setStarred(item.id, starred) }
+    }
+
+    fun setRead(item: FeedItem, read: Boolean) {
+        viewModelScope.launch { graph.feedMarks.setRead(item.id, read) }
+    }
+
+    fun setFeedWidget(id: Int) {
+        edit {
+            setWidgetId(id)
+            // A new widget starts at its own height, not the last widget's.
+            setFeedWidgetHeight(0)
+        }
+    }
+
+    /** Adds a feed; the address may be a website, in which case the feed it advertises is used. */
+    fun addFeed(name: String, url: String, folder: String?) {
+        viewModelScope.launch {
+            val resolved = FeedDiscovery.resolve(url)
+            prefs.addFeed(name, resolved, folder)
+            if (resolved != url) say(R.string.msg_feed_found, Uri.parse(resolved).host ?: resolved)
+        }
+    }
+
+    fun removeFeed(id: String) {
+        edit { removeFeed(id) }
+    }
+
+    fun setFeedFolder(id: String, folder: String?) {
+        edit { setFeedFolder(id, folder) }
+    }
+
+    fun restoreDefaultFeeds() {
+        val merged = (layout.value.feeds + DefaultFeeds.sources).distinctBy { it.url }
+        edit { setFeeds(merged) }
+    }
+
+    fun importOpml(uri: Uri) {
+        viewModelScope.launch {
+            val imported = TextFiles.read(context, uri).getOrNull()?.let(Opml::read).orEmpty()
+            if (imported.isEmpty()) {
+                say(R.string.msg_opml_empty)
+            } else {
+                prefs.setFeeds((layout.value.feeds + imported).distinctBy { it.url })
+                _messages.tryEmit(UiText.Plural(R.plurals.msg_feeds_imported, imported.size))
+            }
+        }
+    }
+
+    fun exportOpml(uri: Uri) {
+        viewModelScope.launch {
+            val feeds = layout.value.feeds
+            if (TextFiles.write(context, uri, Opml.write(feeds)).isSuccess) {
+                _messages.tryEmit(UiText.Plural(R.plurals.msg_feeds_exported, feeds.size))
+            } else {
+                say(R.string.msg_opml_export_failed)
+            }
+        }
+    }
+
+    // ---- backup ------------------------------------------------------------------------------
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val payload = prefs.exportSnapshot(graph.feedMarks.current())
+            val saved = BackupArchive.write(context, uri, payload)
+            say(if (saved.isSuccess) R.string.msg_backup_saved else R.string.msg_backup_failed)
+        }
+    }
+
+    /**
+     * Restores a backup. [releaseWidgets] lets the screen free the widgets placed now, since the
+     * backup's widgets come back as placeholders to set up again.
+     */
+    fun importBackup(uri: Uri, releaseWidgets: (List<Int>) -> Unit) {
+        viewModelScope.launch {
+            val raw = BackupArchive.read(context, uri).getOrNull()
+            val before = layout.value
+            val marks = raw?.let { prefs.importSnapshot(it, installedApps.value.map { app -> app.key }.toSet()) }
+            if (marks == null) {
+                say(R.string.msg_backup_not_vela)
+                return@launch
+            }
+            graph.feedMarks.replace(marks)
+            releaseWidgets(
+                before.homeItems.map { it.appWidgetId }.filter { it > 0 } +
+                    listOf(before.feedWidgetId).filter { it > 0 },
+            )
+            say(R.string.msg_backup_restored)
+        }
+    }
+
+    /** A placeholder widget from a backup has been set up again with a fresh [appWidgetId]. */
+    fun fillWidgetPlaceholder(itemId: String, appWidgetId: Int) {
+        edit { updateHome { list -> list.map { if (it.id == itemId) it.copy(appWidgetId = appWidgetId) else it } } }
+    }
+
+    /** Stores a widget on the desktop; false when no page has room for its size. */
+    suspend fun placeHomeWidget(appWidgetId: Int, provider: String, page: Int, cols: Int, rows: Int): Boolean =
+        prefs.placeHomeWidget(appWidgetId, page, cols, rows, provider)
+
+    fun setHomePromptSeen() {
+        edit { setHomePromptSeen(true) }
+    }
+}

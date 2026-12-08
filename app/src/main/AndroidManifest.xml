@@ -6,6 +6,11 @@
     <!-- Persisted feed-refresh jobs must survive a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!--
+        Lets the home app see Private Space, so its apps can be listed in their own section of the
+        drawer and the space locked and unlocked from there. Android grants it to the home app.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
 
     <!-- A launcher must be able to resolve every launchable app, including work profiles. -->
     <queries>
@@ -42,6 +47,20 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <!-- Also listed in other launchers' drawers, so switching to Vela is easy. -->
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Another app's "Add to home screen" (a web page, a contact, a chat) arrives here as a pin
+            request. Android only sends it to the default home app.
+        -->
+        <activity
+            android:name=".PinShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.Vela.Dialog">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
             </intent-filter>
         </activity>
 

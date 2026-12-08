@@ -9,6 +9,9 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -96,6 +99,10 @@ fun HomeGrid(
     /** The dock's top edge in window coordinates; a tile carried below it is dropped there. */
     dockTop: Float? = null,
     onDropOnDock: (id: String, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    /** Starts a pinned shortcut that was tapped. */
+    onLaunchShortcut: (HomeItem) -> Unit = {},
+    /** A pinned shortcut's icon, when the app still publishes it. */
+    shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
 ) {
     val dropItem by rememberUpdatedState(onDropItem)
     val longPressItem by rememberUpdatedState(onLongPressItem)
@@ -318,6 +325,7 @@ fun HomeGrid(
                     val folderApps = item.folder?.appKeys.orEmpty().mapNotNull(appsByKey::get)
                     val onTap: () -> Unit = when {
                         item.kind == HomeItemKind.WIDGET -> ({})
+                        item.kind == HomeItemKind.SHORTCUT -> ({ onLaunchShortcut(item) })
                         item.kind == HomeItemKind.FOLDER && item.folder?.smart == true &&
                             folderApps.isNotEmpty() -> ({ onLaunch(folderApps.first()) })
                         item.kind == HomeItemKind.FOLDER -> ({ onOpenFolder(item) })
@@ -379,6 +387,7 @@ fun HomeGrid(
                         dots = dots,
                         onOpenFolder = onOpenFolder,
                         widget = widget,
+                        shortcutIcon = shortcutIcon,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -399,9 +408,47 @@ private fun HomeCell(
     dots: Set<String>,
     onOpenFolder: (HomeItem) -> Unit,
     widget: @Composable (HomeItem) -> Unit,
+    shortcutIcon: (HomeItem) -> ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
     when (item.kind) {
+        HomeItemKind.SHORTCUT -> {
+            val label = item.shortcut?.label.orEmpty()
+            val icon = shortcutIcon(item)
+            Column(
+                modifier.then(gestureModifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                val shape = rememberSystemIconShape()
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(iconSize)
+                            .clip(shape),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .size(iconSize)
+                            .clip(shape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                if (showLabels) HomeLabel(label)
+            }
+        }
+
         // The gesture sits on the container, not on an overlay: a widget's own buttons, lists and
         // taps must reach it, and only a long press belongs to the grid.
         HomeItemKind.WIDGET -> Box(modifier.then(gestureModifier)) {
