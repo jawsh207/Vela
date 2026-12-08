@@ -1,6 +1,6 @@
-# Builds every push and pull request (debug and an unsigned release) and runs the unit tests, so a change that does not compile or
-# breaks the layout and feed rules is caught before it reaches a release. Releases themselves are
-# built by build-release.yml.
+# Builds every push and pull request (debug, and an unsigned release) and runs the unit tests, so
+# a change that does not compile or breaks the layout and feed rules is caught before it reaches a
+# release. Signed releases are built by build-release.yml.
 name: Build
 
 on:
