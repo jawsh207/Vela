@@ -3,11 +3,13 @@
  * "app names" switch work with Vela as they do with Loom.
  *
  * The picker finds this through the `com.android.launcher3.grid.control` entry on Vela's home
- * activity, then asks for the shapes Vela offers (`/shape_options`) and tells it which one was
- * picked (`/shape`). It also reads and sets whether names show under home screen icons
- * (`/workspace_items_label_hidden`). Vela's grid is set in Home settings, so it lists no grid
- * options here, and it has no themed icons to offer. Only callers holding BIND_WALLPAPER (the
- * system's wallpaper and style apps) may use it.
+ * activity. It asks for the shapes Vela offers (`/shape_options`) and the grids (`/list_options`),
+ * and the shape and grid screen appears only when both lists have entries. When something is
+ * picked it sends the shape and the grid together to `/default_grid` (older pickers send the shape
+ * alone to `/shape`); both are taken. A grid picked there changes Vela's grid the same way Home
+ * settings does, so nothing on the home screen is lost. It also reads and sets whether names show
+ * under home screen icons (`/workspace_items_label_hidden`). Vela has no themed icons to offer.
+ * Only callers holding BIND_WALLPAPER (the system's wallpaper and style apps) may use it.
  */
 package app.vela.launcher
 
@@ -19,6 +21,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
+import app.vela.launcher.data.GridConfig
 import app.vela.launcher.ui.IconShapes
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -63,10 +66,26 @@ class LauncherCustomizationProvider : ContentProvider() {
                     )
                 }
             }
-            // Columns with no rows: the picker shows no grid choices for Vela.
-            LIST_OPTIONS -> MatrixCursor(
-                arrayOf("name", "grid_title", "rows", "cols", "preview_count", KEY_IS_DEFAULT, "grid_icon_id"),
-            )
+            LIST_OPTIONS -> {
+                val grid = runBlocking { graph.prefs.layout.first().grid }
+                MatrixCursor(
+                    arrayOf(KEY_NAME, KEY_GRID_TITLE, KEY_ROWS, KEY_COLS, KEY_PREVIEW_COUNT, KEY_IS_DEFAULT, KEY_GRID_ICON_ID),
+                ).apply {
+                    gridOptions(grid.columns, grid.rows).forEach { (cols, rows) ->
+                        addRow(
+                            arrayOf<Any>(
+                                gridName(cols, rows),
+                                requireNotNull(context).getString(R.string.grid_title, cols, rows),
+                                rows,
+                                cols,
+                                1,
+                                if (cols == grid.columns && rows == grid.rows) 1 else 0,
+                                R.drawable.ic_grid_option,
+                            ),
+                        )
+                    }
+                }
+            }
             LABELS_HIDDEN, GET_LABELS_HIDDEN -> MatrixCursor(arrayOf(KEY_BOOLEAN_VALUE)).apply {
                 addRow(arrayOf<Any>(if (settings.showHomeLabels) 0 else 1))
             }
@@ -83,6 +102,26 @@ class LauncherCustomizationProvider : ContentProvider() {
                 IconShapes.select(key)
                 true
             }
+            // Newer pickers apply the shape and the grid together here.
+            DEFAULT_GRID -> {
+                val shape = values?.getAsString(KEY_SHAPE_KEY)
+                if (shape != null && IconShapes.options.any { it.key == shape }) {
+                    runBlocking { graph.prefs.setIconShape(shape) }
+                    IconShapes.select(shape)
+                }
+                val name = values?.getAsString(KEY_NAME) ?: values?.getAsString(KEY_GRID_NAME)
+                parseGridName(name)?.let { (cols, rows) ->
+                    runBlocking {
+                        val grid = graph.prefs.layout.first().grid
+                        if (grid.columns != cols || grid.rows != rows) {
+                            graph.prefs.setGrid(grid.copy(columns = cols, rows = rows))
+                        }
+                    }
+                }
+                // Taken whether it carried a shape, a grid or both, so the picker never shows a
+                // failure for half of a change it made.
+                true
+            }
             // The picker sends the new value to the path it reads from, or to the set_ path.
             LABELS_HIDDEN, SET_LABELS_HIDDEN -> {
                 val hidden = values?.getAsBoolean(KEY_BOOLEAN_VALUE) ?: return 0
@@ -91,7 +130,14 @@ class LauncherCustomizationProvider : ContentProvider() {
             }
             else -> false
         }
-        if (done) requireNotNull(context).contentResolver.notifyChange(uri, null)
+        if (done) {
+            // The picker watches its lists, so it shows the new choice as selected.
+            val resolver = requireNotNull(context).contentResolver
+            resolver.notifyChange(uri, null)
+            listOf(SHAPE_OPTIONS, LIST_OPTIONS).forEach { path ->
+                resolver.notifyChange(uri.buildUpon().path(path).build(), null)
+            }
+        }
         return if (done) 1 else 0
     }
 
@@ -108,6 +154,29 @@ class LauncherCustomizationProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     private companion object {
+        /** Grids the picker offers, by columns and rows; the one in use is added when it's another. */
+        val GRIDS = listOf(4 to 5, 4 to 6, 5 to 5, 5 to 6, 6 to 6)
+
+        fun gridOptions(columns: Int, rows: Int): List<Pair<Int, Int>> =
+            if ((columns to rows) in GRIDS) GRIDS else (GRIDS + (columns to rows)).sortedWith(compareBy({ it.first }, { it.second }))
+
+        fun gridName(cols: Int, rows: Int) = "${cols}x$rows"
+
+        fun parseGridName(name: String?): Pair<Int, Int>? {
+            val parts = name?.split('x')?.takeIf { it.size == 2 } ?: return null
+            val cols = parts[0].toIntOrNull() ?: return null
+            val rows = parts[1].toIntOrNull() ?: return null
+            return if (cols in GridConfig.Columns && rows in GridConfig.Rows) cols to rows else null
+        }
+
+        const val DEFAULT_GRID = "/default_grid"
+        const val KEY_NAME = "name"
+        const val KEY_GRID_NAME = "grid_name"
+        const val KEY_GRID_TITLE = "grid_title"
+        const val KEY_ROWS = "rows"
+        const val KEY_COLS = "cols"
+        const val KEY_PREVIEW_COUNT = "preview_count"
+        const val KEY_GRID_ICON_ID = "grid_icon_id"
         const val SHAPE_OPTIONS = "/shape_options"
         const val SET_SHAPE = "/shape"
         const val LIST_OPTIONS = "/list_options"

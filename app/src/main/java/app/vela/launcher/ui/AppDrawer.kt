@@ -10,6 +10,7 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Switch
 import androidx.compose.material.icons.rounded.LockOpen
@@ -67,9 +68,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -106,6 +104,12 @@ fun AppDrawer(
     onPullDrag: (dropPx: Float, heightPx: Float) -> Unit = { _, _ -> },
     /** The pull ended, at this downward speed in px/s; the parent settles it from where it was left. */
     onPullEnd: (Float) -> Unit = {},
+    /**
+     * How far the drawer is pushed down from fully open, in pixels. The drawer moves with the
+     * finger, so a touch is measured in screen terms by adding this back; measured inside the
+     * moving drawer, the finger would seem to barely move.
+     */
+    slideOffsetPx: () -> Float = { 0f },
     onClose: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -151,50 +155,27 @@ fun AppDrawer(
     }
 
     // A downward drag shuts the drawer. One detector watches the whole drawer from its root, in the
-    // Initial pass, so it can take a drag before the grid starts scrolling with it: on the grid a
-    // downward drag is the drawer's only once the grid has nothing left to scroll back up, and
-    // everywhere else (the handle, the search bar, the tabs, an empty tab) there is nothing to
-    // scroll, so a downward drag is always the drawer's. It is also the only thing that settles a
-    // pull, so a pull can never be cut short while the finger is still down.
+    // Initial pass, so it can take a drag before the grid scrolls with it. Above the grid (the
+    // handle, the search bar, the tabs) a downward drag is always the drawer's. On the grid it is
+    // the drawer's whenever the grid is at its top: from the start, or from the moment a scroll
+    // reaches the top with the finger still going down, so one drag can scroll and then close.
+    // Carrying an app out of the drawer is never a pull.
     val gridState = rememberLazyGridState()
     var heightPx by remember { mutableFloatStateOf(1f) }
-    var pulling by remember { mutableStateOf(false) }
-    // This box's origin and the grid's bounds, both in root coordinates, so a drag can be told apart
-    // by whether it started on the grid or above it.
-    var boxOrigin by remember { mutableStateOf(Offset.Zero) }
-    var gridBounds by remember { mutableStateOf(Rect.Zero) }
+    // The drawer's and the grid's layouts, so a drag can be told apart by whether it started on the
+    // grid. The grid's place is worked out relative to the drawer when asked, so it stays right
+    // while the drawer slides.
+    var boxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val pullNow = rememberUpdatedState(onPullDrag)
     val pullEndNow = rememberUpdatedState(onPullEnd)
+    val offsetNow = rememberUpdatedState(slideOffsetPx)
     val tracker = remember { VelocityTracker() }
-
-    fun pullBy(distance: Float) {
-        // How far the finger went, not where the drawer should be: the slide owns the position and
-        // converts this against the height the drawer is moving over.
-        pullNow.value(distance, heightPx)
-    }
-
-    /** The drag is over: hand the drawer to the parent, with the speed it was released at. */
-    fun endPull(velocityY: Float) {
-        pulling = false
-        pullEndNow.value(velocityY)
-    }
-
-    // The same pull for a drag that began as a scroll and reached the top with the finger still
-    // moving down, so one continuous drag can scroll the list and then carry the drawer with it.
-    val swipeDownToClose = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                // What the grid could not use because it is already at its top is the drawer's.
-                if (available.y <= 0f) return Offset.Zero
-                pullBy(available.y)
-                return Offset(0f, available.y)
-            }
-        }
+    // True while an app is being carried out of the drawer.
+    var carrying by remember { mutableStateOf(false) }
+    val startCarry: (AppEntry, Offset) -> Unit = { app, at ->
+        carrying = true
+        onDragStart(app, at)
     }
 
     Box(
@@ -202,8 +183,7 @@ fun AppDrawer(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
-            .onGloballyPositioned { boxOrigin = it.positionInRoot() }
-            .nestedScroll(swipeDownToClose)
+            .onGloballyPositioned { boxCoords = it }
             .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -211,42 +191,48 @@ fun AppDrawer(
                         requireUnconsumed = false,
                         pass = PointerEventPass.Initial,
                     )
+                    // Screen positions: where the finger is in the drawer, plus how far the
+                    // drawer itself has been pushed down.
+                    fun screenY(y: Float) = y + offsetNow.value()
+                    var lastY = screenY(down.position.y)
                     tracker.resetTracking()
-                    tracker.addPosition(down.uptimeMillis, down.position)
-                    pulling = false
+                    tracker.addPosition(down.uptimeMillis, Offset(down.position.x, lastY))
+                    carrying = false
+                    var pulling = false
                     var movedX = 0f
                     var movedY = 0f
+                    var vertical = false
                     var decided = false
+                    val box = boxCoords
+                    val grid = gridCoords
+                    val onGrid = box != null && grid != null && grid.isAttached && box.isAttached &&
+                        box.localBoundingBoxOf(grid).contains(down.position)
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
-                        val delta = change.position - change.previousPosition
-                        tracker.addPosition(change.uptimeMillis, change.position)
-                        movedX += delta.x
-                        movedY += delta.y
+                        val y = screenY(change.position.y)
+                        val dy = y - lastY
+                        lastY = y
+                        tracker.addPosition(change.uptimeMillis, Offset(change.position.x, y))
+                        movedX += change.position.x - change.previousPosition.x
+                        movedY += dy
                         if (!decided && hypot(movedX, movedY) > slop) {
                             decided = true
-                            val onGrid = gridBounds.contains(down.position + boxOrigin)
+                            vertical = abs(movedY) > abs(movedX)
+                        }
+                        if (!pulling && decided && vertical && !carrying && dy > 0f) {
                             val gridAtTop = gridState.firstVisibleItemIndex == 0 &&
                                 gridState.firstVisibleItemScrollOffset == 0
-                            // A drag that only gets going after the long-press timeout is a tile
-                            // being carried out of the drawer, not a pull.
-                            val early = change.uptimeMillis - down.uptimeMillis <
-                                viewConfiguration.longPressTimeoutMillis
-                            pulling = early && movedY > 0f && abs(movedY) > abs(movedX) &&
-                                (!onGrid || gridAtTop)
+                            pulling = !onGrid || gridAtTop
                         }
                         if (pulling) {
-                            // The drawer moves by the raw distance measured above, before this change
-                            // is claimed: a pull that read a consumed change would stall at zero.
-                            pullBy(delta.y)
-                            // Consumed in the Initial pass, so the grid never starts a scroll of its
-                            // own for this drag.
+                            pullNow.value(dy, heightPx)
+                            // Claimed in the Initial pass, so the grid stops scrolling with it.
                             change.consume()
                         }
                     }
-                    endPull(tracker.calculateVelocity().y)
+                    if (pulling) pullEndNow.value(tracker.calculateVelocity().y)
                 }
             },
     ) {
@@ -310,7 +296,7 @@ fun AppDrawer(
                     .fillMaxWidth()
                     // Where the grid sits, so a drag that starts on it can be told from one that
                     // starts on the header above it.
-                    .onGloballyPositioned { gridBounds = it.boundsInRoot() }
+                    .onGloballyPositioned { gridCoords = it }
                     // Left and right on the grid move between tabs, like Loom.
                     .pointerInput(labels.size, selectedIndex) {
                         var dragged = 0f
@@ -367,7 +353,7 @@ fun AppDrawer(
                                 isHidden = app.key in hiddenKeys,
                                 onLaunch = onLaunch,
                                 onLongPress = onLongPressApp,
-                                onDragStart = onDragStart,
+                                onDragStart = startCarry,
                                 onDragMove = onDragMove,
                                 onDragEnd = onDragEnd,
                                 onDragCancel = onDragCancel,
@@ -406,7 +392,7 @@ fun AppDrawer(
                                         isHidden = false,
                                         onLaunch = onLaunch,
                                         onLongPress = onLongPressApp,
-                                        onDragStart = onDragStart,
+                                        onDragStart = startCarry,
                                         onDragMove = onDragMove,
                                         onDragEnd = onDragEnd,
                                         onDragCancel = onDragCancel,
