@@ -1,0 +1,83 @@
+--------- beginning of main
+12-08 22:36:43.197  4750  4750 I p.vela.launcher: Late-enabling -Xcheck:jni
+12-08 22:36:43.216  4750  4750 I p.vela.launcher: Using CollectorTypeCMC GC.
+12-08 22:36:43.216  4750  4750 W p.vela.launcher: Unexpected CPU variant for x86: x86_64.
+12-08 22:36:43.216  4750  4750 W p.vela.launcher: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, default
+12-08 22:36:43.228  4750  4750 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-08 22:36:43.260  4750  4750 D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-08 22:36:43.260  4750  4750 D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.sidecar.jar
+12-08 22:36:43.433  4750  4750 D nativeloader: Configuring clns-9 for other apk /data/app/~~bA7EUStPN-U7MH7uKFB9og==/app.vela.launcher-qTAGwiaq8z7V_8hCm33Uyg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~bA7EUStPN-U7MH7uKFB9og==/app.vela.launcher-qTAGwiaq8z7V_8hCm33Uyg==/lib/x86_64:/data/app/~~bA7EUStPN-U7MH7uKFB9og==/app.vela.launcher-qTAGwiaq8z7V_8hCm33Uyg==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.vela.launcher
+12-08 22:36:43.437  4750  4750 I p.vela.launcher: AssetManager2(0x7a2f8a66c358) locale list changing from [] to [en-US]
+12-08 22:36:43.440  4750  4750 V GraphicsEnvironment: Currently set values for:
+12-08 22:36:43.440  4750  4750 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-08 22:36:43.440  4750  4750 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-08 22:36:43.440  4750  4750 V GraphicsEnvironment: app.vela.launcher is not listed in per-application setting
+12-08 22:36:43.441  4750  4750 V GraphicsEnvironment: ANGLE allowlist from config: com.dreamgames.royalmatch com.dts.freefiremax com.dxx.firenow com.gramgames.mergedragons com.ludo.king com.mojang.minecraftpe com.my.defense com.nintendo.zaka com.os.airforce com.playrix.fishdomdd.gplay io.teslatech.callbreak jp.konami.prospia net.peakgames.toonblast
+12-08 22:36:43.441  4750  4750 V GraphicsEnvironment: app.vela.launcher is not listed in ANGLE allowlist or settings, returning default
+12-08 22:36:43.441  4750  4750 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+--------- beginning of system
+12-08 22:36:43.468  4750  4765 I DisplayManager: Choreographer implicitly registered for the refresh rate.
+12-08 22:36:43.469  4750  4750 I p.vela.launcher: AssetManager2(0x7a2f8a672118) locale list changing from [] to [en-US]
+12-08 22:36:43.480  4750  4750 E ashmem  : Pinning is deprecated since Android Q. Please use trim or other methods.
+12-08 22:36:43.488  4750  4750 D CompatChangeReporter: Compat change id reported: 377864165; UID 10216; state: ENABLED
+12-08 22:36:43.488  4750  4750 D DesktopModeFlags: Toggle override initialized to: OVERRIDE_UNSET
+12-08 22:36:43.510  4750  4765 I EGL_emulation: Opening libGLESv1_CM_emulation.so
+12-08 22:36:43.511  4750  4765 I EGL_emulation: Opening libGLESv2_emulation.so
+12-08 22:36:43.518  4750  4765 W HWUI    : Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-08 22:36:43.572  4750  4750 W HWUI    : Unknown dataspace 0
+12-08 22:36:44.158  4750  4756 I p.vela.launcher: Compiler allocated 5042KB to compile void android.view.ViewRootImpl.performTraversals()
+12-08 22:36:44.396  4750  4750 I p.vela.launcher: hiddenapi: Accessing hidden method Landroid/os/SystemProperties;->addChangeCallback(Ljava/lang/Runnable;)V (runtime_flags=0, domain=platform, api=unsupported) from Landroidx/compose/ui/platform/AndroidComposeView$Companion; (domain=app) using reflection: allowed
+12-08 22:36:44.418  4750  4750 I Choreographer: Skipped 46 frames!  The application may be doing too much work on its main thread.
+12-08 22:36:44.438  4750  4761 I HWUI    : Davey! duration=833ms; Flags=1, FrameTimelineVsyncId=9914, IntendedVsync=127267003998, Vsync=127267003998, InputEventId=0, HandleInputStart=127267341962, AnimationStart=127267345208, PerformTraversalsStart=127267349487, DrawStart=127711063224, FrameDeadline=127283670664, FrameStartTime=127267320522, FrameInterval=16666666, WorkloadTarget=16666666, SyncQueued=127719873075, SyncStart=127720231582, IssueDrawCommandsStart=127720277337, SwapBuffers=127918357952, FrameCompleted=128100467504, DequeueBufferDuration=2445, QueueBufferDuration=236432, GpuCompleted=128100467504, SwapBuffersCompleted=128083427515, DisplayPresentTime=0, CommandSubmissionCompleted=127918357952, 
+12-08 22:36:44.544  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a6717b8) locale list changing from [] to [en-US]
+12-08 22:36:44.590  4750  4750 D InsetsController: hide(ime(), fromIme=false)
+12-08 22:36:44.590  4750  4750 I ImeTracker: app.vela.launcher:8b955d08: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-08 22:36:44.619  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:44.650  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67d978) locale list changing from [] to [en-US]
+12-08 22:36:44.932  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:44.964  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a680538) locale list changing from [] to [en-US]
+12-08 22:36:44.972  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.104  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67e918) locale list changing from [] to [en-US]
+12-08 22:36:45.121  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.160  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a682158) locale list changing from [] to [en-US]
+12-08 22:36:45.176  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.204  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.209  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a680b78) locale list changing from [] to [en-US]
+12-08 22:36:45.212  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.214  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67fef8) locale list changing from [] to [en-US]
+12-08 22:36:45.216  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.219  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67f598) locale list changing from [] to [en-US]
+12-08 22:36:45.221  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.223  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.226  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a681e38) locale list changing from [] to [en-US]
+12-08 22:36:45.228  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.230  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.231  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.237  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67d658) locale list changing from [] to [en-US]
+12-08 22:36:45.240  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.242  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.247  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67ec38) locale list changing from [] to [en-US]
+12-08 22:36:45.250  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.251  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.254  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.256  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.262  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67ef58) locale list changing from [] to [en-US]
+12-08 22:36:45.267  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.273  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.276  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67ba38) locale list changing from [] to [en-US]
+12-08 22:36:45.278  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.280  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a682798) locale list changing from [] to [en-US]
+12-08 22:36:45.282  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.283  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.288  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a67f278) locale list changing from [] to [en-US]
+12-08 22:36:45.291  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.293  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a689818) locale list changing from [] to [en-US]
+12-08 22:36:45.293  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.296  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a683a58) locale list changing from [] to [en-US]
+12-08 22:36:45.298  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.301  4750  4769 I p.vela.launcher: AssetManager2(0x7a2f8a685cb8) locale list changing from [] to [en-US]
+12-08 22:36:45.301  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:45.303  4750  4769 W HWUI    : Image decoding logging dropped!
+12-08 22:36:48.583  4750  4785 D ProfileInstaller: Installing profile for app.vela.launcher
+12-08 22:36:54.048  4750  4757 W p.vela.launcher: Cleared Reference was only reachable from finalizer (only reported once)
+12-08 22:36:54.145  4750  4756 I p.vela.launcher: Method exceeds compiler instruction limit: 16616 in void app.vela.launcher.ui.LauncherScreenKt.LauncherContent(app.vela.launcher.ui.LauncherViewModel, androidx.compose.runtime.Composer, int)
