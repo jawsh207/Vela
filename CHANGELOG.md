@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Icons now take the shape picked in Wallpaper & style, everywhere: home screen, dock, drawer,
+  folders and shortcuts. Its App names switch works with Vela too.
+- Long-pressing any icon opens a small menu right beside it with the app's own shortcuts first
+  (New message, New note), including in the dock and inside folders, where they were missing.
+- Folders open as a card of their apps, with a ⋮ menu to rename, make a cover folder or remove.
+- The dock is classic: icons on the wallpaper at home screen size, no white bar.
+- Folder icons are round or rounded-square to go with the icon shape, and the darkening over the
+  wallpaper is lighter.
+
 ## 0.2.0
 
 ### Home screen
