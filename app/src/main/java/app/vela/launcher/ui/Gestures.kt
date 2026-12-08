@@ -4,6 +4,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
@@ -24,9 +26,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   the dock is left out of it (see [dockTop]);
  * - swipe down anywhere to open the notification shade (needs the accessibility service).
  *
- * Both panels move one pixel for every pixel the finger moves: the feed's leading edge follows a
- * rightward drag across the screen's width, and the drawer's top edge follows an upward drag up the
- * screen's height. Letting go past a small fraction of the screen finishes the slide.
+ * Both panels and the pages move one pixel for every pixel the finger moves: the feed's leading
+ * edge follows a rightward drag, the drawer's top edge an upward one, and the pages a sideways one.
+ * Letting go reports how fast the finger was moving, so a quick flick finishes a slide even when it
+ * was short, and the slide carries on at the finger's speed instead of starting from rest.
  *
  * The gesture waits for touch slop and then commits to one axis, so a tap is never eaten as a
  * swipe, and a horizontal drag never turns into an accidental drawer opening.
@@ -45,13 +48,16 @@ fun Modifier.homeGestures(
      */
     dockTop: Float? = null,
     onFeedProgress: (Float) -> Unit = {},
-    onFeedSettle: (Float) -> Unit = {},
+    /** The feed drag ended at this fraction open, with the finger moving at this many px/s. */
+    onFeedSettle: (fraction: Float, velocityX: Float) -> Unit = { _, _ -> },
     /** The finger moved the drawer by this many vertical pixels, down positive, on this screen. */
     onDrawerDrag: (dropPx: Float, heightPx: Float) -> Unit = { _, _ -> },
-    /** The drag is over: settle the drawer from wherever the finger left it. */
-    onDrawerSettle: () -> Unit = {},
-    onPageBack: () -> Unit = {},
-    onPageForward: () -> Unit = {},
+    /** The drag is over: settle the drawer from wherever the finger left it, at this px/s. */
+    onDrawerSettle: (velocityY: Float) -> Unit = {},
+    /** The finger moved the pages sideways by this many pixels, right positive. */
+    onPageDrag: (dx: Float) -> Unit = {},
+    /** The page drag is over, the finger moving at this many px/s: settle on a page. */
+    onPageSettle: (velocityX: Float) -> Unit = {},
     onSwipeDown: () -> Unit = {},
 ): Modifier = pointerInput(enabled, feedAllowed, drawerThreshold, dockTop) {
     if (!enabled) return@pointerInput
@@ -69,8 +75,9 @@ fun Modifier.homeGestures(
         var totalY = 0f
         var axis = AXIS_UNDECIDED
         var feedDistance = 0f
-        var pageDistance = 0f
         var downDistance = 0f
+        val velocity = VelocityTracker()
+        velocity.addPosition(down.uptimeMillis, down.position)
 
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -82,6 +89,7 @@ fun Modifier.homeGestures(
             // someone has consumed, so a distance read after a consume silently freezes at the
             // touch slop and its threshold can never be reached.
             val delta = change.position - change.previousPosition
+            velocity.addPosition(change.uptimeMillis, change.position)
 
             when (axis) {
                 AXIS_UNDECIDED -> {
@@ -97,7 +105,7 @@ fun Modifier.homeGestures(
                         }
                         when (axis) {
                             AXIS_FEED -> feedDistance = totalX
-                            AXIS_PAGE -> pageDistance = totalX
+                            AXIS_PAGE -> onPageDrag(totalX)
                             else -> Unit
                         }
                         change.consume()
@@ -114,7 +122,7 @@ fun Modifier.homeGestures(
                 }
 
                 AXIS_PAGE -> {
-                    pageDistance += delta.x
+                    onPageDrag(delta.x)
                     change.consume()
                 }
 
@@ -129,20 +137,19 @@ fun Modifier.homeGestures(
             }
         }
 
+        val speed = runCatching { velocity.calculateVelocity() }.getOrDefault(Velocity.Zero)
         when (axis) {
             AXIS_FEED -> onFeedSettle(
                 (feedDistance / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+                speed.x,
             )
-            AXIS_PAGE -> when {
-                pageDistance < -drawerPx -> onPageForward()
-                pageDistance > drawerPx -> onPageBack()
-            }
+            AXIS_PAGE -> onPageSettle(speed.x)
             AXIS_DRAWER -> if (!fromDock) {
                 // Whatever became of the drag, the drawer is settled from where the finger left
                 // it: let go, flicked, or handed to the notification shade in the middle. There is
                 // no path where a drag reports a position and never settles it.
-                onDrawerSettle()
-                if (downDistance > drawerPx) onSwipeDown()
+                onDrawerSettle(speed.y)
+                if (downDistance > drawerPx && speed.y >= 0f) onSwipeDown()
             }
         }
     }
@@ -158,7 +165,8 @@ fun Modifier.feedSlideToClose(
     enabled: Boolean,
     closeDistance: Dp = 96.dp,
     onProgress: (Float) -> Unit = {},
-    onSettle: (Boolean) -> Unit = {},
+    /** Whether the feed should close, and how fast the finger was moving, in px/s. */
+    onSettle: (close: Boolean, velocityX: Float) -> Unit = { _, _ -> },
 ): Modifier = pointerInput(enabled, closeDistance) {
     if (!enabled) return@pointerInput
 
@@ -172,6 +180,8 @@ fun Modifier.feedSlideToClose(
         var totalY = 0f
         var horizontal = false
         var decided = false
+        val velocity = VelocityTracker()
+        velocity.addPosition(down.uptimeMillis, down.position)
 
         while (true) {
             val event = awaitPointerEvent()
@@ -183,6 +193,7 @@ fun Modifier.feedSlideToClose(
             // Raw movement for the same reason as the home gestures: from a consumed change
             // positionChange() reports nothing and the close distance would stop growing.
             val delta = change.position - change.previousPosition
+            velocity.addPosition(change.uptimeMillis, change.position)
             totalX += delta.x
             totalY += delta.y
 
@@ -199,7 +210,11 @@ fun Modifier.feedSlideToClose(
             }
         }
 
-        if (horizontal) onSettle(totalX < -closePx)
+        if (horizontal) {
+            val vx = runCatching { velocity.calculateVelocity().x }.getOrDefault(0f)
+            // Far enough, or a quick flick back the way it came, closes it.
+            onSettle(totalX < -closePx || vx < -FLING_VELOCITY, vx)
+        }
     }
 }
 
@@ -256,6 +271,9 @@ fun Modifier.coverFolderSwipe(
         if (up > threshold) onOpen()
     }
 }
+
+/** A flick at least this fast (px/s) finishes a slide whatever distance it covered. */
+internal const val FLING_VELOCITY = 800f
 
 private const val AXIS_UNDECIDED = 0
 private const val AXIS_FEED = 1

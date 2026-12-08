@@ -17,7 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -85,8 +85,11 @@ fun HomeSurface(
     showDots: Boolean,
     dots: Set<String>,
     pages: Int,
-    currentPage: Int,
-    onPageChange: (Int) -> Unit,
+    /**
+     * The pages' position, owned by the screen so the home gesture can move them with the finger
+     * and settle them with a spring.
+     */
+    pagerState: PagerState,
     onLaunch: (AppEntry) -> Unit,
     onLongPressDock: (DockSlot) -> Unit,
     onReorderDock: (String, String) -> Unit,
@@ -118,17 +121,7 @@ fun HomeSurface(
     /** A tile or dock icon was picked up to move, so any long-press menu should close. */
     onDragBegan: () -> Unit = {},
 ) {
-    val pagerState = rememberPagerState(
-        initialPage = currentPage.coerceIn(0, pages - 1),
-        pageCount = { pages },
-    )
-    LaunchedEffect(currentPage, pages) {
-        val target = currentPage.coerceIn(0, pages - 1)
-        if (pagerState.currentPage != target) pagerState.scrollToPage(target)
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect(onPageChange)
-    }
+    val currentPage = pagerState.currentPage
 
     // A dock slot being carried: the dock reports the finger's position, this layer draws the icon
     // under it and hands the point to the grid so the cell it would land on lights up.

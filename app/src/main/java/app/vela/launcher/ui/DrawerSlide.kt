@@ -7,7 +7,6 @@ package app.vela.launcher.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +44,8 @@ internal class DrawerSlide(private val scope: CoroutineScope) {
 
     /** Where the drawer was when a finger took it: tells a nudge from a pull that caught a close. */
     private var dragStart = 0f
+    /** The screen height the last drag measured against, to turn finger speed into slide speed. */
+    private var heightPx = 1f
     private var job: Job? = null
 
     /** A finger moved the drawer by [dropPx] vertical pixels on a [heightPx] tall screen. */
@@ -55,7 +56,8 @@ internal class DrawerSlide(private val scope: CoroutineScope) {
             // The finger owns the position now: stop the slide that was still running.
             job?.cancel()
         }
-        fraction = (fraction - dropPx / heightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        this.heightPx = heightPx.coerceAtLeast(1f)
+        fraction = (fraction - dropPx / this.heightPx).coerceIn(0f, 1f)
     }
 
     /** The finger left at [velocityY] px/s, downward positive: finish open or shut from here. */
@@ -63,14 +65,18 @@ internal class DrawerSlide(private val scope: CoroutineScope) {
         if (!dragging) return
         val from = fraction
         val keepOpen = when {
-            // An open drawer stays unless it was pulled away or flicked down.
-            isOpen -> from > DrawerAtRestFraction && velocityY < 900f
+            // A clear flick decides on its own, whatever distance it covered.
+            velocityY < -FLING_VELOCITY -> true
+            velocityY > FLING_VELOCITY -> false
+            // An open drawer stays unless it was pulled away.
+            isOpen -> from > DrawerAtRestFraction
             // An opening gesture from shut needs a twelfth of the screen, as it always has.
             dragStart <= 0.002f -> from > 0.12f
             // A drag that caught the drawer on its way out opens it only by dragging it back up.
             else -> from > DrawerAtRestFraction || (from > dragStart && from > 0.12f)
         }
-        settle(keepOpen)
+        // The slide carries on at the finger's speed: up the screen is the drawer opening.
+        settle(keepOpen, initialVelocity = -velocityY / heightPx)
     }
 
     /** Slide fully open from wherever it is. */
@@ -79,7 +85,7 @@ internal class DrawerSlide(private val scope: CoroutineScope) {
     /** Slide fully shut from wherever it is. */
     fun close() = settle(false)
 
-    private fun settle(targetOpen: Boolean) {
+    private fun settle(targetOpen: Boolean, initialVelocity: Float = 0f) {
         val from = fraction
         dragging = false
         isOpen = targetOpen
@@ -88,13 +94,14 @@ internal class DrawerSlide(private val scope: CoroutineScope) {
             animate(
                 initialValue = from,
                 targetValue = if (targetOpen) 1f else 0f,
-                animationSpec = if (targetOpen) {
-                    // Critically damped: an overshoot would read as a bounce at the top of the slide.
-                    spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
-                } else {
-                    tween(220)
-                },
-            ) { value, _ -> fraction = value }
+                initialVelocity = initialVelocity,
+                // Critically damped both ways: it picks up the finger's speed without a bounce at
+                // either end, and a slide that is interrupted carries on smoothly from where it is.
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = if (targetOpen) Spring.StiffnessMediumLow else Spring.StiffnessMedium,
+                ),
+            ) { value, _ -> fraction = value.coerceIn(0f, 1f) }
         }
     }
 }

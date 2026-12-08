@@ -5,6 +5,7 @@
  */
 package app.vela.launcher
 
+import app.vela.launcher.ui.IconShapes
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Intent
@@ -56,6 +57,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         runCatching { wallpaper.addOnColorsChangedListener(colorsListener, mainHandler) }
         refreshBarIcons()
+        // Coming back from Wallpaper & style: pick up a new icon shape straight away.
+        IconShapes.refreshSystemMask(this)
     }
 
     override fun onStop() {
