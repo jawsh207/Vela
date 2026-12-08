@@ -73,6 +73,7 @@ import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.DockSlot
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.HomeItemKind
+import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.data.dockAppKeys
 import app.vela.launcher.ui.theme.VelaTheme
 import app.vela.launcher.util.LaunchSource
@@ -547,7 +548,8 @@ private fun LauncherContent(vm: LauncherViewModel) {
         ) {
             TabEditorScreen(
                 tabs = layout.tabs,
-                apps = apps,
+                // Private Space apps stay out of tabs, as Android asks of launchers.
+                apps = apps.filter { it.profileKind != ProfileKind.PRIVATE },
                 onBack = { closeOverlay() },
                 onCreate = { name -> vm.addTab(name, select = false) },
                 onRename = { tab, name -> vm.renameTab(tab.id, name) },

@@ -1,7 +1,14 @@
+/**
+ * Times and dates as the feed and the Coming up card show them, in the phone's language and its
+ * 12- or 24-hour setting: day headings, clock times, how long ago a story came out and how long
+ * until the next alarm.
+ */
 package app.vela.launcher.util
 
 import android.content.Context
 import android.text.format.DateFormat
+import android.text.format.DateUtils
+import app.vela.launcher.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -9,72 +16,57 @@ import java.util.Locale
 
 private fun zone(): ZoneId = ZoneId.systemDefault()
 
-/** "09:41" or "9:41" depending on the device's 24-hour setting. */
-fun formatClock(context: Context, millis: Long): String {
-    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-    return Instant.ofEpochMilli(millis).atZone(zone())
-        .format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
-}
+/** "09:41" or "9:41 AM", following the phone's 24-hour setting and language. */
+fun formatClock(context: Context, millis: Long): String = DateFormat.getTimeFormat(context).format(millis)
 
-fun formatAmPm(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(zone())
-        .format(DateTimeFormatter.ofPattern("a", Locale.getDefault()))
-
-fun formatLongDate(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(zone())
-        .format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
-
-fun formatDayHeader(millis: Long, now: Long): String {
+/** "Today", "Yesterday", "Tomorrow", a weekday and date this year, or a full date. */
+fun formatDayHeader(context: Context, millis: Long, now: Long): String {
     val date = Instant.ofEpochMilli(millis).atZone(zone()).toLocalDate()
     val today = Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
     return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        today.plusDays(1) -> "Tomorrow"
-        else -> if (date.year == today.year) {
-            date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
-        } else {
-            date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+        today -> context.getString(R.string.today)
+        today.minusDays(1) -> context.getString(R.string.yesterday)
+        today.plusDays(1) -> context.getString(R.string.tomorrow)
+        else -> {
+            val skeleton = if (date.year == today.year) "EEEEdMMMM" else "dMMMyyyy"
+            val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+            date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
         }
     }
 }
 
-/** Compact time for the agenda card: "06:30", or "All day" for all-day events. */
+/** Compact time for the Coming up card: the clock time, or "All day" for all-day events. */
 fun formatAgendaTime(context: Context, millis: Long, allDay: Boolean): String =
-    if (allDay) "All day" else formatClock(context, millis)
+    if (allDay) context.getString(R.string.all_day) else formatClock(context, millis)
 
 /**
- * Relative age for feed rows: "now", "18m", "4h", "3d", then a short date. Kept deliberately
- * terse because it sits in a dense list.
+ * How long ago a story came out, kept short because it sits in a dense list: "5 min. ago",
+ * "3 hr. ago", "2 days ago", then a date. The words are the system's, in the phone's language.
  */
-fun formatRelative(millis: Long?, now: Long = System.currentTimeMillis()): String {
+fun formatRelative(context: Context, millis: Long?, now: Long = System.currentTimeMillis()): String {
     if (millis == null) return ""
-    val delta = now - millis
-    if (delta < 0) return "now"
-    val minutes = delta / 60_000L
-    return when {
-        minutes < 1 -> "now"
-        minutes < 60 -> "${minutes}m"
-        minutes < 60 * 24 -> "${minutes / 60}h"
-        minutes < 60 * 24 * 7 -> "${minutes / (60 * 24)}d"
-        else -> Instant.ofEpochMilli(millis).atZone(zone())
-            .format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
-    }
+    if (now - millis < DateUtils.MINUTE_IN_MILLIS) return context.getString(R.string.just_now)
+    return DateUtils.getRelativeTimeSpanString(
+        millis,
+        now,
+        DateUtils.MINUTE_IN_MILLIS,
+        DateUtils.FORMAT_ABBREV_RELATIVE,
+    ).toString()
 }
 
-/** Duration until a future instant, used for the next-alarm line: "in 6h 20m". */
-fun formatCountdown(target: Long, now: Long = System.currentTimeMillis()): String {
-    val delta = target - now
-    if (delta <= 0) return "now"
-    val minutes = delta / 60_000L
+/** How long until a future moment, for the next-alarm line: "in 6 h 20 min". */
+fun formatCountdown(context: Context, target: Long, now: Long = System.currentTimeMillis()): String {
+    val minutes = ((target - now) / 60_000L).coerceAtLeast(0)
     val hours = minutes / 60
     val days = hours / 24
     return when {
-        days >= 1 -> "in ${days}d ${hours % 24}h"
-        hours >= 1 -> "in ${hours}h ${minutes % 60}m"
-        else -> "in ${minutes}m"
+        minutes < 1 -> context.getString(R.string.countdown_now)
+        days >= 1 -> context.getString(R.string.countdown_days, days, hours % 24)
+        hours >= 1 -> context.getString(R.string.countdown_hours, hours, minutes % 60)
+        else -> context.getString(R.string.countdown_minutes, minutes)
     }
 }
 
+/** A web address's host without "www.", as a feed's second line shows it. */
 fun hostOf(url: String): String = runCatching { java.net.URI(url).host ?: url }.getOrDefault(url)
     .removePrefix("www.")

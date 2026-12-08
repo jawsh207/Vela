@@ -9,6 +9,8 @@
  */
 package app.vela.launcher.ui
 
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
@@ -295,7 +297,7 @@ fun HomeGrid(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Remove",
+                        contentDescription = stringResource(R.string.remove),
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -481,7 +483,7 @@ private fun HomeCell(
                         )
                     }
                 }
-                if (showLabels) HomeLabel(app?.label ?: "Unavailable")
+                if (showLabels) HomeLabel(app?.label ?: stringResource(R.string.unavailable_app))
             }
         }
 
@@ -530,7 +532,7 @@ private fun HomeCell(
                             )
                         }
                     }
-                    if (showLabels) HomeLabel(folder?.name ?: "Folder")
+                    if (showLabels) HomeLabel(folder?.name ?: stringResource(R.string.folder))
                 }
             }
         }
@@ -598,7 +600,7 @@ private fun HomeLabel(text: String) {
 @Composable
 private fun HomeLabel(coverLabel: String?, appLabel: String) {
     val shown = coverLabel?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals("Folder", ignoreCase = true) }
+        ?.takeIf { it.isNotEmpty() && !it.equals(stringResource(R.string.folder), ignoreCase = true) }
         ?: appLabel
     HomeLabel(shown)
 }

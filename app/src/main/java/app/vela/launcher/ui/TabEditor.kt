@@ -5,6 +5,10 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.material.icons.rounded.Folder
+import app.vela.launcher.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,19 +80,9 @@ fun TabEditorScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = openTab?.name ?: "Tabs",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { if (openTab != null) openTabId = null else onBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            BackTopBar(
+                title = openTab?.name ?: stringResource(R.string.settings_tabs),
+                onBack = { if (openTab != null) openTabId = null else onBack() },
             )
 
             if (openTab == null) {
@@ -100,12 +94,12 @@ fun TabEditorScreen(
                         top = 4.dp,
                         bottom = 104.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(SEGMENT_GAP),
                 ) {
                     item {
                         Text(
-                            text = "Name a tab, then choose the apps inside it.",
-                            modifier = Modifier.padding(bottom = 10.dp),
+                            text = stringResource(R.string.tabs_intro),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -114,32 +108,33 @@ fun TabEditorScreen(
                     if (tabs.isEmpty()) {
                         item {
                             EmptyState(
-                                title = "No tabs yet",
-                                body = "Tabs are your own categories — \"Social\", \"Work\", \"Games\". Name one, then pick the apps that belong in it.",
+                                icon = Icons.Rounded.Folder,
+                                title = stringResource(R.string.tabs_empty),
+                                body = stringResource(R.string.tabs_empty_body),
                             )
                         }
                     }
 
                     itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
-                        SegmentListItem(
+                        ListRow(
                             shape = segmentShape(index, tabs.size),
-                            headline = tab.name,
-                            supporting = if (tab.appKeys.size == 1) "1 app" else "${tab.appKeys.size} apps",
+                            title = tab.name,
+                            icon = Icons.Rounded.Folder,
+                            summary = pluralStringResource(R.plurals.app_count, tab.appKeys.size, tab.appKeys.size),
                             onClick = { openTabId = tab.id },
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = { renaming = tab }) {
                                         Icon(
                                             Icons.Rounded.Edit,
-                                            contentDescription = "Rename ${tab.name}",
-                                            modifier = Modifier.size(18.dp),
+                                            contentDescription = stringResource(R.string.tabs_rename_named, tab.name),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                     IconButton(onClick = { onDelete(tab) }) {
                                         Icon(
                                             Icons.Rounded.Delete,
-                                            contentDescription = "Delete ${tab.name}",
-                                            modifier = Modifier.size(18.dp),
+                                            contentDescription = stringResource(R.string.tabs_delete_named, tab.name),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -153,7 +148,7 @@ fun TabEditorScreen(
                     SearchPill(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = "Find an app",
+                        placeholder = stringResource(R.string.tabs_find_app),
                         modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp),
                         icon = Icons.Rounded.Search,
                     )
@@ -178,18 +173,15 @@ fun TabEditorScreen(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "New tab")
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.drawer_new_tab))
             }
         }
     }
 
     if (creating) {
-        NameDialog(
-            title = "New tab",
-            confirm = "Create",
-            initial = "",
+        NewTabDialog(
             onDismiss = { creating = false },
-            onConfirm = { name ->
+            onCreate = { name ->
                 creating = false
                 onCreate(name)
             },
@@ -197,10 +189,11 @@ fun TabEditorScreen(
     }
 
     renaming?.let { tab ->
-        NameDialog(
-            title = "Rename tab",
-            confirm = "Save",
+        TextInputDialog(
+            title = stringResource(R.string.tabs_rename),
             initial = tab.name,
+            fieldLabel = stringResource(R.string.tab_name),
+            confirmLabel = stringResource(R.string.save),
             onDismiss = { renaming = null },
             onConfirm = { name ->
                 renaming = null
@@ -225,63 +218,17 @@ private fun AppAssignment(
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 4.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(SEGMENT_GAP),
     ) {
         itemsIndexed(filtered, key = { _, app -> app.key }) { index, app ->
             val selected = app.tabKey in tab.appKeys
-            val shape = segmentShape(index, filtered.size)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceBright, shape)
-                    .clickable { onToggle(app.tabKey) }
-                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(app, Modifier.size(38.dp))
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = app.label,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Checkbox(checked = selected, onCheckedChange = { onToggle(app.tabKey) })
-            }
+            ListRow(
+                title = app.label,
+                shape = segmentShape(index, filtered.size),
+                onClick = { onToggle(app.tabKey) },
+                leading = { AppIcon(app, Modifier.size(40.dp)) },
+                trailing = { Checkbox(checked = selected, onCheckedChange = { onToggle(app.tabKey) }) },
+            )
         }
     }
-}
-
-@Composable
-private fun NameDialog(
-    title: String,
-    confirm: String,
-    initial: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var value by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                label = { Text("Tab name") },
-                shape = RoundedCornerShape(16.dp),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(value.trim()) },
-                enabled = value.isNotBlank(),
-            ) { Text(confirm) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }

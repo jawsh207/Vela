@@ -218,7 +218,7 @@ fun HomeSurface(
 
                 if (homeItems.isEmpty()) {
                     Text(
-                        text = "Long-press an app in the drawer → Add to home",
+                        text = stringResource(R.string.home_empty_hint),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 10.dp),
@@ -459,7 +459,7 @@ private fun Dock(
         ) {
             if (shown.isEmpty()) {
                 Text(
-                    text = "Loading apps…",
+                    text = stringResource(R.string.loading_apps),
                     modifier = Modifier.padding(start = 18.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
