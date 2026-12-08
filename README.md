@@ -1,6 +1,6 @@
 # Vela
 
-A launcher for Android 15 and newer, written in Kotlin with Jetpack Compose.
+A launcher for Android 16 and 17, the versions Loom supports, written in Kotlin with Jetpack Compose.
 
 Vela keeps the home screen quiet: wallpaper, a page of apps and a dock. Everything else is one
 gesture away.
@@ -67,18 +67,22 @@ gesture away.
   Wallpaper & style, the way Loom's do: Vela reads the shape the picker applies to the system and
   redraws its icons as soon as it changes, and also answers newer pickers that ask the home app
   for its shapes directly. Older, non-adaptive icons sit on a white tile of the same shape.
+  If a pick doesn't change the icons after switching launchers, force-stop Wallpaper & style
+  (Settings → Apps) and open it again: it keeps talking to the launcher it found when it first
+  opened until it is closed.
   Apps that ship a dark symbol on a white tile are redrawn in white on the app's own colour so the
   home screen reads as a set.
 - **Backup and restore.** One `.zip` through the system file picker: layout, folders, pages, dock,
   widgets, grid, tabs, feeds with read and starred stories, renames and hidden apps, and every
   setting. Android ties a placed widget to the install that created it, so restored widgets come
   back as placeholders you tap once to set up.
-- **First run.** If Vela isn't the home app yet it asks once, with a button that opens the system's
-  home-app picker.
+- **First run.** If Vela isn't the home app yet it asks once, with a button that opens Android's
+  "set as default home app" dialog. If Android won't show that dialog (it stops after it has been
+  turned down a few times), the button opens Settings' Default apps page instead.
 
 ## Requirements
 
-- Android 15 (API 35) or newer — `minSdk` 35, `targetSdk` 36.
+- Android 16 (API 36) or Android 17 — `minSdk` 36, `targetSdk` 36. These are the versions Loom supports.
 - `compileSdk` 37 with AGP 9.1+ and platform 37, for Material 3 Expressive.
 - JDK 17 or newer.
 

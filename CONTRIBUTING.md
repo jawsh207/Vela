@@ -12,7 +12,7 @@ changed and why when it isn't obvious.
 
 ## Code
 
-- Kotlin and Jetpack Compose, Material 3 Expressive (material3 1.5). Android 15 (API 35) and later.
+- Kotlin and Jetpack Compose, Material 3 Expressive (material3 1.5). Android 16 (API 36) and 17 only, the same as Loom.
 - Written from scratch: no code from Launcher3 or any other launcher. Code from the owner's other
   apps (Calendar, Contacts, Dialtone, Notes; Apache 2.0) can be reused freely, and Loom is the
   reference for what Vela does.

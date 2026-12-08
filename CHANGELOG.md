@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The "Set as home app" button in the prompt after installing works again. It opened Android's
+  dialog in a way that closed it at once. When Android won't show the dialog any more, the
+  button opens Settings' Default apps page instead, as Loom does.
+
+## 0.2.5
+
+- If icon shapes picked in Wallpaper & style don't apply after switching launchers, force-stop
+  Wallpaper & style and open it again. The README and guide now say so.
+
+- Vela now needs Android 16 or 17, the same versions Loom supports. Android 15 is no longer
+  supported.
+
 ## 0.2.4
 
 - Icon shapes picked in Wallpaper & style now change Vela's icons. Vela told the picker which
