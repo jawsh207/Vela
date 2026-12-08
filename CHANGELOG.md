@@ -4,7 +4,7 @@
 
 ## 0.2.6
 
-- The "Set as home app" button in the prompt after installing works again. It opened Android's
+- The "Set as home" button in the prompt after installing works again. It opened Android's
   dialog in a way that closed it at once. When Android won't show the dialog any more, the
   button opens Settings' Default apps page instead, as Loom does.
 
