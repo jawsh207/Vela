@@ -8,6 +8,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import android.Manifest
@@ -354,6 +356,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
     // Read only while drawing (see FeedPanel), so the feed sliding never recomposes this screen.
     val feedFraction: () -> Float = { feedDrag.value ?: feedAnim.value }
     val drawerShown by remember { derivedStateOf { drawer.fraction > 0.002f } }
+    var drawerHeightPx by remember { mutableFloatStateOf(0f) }
     val sheetsOpen = appSheetTarget != null || dockSheetTarget != null || widgetPickerTarget != null ||
         folderTargetId != null || dockFolderId != null || itemMenuId != null || homeMenuOpen ||
         renamingApp != null
@@ -563,6 +566,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 // positions that line up with the desktop behind it.
                 Modifier
                     .fillMaxSize()
+                    .onSizeChanged { drawerHeightPx = it.height.toFloat() }
                     .graphicsLayer {
                         translationY = size.height * (1f - drawer.fraction)
                         alpha = 1f - drawerSlide
@@ -604,6 +608,9 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     // it already is, and letting go settles it from there.
                     onPullDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
                     onPullEnd = { velocity -> drawer.endDrag(velocity) },
+                    // The drawer sits this far down the screen: its touches are measured with it
+                    // added back, so a pull follows the finger exactly.
+                    slideOffsetPx = { drawerHeightPx * (1f - drawer.fraction) },
                     onClose = { drawer.close() },
                 )
             }

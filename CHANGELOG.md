@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.3
+
+- Icon shapes picked in Wallpaper & style now reach Vela. The picker sends the shape and the grid
+  together, and Vela was turning that down. The picker's grid choices now work with Vela too.
+- Swiping the app drawer closed follows the finger again. It used to move at about half speed,
+  stall part way, or spring back open.
+
 ## 0.2.2
 
 - Icon shapes now really follow Wallpaper & style, the way Loom's do, and change as soon as a new

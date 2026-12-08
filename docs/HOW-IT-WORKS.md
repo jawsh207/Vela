@@ -67,8 +67,10 @@ Every app, opened by swiping up.
   the same way Loom does. The picker applies its choice to Android itself; Vela reads it through
   its own copy of the system's resources (the only copy that shows the choice) and redraws every
   icon as soon as Android says it changed, or when you come back to the home screen. Newer
-  versions of the picker instead ask the home app which shapes it offers and tell it the choice;
-  Vela answers those too, and their *App names* switch is the same as Vela's own. Folder
+  versions of the picker (GrapheneOS's among them) instead ask the home app which shapes and
+  grids it offers and send it the pick; Vela answers those too. A grid picked there changes Vela's
+  grid exactly as Home settings would, and the picker's *App names* switch is the same as Vela's
+  own. The picker's preview of the home screen stays empty for Vela. Folder
   backgrounds are round with round shapes and rounded squares with squarer ones.
 - **Colours** come from the system and the wallpaper, light or dark with the system theme.
 
@@ -97,7 +99,7 @@ Everything is in **Home settings** (touch and hold an empty spot, or the gear in
 | Setting | What it does |
 |---|---|
 | Notification dots | A dot on apps with a notification (needs notification access) |
-| Grid | Home screen columns and rows, dock size, app drawer columns |
+| Grid | Home screen columns and rows, dock size, app drawer columns (columns and rows can also be picked in Wallpaper & style) |
 | App names on home | Show or hide the names under home screen icons |
 | Add new apps to home screen | A newly installed app gets an icon where there's room |
 | Drawer tabs | Create, rename, fill and remove drawer tabs |
