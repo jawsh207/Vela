@@ -67,7 +67,9 @@ hasn't been tried on.
 
 ## Releases
 
-Push a tag such as `v0.2.0`; **Build Release** (`.github/workflows/build-release.yml`) builds the
-signed APK and publishes it, with that version's section of `CHANGELOG.md` as the release notes. Before tagging, move the `## Unreleased` lines in `CHANGELOG.md` under
-the new version, and raise `versionCode` and `versionName` in `app/build.gradle.kts`. Never
-generate a new signing key or change signing.
+Push a tag such as `v0.2.0`, or run **Build Release** by hand on `main` with the new tag name
+(`gh workflow run build-release.yml --ref main -f tag=v0.2.0`), which creates the tag.
+**Build Release** (`.github/workflows/build-release.yml`) builds the signed APK and publishes it,
+with that version's section of `CHANGELOG.md` as the release notes. Before releasing, move the
+`## Unreleased` lines in `CHANGELOG.md` under the new version, and raise `versionCode` and
+`versionName` in `app/build.gradle.kts`. Never generate a new signing key or change signing.
