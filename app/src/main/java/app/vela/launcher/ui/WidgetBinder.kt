@@ -128,6 +128,7 @@ class WidgetBinder internal constructor(
      */
     private fun setUp(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo) {
         val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        val activity = activity
         if (info.configure == null || optional || activity == null) {
             place(target, id, info)
             return

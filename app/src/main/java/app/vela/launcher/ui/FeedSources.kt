@@ -6,6 +6,11 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FileDownload
+import app.vela.launcher.R
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,30 +100,16 @@ fun FeedSourcesScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text("Feed sources") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            BackTopBar(title = stringResource(R.string.settings_sources), onBack = onBack)
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = PageGutter,
-                    end = PageGutter,
-                    top = 4.dp,
-                    bottom = 104.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 0.dp, bottom = 104.dp),
             ) {
                 item {
                     Text(
-                        text = "RSS, Atom and JSON feeds, read over the network. Long-press a feed " +
-                            "in the panel for stars, sharing and listening.",
-                        modifier = Modifier.padding(bottom = 10.dp),
+                        text = stringResource(R.string.sources_intro),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -128,70 +119,67 @@ fun FeedSourcesScreen(
                     item {
                         EmptyState(
                             icon = Icons.Rounded.RssFeed,
-                            title = "No sources",
-                            body = "Without sources the feed has nothing to show. Add one with the " +
-                                "button below.",
+                            title = stringResource(R.string.sources_empty),
+                            body = stringResource(R.string.sources_empty_body),
                         )
                     }
                 }
 
                 groups.forEach { (folder, sources) ->
-                    item {
-                        Spacer(Modifier.height(10.dp))
-                        SectionLabel(folder ?: "Unfiled")
-                        Spacer(Modifier.height(2.dp))
-                    }
+                    item { SectionHeader(folder ?: stringResource(R.string.sources_unfiled), start = 16.dp) }
                     itemsIndexed(sources, key = { _, feed -> feed.id }) { index, feed ->
-                        SegmentListItem(
-                            shape = segmentShape(index, sources.size),
-                            headline = feed.name,
-                            supporting = hostOf(feed.url),
-                            trailing = {
-                                IconButton(onClick = { folderTarget = feed }) {
-                                    Icon(
-                                        Icons.Rounded.Folder,
-                                        contentDescription = "Move ${feed.name} to a folder",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                IconButton(onClick = { onRemove(feed) }) {
-                                    Icon(
-                                        Icons.Rounded.Delete,
-                                        contentDescription = "Remove ${feed.name}",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                        )
+                        Box(Modifier.padding(bottom = if (index < sources.lastIndex) SEGMENT_GAP else 0.dp)) {
+                            ListRow(
+                                title = feed.name,
+                                summary = hostOf(feed.url),
+                                shape = segmentShape(index, sources.size),
+                                icon = Icons.Rounded.RssFeed,
+                                trailing = {
+                                    IconButton(onClick = { folderTarget = feed }) {
+                                        Icon(
+                                            Icons.Rounded.Folder,
+                                            contentDescription = stringResource(R.string.sources_move_to_folder, feed.name),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    IconButton(onClick = { onRemove(feed) }) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = stringResource(R.string.sources_remove, feed.name),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
 
+                item { SectionHeader(stringResource(R.string.sources_opml), start = 16.dp) }
                 item {
-                    Spacer(Modifier.height(18.dp))
-                    SectionLabel("OPML")
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Move your whole subscription list to or from another reader.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { importOpml.launch(arrayOf("*/*")) }) {
-                            Text("Import OPML")
-                        }
-                        TextButton(onClick = { exportOpml.launch("vela-feeds.opml") }) {
-                            Text("Export OPML")
-                        }
-                    }
-                }
-
-                if (feeds.none { feed -> DefaultFeeds.sources.any { it.url == feed.url } }) {
-                    item {
-                        TextButton(onClick = onRestoreDefaults) {
-                            Text("Restore the default sources")
+                    val restore = feeds.none { feed -> DefaultFeeds.sources.any { it.url == feed.url } }
+                    val rows = 2 + if (restore) 1 else 0
+                    GroupedRows(rows) { index, shape ->
+                        when (index) {
+                            0 -> ListRow(
+                                title = stringResource(R.string.sources_import),
+                                summary = stringResource(R.string.sources_opml_summary),
+                                icon = Icons.Rounded.FileDownload,
+                                shape = shape,
+                                onClick = { importOpml.launch(arrayOf("*/*")) },
+                            )
+                            1 -> ListRow(
+                                title = stringResource(R.string.sources_export),
+                                icon = Icons.Rounded.FileUpload,
+                                shape = shape,
+                                onClick = { exportOpml.launch("vela-feeds.opml") },
+                            )
+                            else -> ListRow(
+                                title = stringResource(R.string.sources_restore_defaults),
+                                icon = Icons.Rounded.Restore,
+                                shape = shape,
+                                onClick = onRestoreDefaults,
+                            )
                         }
                     }
                 }
@@ -207,7 +195,7 @@ fun FeedSourcesScreen(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add a feed")
+            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.sources_add))
         }
     }
 
@@ -246,11 +234,11 @@ private fun AddFeedDialog(
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<Int?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add a feed") },
+        title = { Text(stringResource(R.string.sources_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -260,7 +248,7 @@ private fun AddFeedDialog(
                         problem = null
                     },
                     singleLine = true,
-                    placeholder = { Text("Source name") },
+                    placeholder = { Text(stringResource(R.string.sources_name)) },
                     shape = RoundedCornerShape(16.dp),
                 )
                 OutlinedTextField(
@@ -277,19 +265,18 @@ private fun AddFeedDialog(
                     value = folder,
                     onValueChange = { folder = it },
                     singleLine = true,
-                    placeholder = { Text("Folder (optional)") },
+                    placeholder = { Text(stringResource(R.string.sources_folder_optional)) },
                     shape = RoundedCornerShape(16.dp),
                 )
                 if (folders.isNotEmpty()) {
                     Text(
-                        text = "Folders: " + folders.joinToString(", "),
+                        text = stringResource(R.string.sources_folders, folders.joinToString(", ")),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
-                    text = problem ?: "A feed address or a site address: Vela looks for the feed " +
-                        "a site advertises.",
+                    text = problem?.let { stringResource(it) } ?: stringResource(R.string.sources_url_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (problem != null) {
                         MaterialTheme.colorScheme.error
@@ -304,9 +291,9 @@ private fun AddFeedDialog(
                 onClick = {
                     val trimmed = url.trim()
                     when {
-                        trimmed.isEmpty() -> problem = "A feed needs a URL."
-                        !trimmed.startsWith("http") -> problem = "Start the URL with https://"
-                        existing.any { it.url == trimmed } -> problem = "That feed is already added."
+                        trimmed.isEmpty() -> problem = R.string.sources_needs_url
+                        !trimmed.startsWith("http") -> problem = R.string.sources_needs_https
+                        existing.any { it.url == trimmed } -> problem = R.string.sources_already_added
                         else -> onAdd(
                             name.trim().ifEmpty { hostOf(trimmed) },
                             trimmed,
@@ -315,10 +302,10 @@ private fun AddFeedDialog(
                     }
                 },
                 enabled = url.isNotBlank(),
-            ) { Text("Add") }
+            ) { Text(stringResource(R.string.pin_add)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -334,25 +321,25 @@ private fun FolderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Folder for ${feed.name}") },
+        title = { Text(stringResource(R.string.sources_folder_for, feed.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = folder,
                     onValueChange = { folder = it },
                     singleLine = true,
-                    placeholder = { Text("Folder name") },
+                    placeholder = { Text(stringResource(R.string.folder_name)) },
                     shape = RoundedCornerShape(16.dp),
                 )
                 if (folders.isNotEmpty()) {
                     Text(
-                        text = "Existing: " + folders.joinToString(", "),
+                        text = stringResource(R.string.sources_existing, folders.joinToString(", ")),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
-                    text = "An empty name takes this feed out of its folder.",
+                    text = stringResource(R.string.sources_folder_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -360,11 +347,11 @@ private fun FolderDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(folder.trim().takeIf { it.isNotEmpty() }) }) {
-                Text("Save")
+                Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

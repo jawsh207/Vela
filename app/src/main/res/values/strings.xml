@@ -223,4 +223,26 @@
     <string name="pin_add">Add</string>
     <string name="pin_added">Added to the home screen.</string>
     <string name="pin_locked">The home screen is locked. Unlock it from Home settings to add shortcuts.</string>
+    <string name="sources_intro">RSS, Atom and JSON feeds, read over the network. Long-press a story in the feed to star, share or listen to it.</string>
+    <string name="sources_empty">No sources</string>
+    <string name="sources_empty_body">Without sources the feed has nothing to show. Add one with the button below.</string>
+    <string name="sources_unfiled">Unfiled</string>
+    <string name="sources_move_to_folder">Move %1$s to a folder</string>
+    <string name="sources_remove">Remove %1$s</string>
+    <string name="sources_opml">OPML</string>
+    <string name="sources_import">Import OPML</string>
+    <string name="sources_export">Export OPML</string>
+    <string name="sources_opml_summary">Move your whole list of feeds to or from another reader.</string>
+    <string name="sources_restore_defaults">Add the suggested feeds</string>
+    <string name="sources_add">Add a feed</string>
+    <string name="sources_name">Name</string>
+    <string name="sources_folder_optional">Folder (optional)</string>
+    <string name="sources_folders">Folders: %1$s</string>
+    <string name="sources_url_hint">A feed\'s address or a website\'s: Vela finds the feed a site offers.</string>
+    <string name="sources_needs_url">A feed needs an address.</string>
+    <string name="sources_needs_https">Start the address with https://</string>
+    <string name="sources_already_added">That feed is already added.</string>
+    <string name="sources_folder_for">Folder for %1$s</string>
+    <string name="sources_existing">Existing: %1$s</string>
+    <string name="sources_folder_hint">An empty name takes this feed out of its folder.</string>
 </resources>

@@ -270,7 +270,7 @@ fun SettingsScreen(
                             stringResource(R.string.settings_swipe_down_summary),
                             s.swipeDownNotifications,
                             it,
-                        ) { on -> vm.edit { setExpandMoreNotifications(on) } }
+                        ) { on -> vm.edit { setSwipeDownNotifications(on) } }
                     }
                 }
                 if (!accessibilityEnabled && (s.doubleTapLock || s.swipeDownNotifications)) {
