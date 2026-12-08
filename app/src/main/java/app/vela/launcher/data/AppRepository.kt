@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserHandle
+import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import app.vela.launcher.util.ColoredIcons
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.Collator
 
@@ -22,35 +25,59 @@ import java.text.Collator
 class AppRepository(private val context: Context) {
 
     private val launcherApps: LauncherApps? = context.getSystemService(LauncherApps::class.java)
+    private val userManager: UserManager? = context.getSystemService(UserManager::class.java)
     private val iconCache = HashMap<String, ImageBitmap?>()
     private var cached: List<AppEntry>? = null
 
-    suspend fun load(force: Boolean = false): List<AppEntry> = withContext(Dispatchers.IO) {
+    // An install and the first load can both ask for the list at once; one load at a time keeps
+    // the icon cache and the cached list consistent.
+    private val loading = Mutex()
+
+    suspend fun load(force: Boolean = false): List<AppEntry> = loading.withLock { loadLocked(force) }
+
+    private suspend fun loadLocked(force: Boolean): List<AppEntry> = withContext(Dispatchers.IO) {
         // A reload follows an install, an update or a profile change, any of which can change an
         // icon as well as the list, so the drawn icons go with the cached list.
         if (force) iconCache.clear()
         cached?.let { if (!force) return@withContext it }
         val launcher = launcherApps ?: return@withContext emptyList()
         val density = context.resources.displayMetrics.densityDpi
+        // Big enough for the largest home icon on this screen, so icons stay sharp.
+        val iconPx = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
+        val me = Process.myUserHandle()
         val out = ArrayList<AppEntry>(128)
 
         val profiles: List<UserHandle> = runCatching { launcher.profiles }
             .getOrElse { listOf(Process.myUserHandle()) }
 
         profiles.forEach { user ->
+            val serial = if (user == me) {
+                null
+            } else {
+                runCatching { userManager?.getSerialNumberForUser(user) }.getOrNull()
+                    ?.takeIf { it >= 0 }
+                    ?: user.hashCode().toLong()
+            }
             val activities = runCatching { launcher.getActivityList(null, user) }
                 .getOrElse { emptyList() }
             activities.forEach { info ->
                 val component = info.componentName ?: return@forEach
-                val key = "${component.packageName}/${component.className}"
+                val key = appKey(component.packageName, component.className, serial)
                 val icon = iconCache.getOrPut(key) {
                     runCatching {
                         val drawable = ColoredIcons.apply(
                             context.resources,
                             component.packageName,
                             info.getIcon(density),
-                        )
-                        drawable?.toBitmap(144, 144)?.asImageBitmap()
+                        ) ?: return@runCatching null
+                        // Apps in another profile carry the system's briefcase (or Private
+                        // Space) badge, as in every other launcher.
+                        val shown = if (serial == null) {
+                            drawable
+                        } else {
+                            context.packageManager.getUserBadgedIcon(drawable, user)
+                        }
+                        shown.toBitmap(iconPx, iconPx).asImageBitmap()
                     }.getOrNull()
                 }
                 val label = info.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -61,6 +88,7 @@ class AppRepository(private val context: Context) {
                     activityName = component.className,
                     icon = icon,
                     user = user,
+                    profileSerial = serial,
                 )
             }
         }
@@ -72,6 +100,11 @@ class AppRepository(private val context: Context) {
 
         cached = sorted
         sorted
+    }
+
+    private companion object {
+        /** The largest icon Vela draws is 54 dp; a little over that leaves room for the badge. */
+        const val ICON_SIZE_DP = 64
     }
 
     fun byKey(apps: List<AppEntry>): Map<String, AppEntry> = apps.associateBy { it.key }

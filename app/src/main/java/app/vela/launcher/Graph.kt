@@ -23,7 +23,16 @@ class Graph private constructor(context: Context) {
     /** Emitted when HOME is pressed while Vela already is the home app. */
     val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
+    /**
+     * Whether a widget's own setup screen finished (true) or was backed out of (false). Android
+     * returns that answer to the activity, not to Compose, so MainActivity passes it on here.
+     */
+    val widgetConfigResults = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
+
     companion object {
+        /** The request code a widget's setup screen is started with. */
+        const val REQUEST_CONFIGURE_WIDGET = 0x5701
+
         @Volatile
         private var instance: Graph? = null
 

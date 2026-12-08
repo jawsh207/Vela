@@ -55,7 +55,11 @@ class FeedCache(context: Context) {
                     },
                 )
             }
-            file.writeText(array.toString())
+            // Written beside the cache and then swapped in, so a crash or a full disk mid-write
+            // leaves the previous cache intact instead of half a file.
+            val partial = File(file.parentFile, "$FILE_NAME.tmp")
+            partial.writeText(array.toString())
+            if (!partial.renameTo(file)) partial.delete()
         }
     }
 

@@ -67,6 +67,12 @@ android {
         compose = true
     }
 
+    // The unit tests cover plain layout and feed logic; Android classes they touch only for
+    // constants return defaults instead of throwing.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources.excludes += setOf(
             "/META-INF/{AL2.0,LGPL2.1}",
@@ -109,4 +115,6 @@ dependencies {
     implementation("org.jsoup:jsoup:1.23.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
 }

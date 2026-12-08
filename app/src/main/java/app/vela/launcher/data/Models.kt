@@ -7,8 +7,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 /**
  * A launchable activity, already resolved into everything the UI needs.
  *
- * [key] is the flattened component name and is what gets persisted in tab definitions, so the
- * stored data stays valid even if an app is reinstalled with the same component.
+ * [key] is what the desktop, dock, tabs, names and hidden list store. For the phone's own user it
+ * is the flattened component name, as it always was, so existing layouts keep working. For another
+ * profile (a work profile, Private Space) it adds that profile's serial number after an `@`,
+ * because the same app can be installed in both and each copy needs its own place and icon.
  */
 data class AppEntry(
     val label: String,
@@ -16,12 +18,18 @@ data class AppEntry(
     val activityName: String,
     val icon: ImageBitmap?,
     val user: UserHandle,
+    /** The profile's serial number, or null for the phone's own user. */
+    val profileSerial: Long? = null,
 ) {
-    val key: String get() = "$packageName/$activityName"
+    val key: String get() = appKey(packageName, activityName, profileSerial)
 
-    /** True for apps installed in a work profile or another secondary user. */
-    val isManagedProfile: Boolean get() = user.hashCode() != android.os.Process.myUserHandle().hashCode()
+    /** True for apps installed in a work profile, Private Space or another profile. */
+    val isManagedProfile: Boolean get() = profileSerial != null
 }
+
+/** The stored key for an app; see [AppEntry.key]. */
+fun appKey(packageName: String, activityName: String, profileSerial: Long?): String =
+    if (profileSerial == null) "$packageName/$activityName" else "$packageName/$activityName@$profileSerial"
 
 /** A dynamic, pinned or manifest shortcut published by an app, as its long-press menu shows them. */
 data class AppShortcut(

@@ -22,8 +22,9 @@ gesture away.
   an icon on another to fold them, or move icons between the dock and the desktop.
 - **Home settings.** Long-press an empty spot, or the gear beside the drawer's search bar. Grid
   size, drawer tabs, feed, gestures, app names, and backup and restore all live here, each on its
-  own page. Changing the grid keeps every item where it fits and moves the rest to the nearest free
-  cell.
+  own page. Changing the grid never removes anything: each item keeps its cell if it still fits,
+  otherwise it moves to the nearest free cell on its page, then to a page with room, then to a new
+  page. Dock icons that no longer fit a smaller dock move to the desktop the same way.
 - **Rename and hide apps.** Long-press an app to rename it or hide it from the drawer while it stays
   on the home screen. Type **hidden** in drawer search to bring hidden apps back.
 - **App shortcuts.** Long-pressing an app lists the shortcuts it publishes above its actions.
@@ -31,16 +32,22 @@ gesture away.
   one, never the content. The switch and the permission live in Home settings.
 - **Gestures.** Double-tap an empty spot to lock the screen, swipe down on home for the notification
   shade. Both need the accessibility service, which Home settings links to. *Lock home screen*
-  freezes the layout until you unlock it.
+  freezes the layout and stays on until you switch it off; unlocking from an empty spot's menu
+  lasts only until you leave home or turn the screen off.
 - **Feed.** Switch it on and drag right from the first page: a widget slot you choose, an *Up next*
   card with the next alarm and the coming week of calendar events, then articles grouped by day.
   RSS 2.0, RSS 1.0, Atom and JSON Feed, filed under folders, importable and exportable as OPML.
   Refresh runs on a schedule in the background (or only on Wi-Fi), with a cached copy so the feed is
-  there the moment it opens, and a retention window from a week to a year.
+  there the moment it opens. Stories stay for the window you choose, a week to a year, even after
+  their feed stops listing them; starred stories stay until you unstar them.
 - **Reading.** Filter to all, unread or starred, and narrow by folder. Star, share, mark read, or
   listen through the system's text-to-speech. Articles open in a reader with headings, quotes,
   pictures and selectable text at a size you choose; if a page can't be read, the original is one
   tap away.
+- **Widgets.** A widget with its own setup screen (a weather place, a note) opens it before it is
+  placed; backing out of setup leaves the widget out.
+- **Work profile.** Work apps appear beside personal ones with the system's work badge, and an app
+  installed in both keeps a separate icon, place and name for each.
 - **Icons.** Icons follow the icon shape set in the system, including a lettered fallback for apps
   with no icon. Apps that ship a dark symbol on a white tile are redrawn in white on the app's own
   colour so the home screen reads as a set.
@@ -67,6 +74,10 @@ gesture away.
 The release build signs itself when these environment variables are set — `KEYSTORE_BASE64` (the
 keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` — and stays unsigned
 when they are not. `KEYSTORE_FILE` points at a keystore on disk instead of using the base64 value.
+
+Every push and pull request is built and its unit tests run (`./gradlew :app:testDebugUnitTest`,
+workflow **Build** in `.github/workflows/build.yml`). The tests in `app/src/test` cover the grid
+migration, drops and folders, and how the feed keeps articles.
 
 Every `v*` tag builds a signed APK in CI and attaches it to a GitHub release; the workflow is
 **Build Release** in `.github/workflows/build-release.yml`.

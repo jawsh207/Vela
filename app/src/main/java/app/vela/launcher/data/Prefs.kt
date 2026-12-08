@@ -3,6 +3,7 @@ package app.vela.launcher.data
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -57,6 +58,12 @@ class Prefs(private val context: Context) {
         data.map { prefs -> prefs[KEY_SWIPE_DOWN] ?: true }
 
     val rotateHome: Flow<Boolean> = data.map { prefs -> prefs[KEY_ROTATE] ?: false }
+
+    /**
+     * Home settings' "Lock home screen". It stays on until switched off; unlocking from an empty
+     * spot's menu only lasts until you leave home (see LauncherScreen).
+     */
+    val homeLock: Flow<Boolean> = data.map { prefs -> prefs[KEY_HOME_LOCK] ?: false }
 
     /** Names under home screen icons; on unless the user turns them off. */
     val showHomeLabels: Flow<Boolean> = data.map { prefs -> prefs[KEY_HOME_LABELS] ?: true }
@@ -135,7 +142,7 @@ class Prefs(private val context: Context) {
             prefs[KEY_GRID_ROWS] = config.rows.coerceIn(GridConfig.Rows)
             prefs[KEY_GRID_DOCK] = config.dock.coerceIn(GridConfig.Columns)
             prefs[KEY_GRID_DRAWER] = config.drawerColumns.coerceIn(GridConfig.Columns)
-            prefs[KEY_HOME] = encodeHome(migrateHome(decodeHome(prefs[KEY_HOME]), decodeGrid(prefs)))
+            relayout(prefs)
         }
     }
 
@@ -154,7 +161,31 @@ class Prefs(private val context: Context) {
             prefs[KEY_GRID_DOCK] = defaults.dock
             prefs[KEY_GRID_DRAWER] = defaults.drawerColumns
             prefs.remove(KEY_FIVE_COLUMNS)
-            prefs[KEY_HOME] = encodeHome(migrateHome(decodeHome(prefs[KEY_HOME]), decodeGrid(prefs)))
+            relayout(prefs)
+        }
+    }
+
+    /**
+     * Fits the stored desktop and dock to the stored grid, inside the caller's transaction. Dock
+     * slots beyond the dock's size move to the desktop rather than being cut off, and the desktop
+     * moves onto the grid with [migrateLayout], so nothing is lost either way.
+     */
+    private fun relayout(prefs: MutablePreferences) {
+        val grid = decodeGrid(prefs)
+        val dock = decodeDock(prefs[KEY_DOCK])
+        val overflow = dock.drop(grid.dock).mapNotNull(::dockSlotAsHomeItem)
+        val pages = (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1)
+        val result = migrateLayout(decodeHome(prefs[KEY_HOME]), grid, pages, overflow)
+        prefs[KEY_HOME] = encodeHome(result.items)
+        if (dock.size > grid.dock) prefs[KEY_DOCK] = encodeDock(dock.take(grid.dock))
+        // A layout that needed a new page keeps it, even past the seven pages the menu can add.
+        if (result.pages > pages) prefs[KEY_HOME_PAGES] = result.pages
+    }
+
+    /** Moves any dock slots the dock has no room for onto the desktop. Does nothing otherwise. */
+    suspend fun fitDockToGrid() {
+        context.velaStore.edit { prefs ->
+            if (decodeDock(prefs[KEY_DOCK]).size > decodeGrid(prefs).dock) relayout(prefs)
         }
     }
 
@@ -182,6 +213,10 @@ class Prefs(private val context: Context) {
 
     suspend fun setSwipeDownNotifications(enabled: Boolean) {
         context.velaStore.edit { prefs -> prefs[KEY_SWIPE_DOWN] = enabled }
+    }
+
+    suspend fun setHomeLock(enabled: Boolean) {
+        context.velaStore.edit { prefs -> prefs[KEY_HOME_LOCK] = enabled }
     }
 
     suspend fun setRotateHome(enabled: Boolean) {
@@ -222,6 +257,7 @@ class Prefs(private val context: Context) {
             put("doubleTapLock", prefs[KEY_DOUBLE_TAP_LOCK] ?: true)
             put("swipeDownNotifications", prefs[KEY_SWIPE_DOWN] ?: true)
             put("rotateHome", prefs[KEY_ROTATE] ?: false)
+            put("homeLock", prefs[KEY_HOME_LOCK] ?: false)
             put("showHomeLabels", prefs[KEY_HOME_LABELS] ?: true)
             put("feedEnabled", prefs[KEY_FEED_ENABLED] ?: false)
             put("feedLargeImages", prefs[KEY_FEED_IMAGES] ?: false)
@@ -276,11 +312,12 @@ class Prefs(private val context: Context) {
             prefs[KEY_GRID_ROWS] = grid.rows
             prefs[KEY_GRID_DOCK] = grid.dock
             prefs[KEY_GRID_DRAWER] = grid.drawerColumns
-            prefs[KEY_HOME] = encodeHome(migrateHome(restoredHome, grid))
+            prefs[KEY_HOME] = encodeHome(restoredHome)
             prefs[KEY_HOME_PAGES] = root.optInt("homePages", 1).coerceIn(1, 7)
             root.optJSONArray("dock")?.let { array ->
                 prefs[KEY_DOCK] = encodeDock(dockFromJson(array))
             }
+            relayout(prefs)
             prefs[KEY_TABS] = root.optString("tabs", "[]")
             prefs[KEY_FEEDS] = root.optString("feeds", "[]")
             prefs[KEY_LABELS] = root.optString("labels", "{}")
@@ -292,6 +329,7 @@ class Prefs(private val context: Context) {
             prefs[KEY_DOUBLE_TAP_LOCK] = root.optBoolean("doubleTapLock", true)
             prefs[KEY_SWIPE_DOWN] = root.optBoolean("swipeDownNotifications", true)
             prefs[KEY_ROTATE] = root.optBoolean("rotateHome", false)
+            prefs[KEY_HOME_LOCK] = root.optBoolean("homeLock", false)
             prefs[KEY_HOME_LABELS] = root.optBoolean("showHomeLabels", true)
             prefs[KEY_FEED_ENABLED] = root.optBoolean("feedEnabled", false)
             prefs[KEY_FEED_IMAGES] = root.optBoolean("feedLargeImages", false)
@@ -824,6 +862,7 @@ class Prefs(private val context: Context) {
         val KEY_DOUBLE_TAP_LOCK = booleanPreferencesKey("double_tap_lock")
         val KEY_SWIPE_DOWN = booleanPreferencesKey("swipe_down_notifications")
         val KEY_ROTATE = booleanPreferencesKey("rotate_home")
+        val KEY_HOME_LOCK = booleanPreferencesKey("home_lock")
         val KEY_HOME_LABELS = booleanPreferencesKey("show_home_labels")
         val KEY_HOME_PAGES = intPreferencesKey("home_pages")
         val KEY_FIVE_COLUMNS = booleanPreferencesKey("five_column_default")

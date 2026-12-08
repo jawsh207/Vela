@@ -114,6 +114,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class Overlay { NONE, TABS, SOURCES, SETTINGS }
@@ -263,7 +264,11 @@ private fun LauncherContent(graph: Graph) {
     var showHomePrompt by remember { mutableStateOf(false) }
     var starredArticles by remember { mutableStateOf<Set<String>>(emptySet()) }
     var readArticles by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var homeLocked by remember { mutableStateOf(false) }
+    // "Lock home screen" from Home settings, kept across restarts, and a temporary unlock from an
+    // empty spot's menu that ends as soon as you leave home or turn the screen off (Loom's rule).
+    var homeLockEnabled by remember { mutableStateOf(false) }
+    var unlockedForNow by remember { mutableStateOf(false) }
+    val homeLocked = homeLockEnabled && !unlockedForNow
     var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
 
     // The drawer's slide, 0 shut to 1 open: the one place its position lives, whichever gesture
@@ -339,7 +344,9 @@ private fun LauncherContent(graph: Graph) {
         if (dockSlots.isEmpty() && displayApps.isNotEmpty()) {
             graph.prefs.seedDock(dockDefaults(displayApps, grid.dock).map { it.key })
         } else if (dockSlots.size > grid.dock) {
-            graph.prefs.setDockSlots(dockSlots.take(grid.dock))
+            // A grid change already does this in the same step; this only catches a dock that got
+            // out of step some other way, and moves the extra icons to the desktop, never away.
+            graph.prefs.fitDockToGrid()
         }
     }
     LaunchedEffect(graph, configuration.screenWidthDp, configuration.screenHeightDp) {
@@ -357,6 +364,7 @@ private fun LauncherContent(graph: Graph) {
         graph.prefs.swipeDownNotifications.collect { swipeDownNotifications = it }
     }
     LaunchedEffect(graph) { graph.prefs.rotateHome.collect { rotateHome = it } }
+    LaunchedEffect(graph) { graph.prefs.homeLock.collect { homeLockEnabled = it } }
     LaunchedEffect(graph) { graph.prefs.showHomeLabels.collect { showHomeLabels = it } }
     LaunchedEffect(graph) { graph.prefs.feedEnabled.collect { feedEnabled = it } }
     LaunchedEffect(graph) { graph.prefs.feedLargeImages.collect { feedLargeImages = it } }
@@ -375,7 +383,9 @@ private fun LauncherContent(graph: Graph) {
     LaunchedEffect(overlay) {
         notificationAccess = VelaNotificationListener.isEnabled(context)
     }
-    LaunchedEffect(feedKeepDays) { graph.feedStore.loadCached(feedKeepDays) }
+    LaunchedEffect(feedKeepDays) {
+        graph.feedStore.loadCached(feedKeepDays, graph.prefs.starredArticles.first())
+    }
     LaunchedEffect(feedEnabled, feedRefreshMinutes, feedWifiOnly) {
         FeedRefreshScheduler.schedule(
             context,
@@ -394,7 +404,7 @@ private fun LauncherContent(graph: Graph) {
     // Fetching starts only once the user has switched the feed on, and repeats when it does.
     LaunchedEffect(feedEnabled, sources, feedKeepDays) {
         if (feedEnabled && sources.isNotEmpty()) {
-            graph.feedStore.refresh(sources, keepDays = feedKeepDays)
+            graph.feedStore.refresh(sources, keepDays = feedKeepDays, keep = starredArticles)
         }
     }
     // ---- window behaviour --------------------------------------------------------------------
@@ -407,9 +417,8 @@ private fun LauncherContent(graph: Graph) {
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     accessibilityEnabled = VelaAccessibilityService.isEnabled
-                    homeLocked = false
                 }
-                Lifecycle.Event.ON_PAUSE -> homeLocked = true
+                Lifecycle.Event.ON_PAUSE -> unlockedForNow = false
                 else -> Unit
             }
         }
@@ -481,6 +490,53 @@ private fun LauncherContent(graph: Graph) {
         }
     }
 
+    // A bound widget waiting for its own setup screen to finish before it is placed.
+    var configuringWidget by remember {
+        mutableStateOf<Triple<WidgetTarget, Int, AppWidgetProviderInfo>?>(null)
+    }
+    LaunchedEffect(graph) {
+        graph.widgetConfigResults.collect { done ->
+            val (target, id, info) = configuringWidget ?: return@collect
+            configuringWidget = null
+            if (done) {
+                applyWidget(target, id, info)
+            } else {
+                // Backed out of setup: the widget would show nothing useful, so it is not placed.
+                runCatching { widgetHost.deleteAppWidgetId(id) }
+            }
+        }
+    }
+
+    /**
+     * Places a widget that has just been bound, first opening its own setup screen if it has one
+     * (a weather widget's place, a notes widget's note), the way Launcher3 does. Widgets that say
+     * their setup is optional go straight in.
+     */
+    fun finishBinding(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo) {
+        val optional = info.widgetFeatures and
+            AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        val host = activity
+        if (info.configure == null || optional || host == null) {
+            applyWidget(target, id, info)
+            return
+        }
+        configuringWidget = Triple(target, id, info)
+        val started = runCatching {
+            widgetHost.startAppWidgetConfigureActivityForResult(
+                host,
+                id,
+                0,
+                Graph.REQUEST_CONFIGURE_WIDGET,
+                null,
+            )
+        }.isSuccess
+        if (!started) {
+            // The setup screen could not be opened; place the widget as it is rather than lose it.
+            configuringWidget = null
+            applyWidget(target, id, info)
+        }
+    }
+
     /** The trash can's drop: removes a home tile and releases a widget's host id. */
     fun removeHomeItem(id: String) {
         val item = homeItems.firstOrNull { it.id == id } ?: return
@@ -512,7 +568,7 @@ private fun LauncherContent(graph: Graph) {
                 appWidgetManager.bindAppWidgetIdIfAllowed(id, info.provider)
             }.getOrDefault(false)
             if (bound) {
-                applyWidget(target, id, info)
+                finishBinding(target, id, info)
             } else {
                 runCatching { widgetHost.deleteAppWidgetId(id) }
                 val message = if (result.resultCode == Activity.RESULT_OK) {
@@ -534,7 +590,7 @@ private fun LauncherContent(graph: Graph) {
 
         if (allowed) {
             widgetPickerTarget = null
-            applyWidget(target, id, info)
+            finishBinding(target, id, info)
             return
         }
 
@@ -667,7 +723,7 @@ private fun LauncherContent(graph: Graph) {
 
     LaunchedEffect(feedOpen) {
         if (feedOpen) {
-            graph.feedStore.refresh(sources)
+            graph.feedStore.refresh(sources, keepDays = feedKeepDays, keep = starredArticles)
             hasCalendar = graph.agenda.hasCalendarPermission()
             agenda = graph.agenda.load()
         }
@@ -694,10 +750,8 @@ private fun LauncherContent(graph: Graph) {
     }
 
     fun lockDesktop() {
-        if (VelaAccessibilityService.lockScreen()) {
-            // The lifecycle observer locks the layout as the activity pauses.
-            homeLocked = true
-        } else {
+        // The screen going off pauses the activity, which ends any temporary unlock.
+        if (!VelaAccessibilityService.lockScreen()) {
             toast("Turn on Vela gestures in Accessibility settings to lock from here.")
         }
     }
@@ -833,7 +887,12 @@ private fun LauncherContent(graph: Graph) {
             },
             onRefresh = {
                 scope.launch {
-                    graph.feedStore.refresh(sources, force = true, keepDays = feedKeepDays)
+                    graph.feedStore.refresh(
+                        sources,
+                        force = true,
+                        keepDays = feedKeepDays,
+                        keep = starredArticles,
+                    )
                     agenda = graph.agenda.load()
                 }
             },
@@ -1123,8 +1182,12 @@ private fun LauncherContent(graph: Graph) {
                 },
                 notificationAccess = notificationAccess,
                 onOpenNotificationAccess = { VelaNotificationListener.requestAccess(context) },
-                homeLocked = homeLocked,
-                onHomeLockChange = { locked -> homeLocked = locked },
+                homeLocked = homeLockEnabled,
+                onHomeLockChange = { locked ->
+                    unlockedForNow = false
+                    homeLockEnabled = locked
+                    scope.launch { graph.prefs.setHomeLock(locked) }
+                },
                 accessibilityEnabled = accessibilityEnabled,
                 onOpenAccessibility = {
                     runCatching {
@@ -1433,7 +1496,18 @@ private fun LauncherContent(graph: Graph) {
                     overlayReturnsToSettings = false
                     overlay = Overlay.SETTINGS
                 },
-                onLockChange = { locked -> homeLocked = locked },
+                onLockChange = { locked ->
+                    if (!locked) {
+                        // Unlocking here is for this visit only; the setting stays on.
+                        unlockedForNow = true
+                    } else {
+                        unlockedForNow = false
+                        if (!homeLockEnabled) {
+                            homeLockEnabled = true
+                            scope.launch { graph.prefs.setHomeLock(true) }
+                        }
+                    }
+                },
                 onDismiss = { homeMenuOpen = false },
             )
         }

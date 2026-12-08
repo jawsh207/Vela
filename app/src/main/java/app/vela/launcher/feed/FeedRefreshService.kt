@@ -56,8 +56,9 @@ class FeedRefreshService : JobService() {
                 val graph = Graph.of(this@FeedRefreshService)
                 val sources = graph.prefs.feeds.first()
                 val keepDays = graph.prefs.feedKeepDays.first()
+                val starred = graph.prefs.starredArticles.first()
                 if (sources.isNotEmpty()) {
-                    graph.feedStore.refresh(sources, force = true, keepDays = keepDays)
+                    graph.feedStore.refresh(sources, force = true, keepDays = keepDays, keep = starred)
                 }
             }
             jobFinished(params, false)
