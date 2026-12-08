@@ -71,7 +71,10 @@ Every app, opened by swiping up.
   grids it offers and send it the pick; Vela answers those too. A grid picked there changes Vela's
   grid exactly as Home settings would, and the picker's *App names* switch is the same as Vela's
   own. The picker's preview of the home screen stays empty for Vela. Folder
-  backgrounds are round with round shapes and rounded squares with squarer ones.
+  backgrounds are round with round shapes and rounded squares with squarer ones. Wallpaper & style
+  looks up the home app once and keeps sending to it until the picker's process ends, so after a
+  change of home app its picks can go to the old launcher; force-stopping Wallpaper & style
+  (Settings → Apps) fixes that. Vela can't change this from its side.
 - **Colours** come from the system and the wallpaper, light or dark with the system theme.
 
 ### The feed panel

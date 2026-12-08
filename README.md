@@ -67,6 +67,9 @@ gesture away.
   Wallpaper & style, the way Loom's do: Vela reads the shape the picker applies to the system and
   redraws its icons as soon as it changes, and also answers newer pickers that ask the home app
   for its shapes directly. Older, non-adaptive icons sit on a white tile of the same shape.
+  If a pick doesn't change the icons after switching launchers, force-stop Wallpaper & style
+  (Settings → Apps) and open it again: it keeps talking to the launcher it found when it first
+  opened until it is closed.
   Apps that ship a dark symbol on a white tile are redrawn in white on the app's own colour so the
   home screen reads as a set.
 - **Backup and restore.** One `.zip` through the system file picker: layout, folders, pages, dock,
