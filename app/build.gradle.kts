@@ -12,8 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "app.vela.launcher"
-        // Android 15 (API 35) and newer, by design.
-        minSdk = 35
+        // Android 16 (API 36) and 17 only, the versions Loom supports.
+        minSdk = 36
         targetSdk = 36
         versionCode = 6
         versionName = "0.2.4"

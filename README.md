@@ -1,6 +1,6 @@
 # Vela
 
-A launcher for Android 15 and newer, written in Kotlin with Jetpack Compose.
+A launcher for Android 16 and 17, the versions Loom supports, written in Kotlin with Jetpack Compose.
 
 Vela keeps the home screen quiet: wallpaper, a page of apps and a dock. Everything else is one
 gesture away.
@@ -78,7 +78,7 @@ gesture away.
 
 ## Requirements
 
-- Android 15 (API 35) or newer — `minSdk` 35, `targetSdk` 36.
+- Android 16 (API 36) or Android 17 — `minSdk` 36, `targetSdk` 36. These are the versions Loom supports.
 - `compileSdk` 37 with AGP 9.1+ and platform 37, for Material 3 Expressive.
 - JDK 17 or newer.
 

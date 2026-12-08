@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Vela now needs Android 16 or 17, the same versions Loom supports. Android 15 is no longer
+  supported.
+
 ## 0.2.4
 
 - Icon shapes picked in Wallpaper & style now change Vela's icons. Vela told the picker which
