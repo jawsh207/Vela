@@ -11,7 +11,7 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 adb root; sleep 5; adb wait-for-device
 adb shell getprop ro.build.fingerprint
 adb shell getprop ro.build.version.sdk_full
-adb install -r -g app/build/outputs/apk/debug/*.apk
+adb install -r -g vela-test.apk
 adb shell cmd role add-role-holder android.app.role.HOME $PKG 0
 adb shell cmd role get-role-holders android.app.role.HOME
 adb shell input keyevent KEYCODE_HOME

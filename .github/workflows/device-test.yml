@@ -1,4 +1,4 @@
-# Runs Vela on an Android 16 emulator and checks that a shape sent the way Wallpaper & style sends
+# Runs Vela's latest release on Android 16 and 17 emulators and checks that a shape sent the way Wallpaper & style sends
 # it (an update to the customization provider's /shape path) reaches the home screen. Screenshots,
 # the provider's answers and Vela's log go to the ci-devtest branch, since artifacts can't be read
 # from everywhere the project is worked on.
@@ -19,6 +19,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["36", "37"]
     steps:
       - uses: actions/checkout@v5
 
@@ -36,8 +40,14 @@ jobs:
           yes | "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
-      - name: Build the debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+      # The published release (R8, signed by Build Release) is what people install.
+      - name: Download the latest release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir rel
+          cp rel/*.apk vela-test.apk
+          ls -l rel
 
       - name: Enable KVM
         run: |
@@ -50,7 +60,7 @@ jobs:
         run: |
           SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort | tail -1)
           AVDMANAGER=$(dirname "$SDKMANAGER")/avdmanager
-          "$SDKMANAGER" --list 2>/dev/null | grep -oE "system-images;android-36[0-9.]*;google_apis;x86_64" | sort -uV > images.txt
+          "$SDKMANAGER" --list 2>/dev/null | grep -oE "system-images;android-${{ matrix.api }}[0-9.]*;google_apis;x86_64" | sort -uV > images.txt
           cat images.txt
           IMG=$(tail -1 images.txt)
           echo "IMG=$IMG" >> "$GITHUB_ENV"
@@ -88,4 +98,4 @@ jobs:
           echo "$IMG ${{ github.sha }} run ${{ github.run_id }}" > out/RUN
           cd out && git init -q -b ci-devtest && git add -A
           git -c user.name=vela-ci -c user.email=ci@users.noreply.github.com commit -qm "Device test ${{ github.run_id }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-devtest
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-devtest:ci-devtest-${{ matrix.api }}
