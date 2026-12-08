@@ -17,7 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -85,8 +85,11 @@ fun HomeSurface(
     showDots: Boolean,
     dots: Set<String>,
     pages: Int,
-    currentPage: Int,
-    onPageChange: (Int) -> Unit,
+    /**
+     * The pages' position, owned by the screen so the home gesture can move them with the finger
+     * and settle them with a spring.
+     */
+    pagerState: PagerState,
     onLaunch: (AppEntry) -> Unit,
     onLongPressDock: (DockSlot) -> Unit,
     onReorderDock: (String, String) -> Unit,
@@ -107,7 +110,7 @@ fun HomeSurface(
     onRemoveItem: (String) -> Unit,
     widget: @Composable (HomeItem) -> Unit,
     /** A shortcut being dragged out of the drawer, in window coordinates. */
-    externalDragPoint: Offset? = null,
+    externalDragPoint: () -> Offset? = { null },
     onExternalDropCell: (Pair<Int, Int>?) -> Unit = {},
     /** The dock's bounds in window coordinates, so the gesture layer can leave it out. */
     onDockBounds: (Rect) -> Unit = {},
@@ -118,28 +121,21 @@ fun HomeSurface(
     /** A tile or dock icon was picked up to move, so any long-press menu should close. */
     onDragBegan: () -> Unit = {},
 ) {
-    val pagerState = rememberPagerState(
-        initialPage = currentPage.coerceIn(0, pages - 1),
-        pageCount = { pages },
-    )
-    LaunchedEffect(currentPage, pages) {
-        val target = currentPage.coerceIn(0, pages - 1)
-        if (pagerState.currentPage != target) pagerState.scrollToPage(target)
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect(onPageChange)
-    }
+    val currentPage = pagerState.currentPage
 
     // A dock slot being carried: the dock reports the finger's position, this layer draws the icon
     // under it and hands the point to the grid so the cell it would land on lights up.
-    var dockCarry by remember { mutableStateOf<DockCarry?>(null) }
+    // What is carried changes twice a drag; where the finger is changes every frame and is only
+    // read while laying out, so carrying an icon never recomposes the home screen.
+    var dockCarryApp by remember { mutableStateOf<AppEntry?>(null) }
+    var dockCarryPointer by remember { mutableStateOf(Offset.Zero) }
     var dockRect by remember { mutableStateOf(Rect.Zero) }
     // The cell under whatever is in the air, whichever container it came from.
     var dropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val ghostHalfPx = with(LocalDensity.current) { 28.dp.toPx() }
     val dockPadPx = with(LocalDensity.current) { DockPadding.toPx() }
     val dockFoldRadiusPx = with(LocalDensity.current) {
-        dockIconSize(shownDockSlots(dockSlots, appsByKey).size).toPx() / 2f
+        dockIconSize(shownDockSlots(dockSlots, appsByKey).size, grid.columns).toPx() / 2f
     }
     LaunchedEffect(dockRect) { if (dockRect.height > 0f) onDockBounds(dockRect) }
 
@@ -187,10 +183,14 @@ fun HomeSurface(
                         onLaunchShortcut = onLaunchShortcut,
                         shortcutIcon = shortcutIcon,
                         onDragBegan = onDragBegan,
-                        dragPoint = if (index == currentPage) {
-                            dockCarry?.pointer ?: externalDragPoint
-                        } else {
-                            null
+                        dragPoint = {
+                            if (index != pagerState.currentPage) {
+                                null
+                            } else if (dockCarryApp != null) {
+                                dockCarryPointer
+                            } else {
+                                externalDragPoint()
+                            }
                         },
                         onDragCell = { cell ->
                             if (index == currentPage) {
@@ -275,7 +275,10 @@ fun HomeSurface(
                     onFold = onFoldDock,
                     onOpenFolder = onOpenDockFolder,
                     onOpenDrawer = onOpenDrawer,
-                    onCarry = { dockCarry = it },
+                    onCarry = { carry ->
+                        dockCarryApp = carry?.app
+                        if (carry != null) dockCarryPointer = carry.pointer
+                    },
                     onDropOnGrid = { slotId ->
                         val cell = dropCell
                         if (cell != null) onMoveDockToHome(slotId, cell.first, cell.second)
@@ -283,25 +286,26 @@ fun HomeSurface(
                     showDots = showDots,
                     dots = dots,
                     onDragBegan = onDragBegan,
+                    columns = grid.columns,
                 )
             }
             Spacer(Modifier.height(12.dp))
         }
 
         // The carried icon floats over everything, so it stays visible outside the dock's pill.
-        dockCarry?.let { carry ->
+        dockCarryApp?.let { app ->
             Box(
                 Modifier
                     .offset {
                         IntOffset(
-                            (carry.pointer.x - ghostHalfPx).roundToInt(),
-                            (carry.pointer.y - ghostHalfPx).roundToInt(),
+                            (dockCarryPointer.x - ghostHalfPx).roundToInt(),
+                            (dockCarryPointer.y - ghostHalfPx).roundToInt(),
                         )
                     }
                     .size(56.dp)
                     .zIndex(20f),
             ) {
-                AppIcon(carry.app, Modifier.fillMaxSize())
+                AppIcon(app, Modifier.fillMaxSize())
             }
         }
     }
@@ -341,14 +345,18 @@ private fun shownDockSlots(slots: List<DockSlot>, appsByKey: Map<String, AppEntr
             slot.folder?.appKeys?.any(appsByKey::containsKey) == true
     }
 
-/** Icons shrink once the dock holds more than five slots; the fold circles shrink with them. */
-/** Dock icons are as big as the home screen's, as in a classic launcher, a little smaller when many. */
-private fun dockIconSize(count: Int): Dp = when {
-    count <= 4 -> 54.dp
-    count == 5 -> 50.dp
-    count == 6 -> 44.dp
-    else -> 38.dp
-}
+/**
+ * Dock icons are the home screen's size, as in a classic launcher, and only shrink when the dock
+ * holds more icons than fit at that size.
+ */
+private fun dockIconSize(count: Int, columns: Int): Dp = minOf(
+    homeIconSize(columns),
+    when {
+        count <= 5 -> 54.dp
+        count == 6 -> 44.dp
+        else -> 38.dp
+    },
+)
 
 /**
  * The dock slot whose icon is under ([x], [y]), or null in the gaps between icons or outside the
@@ -429,9 +437,11 @@ private fun Dock(
     showDots: Boolean,
     dots: Set<String>,
     onDragBegan: () -> Unit,
+    /** The home grid's width, which sets the icon size the dock matches. */
+    columns: Int,
 ) {
     val shown = shownDockSlots(slots, appsByKey)
-    val iconSize = dockIconSize(shown.size)
+    val iconSize = dockIconSize(shown.size, columns)
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
     var dragId by remember { mutableStateOf<String?>(null) }
     // Where the finger is in window coordinates while a slot is carried.

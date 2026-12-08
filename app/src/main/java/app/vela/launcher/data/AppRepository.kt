@@ -15,6 +15,7 @@ import app.vela.launcher.ui.IconShapes
 import app.vela.launcher.util.ColoredIcons
 import app.vela.launcher.util.IconRenderer
 import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,7 +32,10 @@ class AppRepository(private val context: Context) {
 
     private val launcherApps: LauncherApps? = context.getSystemService(LauncherApps::class.java)
     private val userManager: UserManager? = context.getSystemService(UserManager::class.java)
-    private val iconCache = HashMap<String, ImageBitmap?>()
+    // Drawn icons by app key. Package callbacks (main thread) drop entries while a load (IO
+    // thread) fills them, hence a concurrent map; a holder lets "no icon" be remembered too.
+    private val iconCache = ConcurrentHashMap<String, DrawnIcon>()
+    private var cacheShape: String? = null
     private var cached: List<AppEntry>? = null
 
     // An install and the first load can both ask for the list at once; one load at a time keeps
@@ -41,10 +45,14 @@ class AppRepository(private val context: Context) {
     suspend fun load(force: Boolean = false): List<AppEntry> = loading.withLock { loadLocked(force) }
 
     private suspend fun loadLocked(force: Boolean): List<AppEntry> = withContext(Dispatchers.IO) {
-        // A reload follows an install, an update or a profile change, any of which can change an
-        // icon as well as the list, so the drawn icons go with the cached list.
-        if (force) iconCache.clear()
         cached?.let { if (!force) return@withContext it }
+        // Icons are kept across reloads; only a new shape redraws them all. An installed or
+        // updated app's own icons were already dropped by [watchChanges].
+        val shapeKey = IconShapes.current.value.pathData
+        if (shapeKey != cacheShape) {
+            iconCache.clear()
+            cacheShape = shapeKey
+        }
         val launcher = launcherApps ?: return@withContext emptyList()
         val density = context.resources.displayMetrics.densityDpi
         // Big enough for the largest home icon on this screen, so icons stay sharp.
@@ -66,17 +74,19 @@ class AppRepository(private val context: Context) {
                 val component = info.componentName ?: return@forEach
                 val key = appKey(component.packageName, component.className, serial)
                 val icon = iconCache.getOrPut(key) {
-                    runCatching {
-                        val drawable = ColoredIcons.apply(
-                            context.resources,
-                            component.packageName,
-                            info.getIcon(density),
-                        ) ?: return@runCatching null
-                        // The work badge is drawn over the icon by AppIcon rather than into it,
-                        // since the icon's shape would cut it off.
-                        IconRenderer.render(drawable, iconPx, shape).asImageBitmap()
-                    }.getOrNull()
-                }
+                    DrawnIcon(
+                        runCatching {
+                            val drawable = ColoredIcons.apply(
+                                context.resources,
+                                component.packageName,
+                                info.getIcon(density),
+                            ) ?: return@runCatching null
+                            // The work badge is drawn over the icon by AppIcon rather than into it,
+                            // since the icon's shape would cut it off.
+                            IconRenderer.render(drawable, iconPx, shape).asImageBitmap()
+                        }.getOrNull()
+                    )
+                }.bitmap
                 val label = info.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                     ?: component.packageName
                 out += AppEntry(
@@ -137,6 +147,11 @@ class AppRepository(private val context: Context) {
         }.getOrNull()
     }
 
+    /** Drops the drawn icons of [packageName] in every profile, so its new icon is drawn. */
+    private fun forget(packageName: String) {
+        iconCache.keys.removeAll { it.startsWith("$packageName/") }
+    }
+
     /** Every profile with apps a launcher may show, with whether each is paused or locked. */
     fun profiles(): List<ProfileInfo> {
         val launcher = launcherApps ?: return emptyList()
@@ -193,20 +208,34 @@ class AppRepository(private val context: Context) {
         val launcher = launcherApps ?: return AutoCloseable { }
         val callback = object : LauncherApps.Callback() {
             // Only a fresh install arrives here; an update comes as a change.
-            override fun onPackageAdded(packageName: String, user: UserHandle) =
+            override fun onPackageAdded(packageName: String, user: UserHandle) {
+                forget(packageName)
                 onChange(packageName to user)
-            override fun onPackageRemoved(packageName: String, user: UserHandle) = onChange(null)
-            override fun onPackageChanged(packageName: String, user: UserHandle) = onChange(null)
+            }
+            override fun onPackageRemoved(packageName: String, user: UserHandle) {
+                forget(packageName)
+                onChange(null)
+            }
+            override fun onPackageChanged(packageName: String, user: UserHandle) {
+                forget(packageName)
+                onChange(null)
+            }
             override fun onPackagesAvailable(
                 packageNames: Array<out String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) = onChange(null)
+            ) {
+                packageNames.forEach(::forget)
+                onChange(null)
+            }
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) = onChange(null)
+            ) {
+                packageNames.forEach(::forget)
+                onChange(null)
+            }
         }
         return runCatching {
             launcher.registerCallback(callback)
@@ -290,3 +319,6 @@ fun dockDefaults(apps: List<AppEntry>, slots: Int = 5): List<AppEntry> {
     }
     return picked
 }
+
+/** A drawn icon, or the fact that an app has none, so it isn't asked for again. */
+private class DrawnIcon(val bitmap: ImageBitmap?)

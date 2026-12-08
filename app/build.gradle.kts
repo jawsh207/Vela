@@ -15,8 +15,8 @@ android {
         // Android 15 (API 35) and newer, by design.
         minSdk = 35
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
 
     // Release signing. CI passes the keystore base64-encoded in KEYSTORE_BASE64 and decodes it

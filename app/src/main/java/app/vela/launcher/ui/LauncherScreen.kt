@@ -8,6 +8,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -42,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,10 +87,19 @@ import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
 import app.vela.launcher.util.requestDefaultHome
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
+import androidx.compose.foundation.pager.rememberPagerState
 
 /** Which full page is laid over the home screen. */
 private enum class Overlay { NONE, TABS, SOURCES, SETTINGS }
+
+/** How the feed slides in and out: critically damped, so it never bounces against the edge. */
+private val FeedSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** How pages settle after a swipe: quick and without a bounce at the edge. */
+private val PageSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
 /** Loom's five reader text sizes. */
 private val FEED_TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f, 1.5f)
@@ -123,14 +135,29 @@ private fun LauncherContent(vm: LauncherViewModel) {
     val shortcutIcons by vm.shortcutIcons.collectAsStateWithLifecycle()
     val notifiedPackages by VelaNotificationListener.packages.collectAsStateWithLifecycle()
 
-    var currentPage by remember { mutableStateOf(0) }
     val pageCount = layout.pageCount
+    // The pages' position: the home gesture moves it with the finger and a spring settles it.
+    val pagerState = rememberPagerState(pageCount = { layout.pageCount })
+    val currentPage = pagerState.currentPage
+    // A page asked for that may not exist yet (one just added), shown as soon as it does.
+    var pendingPage by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pendingPage, pageCount) {
+        val target = pendingPage ?: return@LaunchedEffect
+        if (target < pageCount) {
+            pendingPage = null
+            // Launched apart from this effect, which ends as soon as the request is cleared.
+            scope.launch { pagerState.animateScrollToPage(target, animationSpec = PageSpring) }
+        }
+    }
     val grid = layout.grid
     val binder = rememberWidgetBinder(vm, currentPage, grid)
 
     // Which panel, page or menu is open. Nothing else about the home screen is kept here.
     val drawer = remember(scope) { DrawerSlide(scope) }
-    var drawerDrag by remember { mutableStateOf<DrawerDrag?>(null) }
+    // An app carried out of the drawer, and where the finger is: the second is read only while
+    // laying out, so the carry never recomposes this screen.
+    var drawerDragApp by remember { mutableStateOf<AppEntry?>(null) }
+    var drawerDragPos by remember { mutableStateOf(Offset.Zero) }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
@@ -161,12 +188,16 @@ private fun LauncherContent(vm: LauncherViewModel) {
     var lastTouch by remember { mutableStateOf<Offset?>(null) }
 
     val drawerSlide by animateFloatAsState(
-        targetValue = if (drawerDrag != null) 1f else 0f,
+        targetValue = if (drawerDragApp != null) 1f else 0f,
         animationSpec = tween(150),
         label = "drawerSlide",
     )
     val ghostHalfPx = with(density) { 28.dp.toPx() }
     val iconPx = with(density) { 56.dp.toPx() }.roundToInt()
+
+    // The small buzz a long press gives in every launcher, as a menu opens under the finger.
+    val haptics = LocalHapticFeedback.current
+    fun buzz() = haptics.performHapticFeedback(HapticFeedbackType.LongPress)
 
     fun toast(text: UiText) {
         Toast.makeText(context, text.resolve(context), Toast.LENGTH_SHORT).show()
@@ -231,28 +262,26 @@ private fun LauncherContent(vm: LauncherViewModel) {
         )
     }
 
-    fun openFeed() {
-        if (!settings.feedEnabled) return
-        feedOpen = true
-        scope.launch {
-            feedAnim.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow))
-        }
-    }
-
     fun closeFeed() {
+        if (!feedOpen && feedAnim.value == 0f && feedDrag.value == null) return
         feedOpen = false
-        scope.launch { feedAnim.animateTo(0f, tween(240)) }
+        scope.launch { feedAnim.animateTo(0f, FeedSpring) }
     }
 
-    /** Finishes a slide of the feed from wherever the finger left it, so the page never jumps. */
-    fun settleFeed(from: Float, open: Boolean) {
+    /**
+     * Finishes a slide of the feed from wherever the finger left it, carrying on at the finger's
+     * speed ([velocityX] in px/s), so the page never jumps or stops dead.
+     */
+    fun settleFeed(from: Float, open: Boolean, velocityX: Float = 0f) {
+        val widthPx = with(density) { configuration.screenWidthDp.dp.toPx() }.coerceAtLeast(1f)
         scope.launch {
             feedAnim.snapTo(from.coerceIn(0f, 1f))
             feedDrag.value = null
             feedOpen = open
             feedAnim.animateTo(
                 targetValue = if (open) 1f else 0f,
-                animationSpec = if (open) spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow) else tween(240),
+                animationSpec = FeedSpring,
+                initialVelocity = velocityX / widthPx,
             )
         }
     }
@@ -280,12 +309,16 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 overlayReturnsToSettings = false
             }
             renamingApp != null -> renamingApp = null
+            tabsFor != null -> tabsFor = null
+            movePageFor != null -> movePageFor = null
+            resizeFor != null -> resizeFor = null
+            renameFolderFor != null -> renameFolderFor = null
             folderAppMenu != null -> folderAppMenu = null
             folderTargetId != null -> folderTargetId = null
             dockFolderId != null -> dockFolderId = null
             itemMenuId != null -> itemMenuId = null
             homeMenuOpen -> homeMenuOpen = false
-            drawerDrag != null -> drawerDrag = null
+            drawerDragApp != null -> drawerDragApp = null
             appSheetTarget != null -> appSheetTarget = null
             dockSheetTarget != null -> dockSheetTarget = null
             widgetPickerTarget != null -> widgetPickerTarget = null
@@ -318,7 +351,9 @@ private fun LauncherContent(vm: LauncherViewModel) {
     ) { closeEverything() }
 
     // ---- layout ------------------------------------------------------------------------------
-    val feedFraction = feedDrag.value ?: feedAnim.value
+    // Read only while drawing (see FeedPanel), so the feed sliding never recomposes this screen.
+    val feedFraction: () -> Float = { feedDrag.value ?: feedAnim.value }
+    val drawerShown by remember { derivedStateOf { drawer.fraction > 0.002f } }
     val sheetsOpen = appSheetTarget != null || dockSheetTarget != null || widgetPickerTarget != null ||
         folderTargetId != null || dockFolderId != null || itemMenuId != null || homeMenuOpen ||
         renamingApp != null
@@ -335,16 +370,31 @@ private fun LauncherContent(vm: LauncherViewModel) {
             .homeGestures(
                 enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen,
                 feedAllowed = currentPage == 0,
-                onPageBack = { currentPage = (currentPage - 1).coerceAtLeast(0) },
-                onPageForward = { currentPage = (currentPage + 1).coerceAtMost(pageCount - 1) },
+                onPageDrag = { dx -> pagerState.dispatchRawDelta(-dx) },
+                onPageSettle = { velocityX ->
+                    // Where the pages are now, as a page number with a fraction; a flick goes on
+                    // to the next page in its direction, anything else to the nearest one.
+                    val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    val target = when {
+                        velocityX < -FLING_VELOCITY -> floor(position).toInt() + 1
+                        velocityX > FLING_VELOCITY -> ceil(position).toInt() - 1
+                        else -> position.roundToInt()
+                    }.coerceIn(0, pageCount - 1)
+                    scope.launch { pagerState.animateScrollToPage(target, animationSpec = PageSpring) }
+                },
                 onFeedProgress = { progress -> if (settings.feedEnabled) feedDrag.value = progress },
-                onFeedSettle = { progress ->
+                onFeedSettle = { progress, velocityX ->
                     val p = if (settings.feedEnabled) progress else 0f
-                    settleFeed(p, open = p > 0.2f)
+                    val open = settings.feedEnabled && when {
+                        velocityX > FLING_VELOCITY -> true
+                        velocityX < -FLING_VELOCITY -> false
+                        else -> p > 0.3f
+                    }
+                    settleFeed(p, open = open, velocityX = velocityX)
                 },
                 dockTop = if (dockBounds.height > 0f) dockBounds.top else null,
                 onDrawerDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
-                onDrawerSettle = { drawer.endDrag(0f) },
+                onDrawerSettle = { velocityY -> drawer.endDrag(velocityY) },
                 onSwipeDown = {
                     if (settings.swipeDownNotifications && !VelaAccessibilityService.openNotifications()) {
                         toast(UiText.Res(R.string.msg_gestures_notifications))
@@ -362,10 +412,12 @@ private fun LauncherContent(vm: LauncherViewModel) {
             showDots = settings.notificationDots,
             dots = if (settings.notificationDots) notifiedPackages else emptySet(),
             pages = pageCount,
-            currentPage = currentPage,
-            onPageChange = { currentPage = it },
+            pagerState = pagerState,
             onLaunch = { entry -> launch(entry) },
-            onLongPressDock = { slot -> dockSheetTarget = slot },
+            onLongPressDock = { slot ->
+                buzz()
+                dockSheetTarget = slot
+            },
             onReorderDock = vm::moveDockSlotTo,
             onFoldDock = vm::foldDockSlots,
             onOpenDockFolder = { slot -> dockFolderId = slot.id },
@@ -373,13 +425,19 @@ private fun LauncherContent(vm: LauncherViewModel) {
             onFoldHomeIntoDock = vm::foldHomeIntoDock,
             onMoveHomeToDock = vm::moveHomeToDock,
             onDockBounds = { dockBounds = it },
-            externalDragPoint = drawerDrag?.position,
+            externalDragPoint = { if (drawerDragApp != null) drawerDragPos else null },
             onExternalDropCell = { externalDropCell = it },
             onOpenDrawer = { openDrawer() },
             onOpenFolder = { item -> folderTargetId = item.id },
             onDropItem = vm::dropHomeItem,
-            onLongPressItem = { item -> itemMenuId = item.id },
-            onLongPressEmpty = { homeMenuOpen = true },
+            onLongPressItem = { item ->
+                buzz()
+                itemMenuId = item.id
+            },
+            onLongPressEmpty = {
+                buzz()
+                homeMenuOpen = true
+            },
             onDoubleTapEmpty = { if (settings.doubleTapLock) lockScreen() },
             onRemoveItem = { id ->
                 if (!vm.refuseWhenLocked()) {
@@ -447,7 +505,9 @@ private fun LauncherContent(vm: LauncherViewModel) {
             modifier = Modifier.feedSlideToClose(
                 enabled = feedOpen,
                 onProgress = { progress -> feedDrag.value = progress },
-                onSettle = { close -> settleFeed(feedDrag.value ?: feedAnim.value, open = !close) },
+                onSettle = { close, velocityX ->
+                    settleFeed(feedDrag.value ?: feedAnim.value, open = !close, velocityX = velocityX)
+                },
             ),
         )
 
@@ -497,7 +557,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
         }
 
         // Drawn while any of it is on screen; its position is the only state involved.
-        if (drawer.fraction > 0.002f) {
+        if (drawerShown) {
             Box(
                 // Fading keeps the tiles in place, so a drag that started on one keeps reporting
                 // positions that line up with the desktop behind it.
@@ -520,20 +580,26 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onAddTab = { name -> vm.addTab(name, select = true) },
                     onOpenSettings = { openOverlay(Overlay.SETTINGS, fromSettings = false) },
                     onLaunch = { entry -> launch(entry) },
-                    onLongPressApp = { app -> appSheetTarget = app },
+                    onLongPressApp = { app ->
+                        buzz()
+                        appSheetTarget = app
+                    },
                     onDragStart = { app, position ->
                         appSheetTarget = null
-                        if (!homeLocked) drawerDrag = DrawerDrag(app, position)
+                        if (!homeLocked) {
+                            drawerDragPos = position
+                            drawerDragApp = app
+                        }
                     },
-                    onDragMove = { position -> drawerDrag = drawerDrag?.copy(position = position) },
+                    onDragMove = { position -> drawerDragPos = position },
                     onDragEnd = { app ->
                         val cell = externalDropCell
-                        drawerDrag = null
+                        drawerDragApp = null
                         if (cell != null) {
                             vm.dropAppFromDrawer(app, currentPage, cell.first, cell.second) { drawer.close() }
                         }
                     },
-                    onDragCancel = { drawerDrag = null },
+                    onDragCancel = { drawerDragApp = null },
                     // A pull carries the drawer one pixel for one pixel of finger, from wherever
                     // it already is, and letting go settles it from there.
                     onPullDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
@@ -543,19 +609,19 @@ private fun LauncherContent(vm: LauncherViewModel) {
             }
         }
 
-        drawerDrag?.let { drag ->
+        drawerDragApp?.let { app ->
             Box(
                 Modifier
                     .offset {
                         IntOffset(
-                            (drag.position.x - ghostHalfPx).roundToInt(),
-                            (drag.position.y - ghostHalfPx).roundToInt(),
+                            (drawerDragPos.x - ghostHalfPx).roundToInt(),
+                            (drawerDragPos.y - ghostHalfPx).roundToInt(),
                         )
                     }
                     .size(56.dp)
                     .zIndex(20f),
             ) {
-                AppIcon(drag.app, Modifier.fillMaxSize())
+                AppIcon(app, Modifier.fillMaxSize())
             }
         }
 
@@ -622,7 +688,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
-                    onLongPressApp = { app -> folderAppMenu = app },
+                    onLongPressApp = { app ->
+                        buzz()
+                        folderAppMenu = app
+                    },
                     onSetSmart = { smart ->
                         // Loom closes the folder when cover mode changes, so the new look shows.
                         folderTargetId = null
@@ -646,7 +715,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
-                    onLongPressApp = { app -> folderAppMenu = app },
+                    onLongPressApp = { app ->
+                        buzz()
+                        folderAppMenu = app
+                    },
                     onSetSmart = { smart ->
                         dockFolderId = null
                         vm.updateDockFolder(id) { folder -> folder.copy(smart = smart) }
@@ -809,7 +881,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 pageCount = pageCount,
                 onAddPage = {
                     homeMenuOpen = false
-                    vm.addPage { page -> currentPage = page }
+                    vm.addPage { page -> pendingPage = page }
                 },
                 onAddWidget = {
                     homeMenuOpen = false
@@ -878,7 +950,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 },
                 onAddToHome = {
                     appSheetTarget = null
-                    vm.addToHome(target, currentPage) { page -> currentPage = page }
+                    vm.addToHome(target, currentPage) { page -> pendingPage = page }
                 },
                 onToggleDock = {
                     appSheetTarget = null

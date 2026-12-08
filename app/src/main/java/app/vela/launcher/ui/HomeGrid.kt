@@ -9,6 +9,19 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.Animatable
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.ContentScale
@@ -96,8 +109,11 @@ fun HomeGrid(
     onRemoveItem: (String) -> Unit,
     modifier: Modifier = Modifier,
     widget: @Composable (HomeItem) -> Unit,
-    /** A shortcut dragged in from the drawer, in window coordinates; null when nothing is dragged. */
-    dragPoint: Offset? = null,
+    /**
+     * Where an icon carried in from the drawer or dock is, in window coordinates, or null. Read
+     * as a function so following the finger never recomposes the page.
+     */
+    dragPoint: () -> Offset? = { null },
     onDragCell: (Pair<Int, Int>?) -> Unit = {},
     /** The dock's top edge in window coordinates; a tile carried below it is dropped there. */
     dockTop: Float? = null,
@@ -116,18 +132,14 @@ fun HomeGrid(
     val removeItem by rememberUpdatedState(onRemoveItem)
     val openFolder by rememberUpdatedState(onOpenFolder)
     val dragCell by rememberUpdatedState(onDragCell)
+    val carriedPoint by rememberUpdatedState(dragPoint)
     val dragDockTop by rememberUpdatedState(dockTop)
     val dropOnDock by rememberUpdatedState(onDropOnDock)
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
 
     BoxWithConstraints(modifier.onGloballyPositioned { gridOrigin = it.positionInRoot() }) {
         val density = LocalDensity.current
-        val iconSize = when {
-            columns >= 7 -> 36.dp
-            columns == 6 -> 40.dp
-            columns == 5 -> 46.dp
-            else -> 54.dp
-        }
+        val iconSize = homeIconSize(columns)
         val cellWidth = (maxWidth - CellGap * (columns - 1)) / columns
         // The grid owns the whole desktop, like Loom's workspace: every row gets an equal share of
         // the height rather than stopping short and leaving empty space to expand into.
@@ -145,6 +157,11 @@ fun HomeGrid(
         var dragDy by remember { mutableFloatStateOf(0f) }
         // Where the finger is inside the dragged tile, so a drop past the grid can be placed too.
         var dragPointer by remember { mutableStateOf<Offset?>(null) }
+        // Each tile's drawn position. Tiles glide to their cell rather than jump: after a drop, a
+        // grid change or another tile's fold. [homes] is each tile's saved cell as last laid out.
+        val scope = rememberCoroutineScope()
+        val positions = remember { HashMap<String, Animatable<Offset, AnimationVector2D>>() }
+        val homes = remember { HashMap<String, Offset>() }
 
         fun cellFor(x: Float, y: Float, spanCols: Int, spanRows: Int): Pair<Int, Int> {
             val col = (x / stepX).roundToInt().coerceIn(0, maxOf(0, columns - spanCols))
@@ -172,6 +189,21 @@ fun HomeGrid(
             return hypot(cx - trashCenterX, cy - trashCenterY) <= trashRadiusPx
         }
 
+        /**
+         * Glides a dropped tile from where the finger left it to [target]. If the saved layout
+         * hasn't moved it there shortly after (a refused drop), it glides back to its own cell.
+         */
+        fun glide(id: String, from: Offset, target: Offset) {
+            val position = positions[id] ?: return
+            // Started at once, so the tile is at the finger in the same frame the drag ends.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                position.snapTo(from)
+                position.animateTo(target, TileSpring)
+                delay(DropConfirmMillis)
+                homes[id]?.let { home -> if (home != position.value) position.animateTo(home, TileSpring) }
+            }
+        }
+
         fun finishDrag(item: HomeItem) {
             val dropX = item.col * stepX + dragDx
             val dropY = item.row * stepY + dragDy
@@ -193,20 +225,28 @@ fun HomeGrid(
             if (removed) {
                 removeItem(item.id)
             } else if (col != item.col || row != item.row) {
+                glide(item.id, Offset(dropX, dropY), Offset(col * stepX, row * stepY))
                 dropItem(item.id, col, row)
+            } else {
+                glide(item.id, Offset(dropX, dropY), Offset(item.col * stepX, item.row * stepY))
             }
         }
 
         // Where a shortcut dragged in from the drawer would land, if the pointer is over the grid.
-        val externalCell = dragPoint?.let { point ->
-            val local = point - gridOrigin
-            if (local.x in 0f..gridWidthPx && local.y in 0f..gridHeightPx) {
-                cellFor(local.x, local.y, 1, 1)
-            } else {
-                null
+        // Changes only when the finger crosses into another cell, so the highlight redraws then.
+        val externalCell by remember(stepX, stepY, gridWidthPx, gridHeightPx, columns, rows) {
+            derivedStateOf {
+                carriedPoint()?.let { point ->
+                    val local = point - gridOrigin
+                    if (local.x in 0f..gridWidthPx && local.y in 0f..gridHeightPx) {
+                        cellFor(local.x, local.y, 1, 1)
+                    } else {
+                        null
+                    }
+                }
             }
         }
-        SideEffect { dragCell(externalCell) }
+        LaunchedEffect(Unit) { snapshotFlow { externalCell }.collect { dragCell(it) } }
 
         // Anything not covered by a tile: long-press for the desktop menu, double-tap to lock.
         Box(
@@ -234,15 +274,18 @@ fun HomeGrid(
         }
 
         val draggedItem = items.firstOrNull { it.id == dragId }
-        val dragX = draggedItem?.let { it.col * stepX + dragDx }
-        val dragY = draggedItem?.let { it.row * stepY + dragDy }
-        val dragBlock = if (draggedItem != null && dragX != null && dragY != null) {
-            cellFor(dragX, dragY, draggedItem.spanCols, draggedItem.spanRows)
-        } else {
-            null
+        // Worked out from the finger as derived values: the grid redraws only when the landing
+        // cell or the bin's state changes, not on every pixel of the drag.
+        val dragBlock by remember(draggedItem, stepX, stepY, columns, rows) {
+            derivedStateOf {
+                draggedItem?.let { cellFor(it.col * stepX + dragDx, it.row * stepY + dragDy, it.spanCols, it.spanRows) }
+            }
         }
-        val trashActive = draggedItem != null && dragX != null && dragY != null &&
-            overTrash(draggedItem, dragX, dragY)
+        val trashActive by remember(draggedItem, stepX, stepY, trashCenterX, trashCenterY) {
+            derivedStateOf {
+                draggedItem != null && overTrash(draggedItem, draggedItem.col * stepX + dragDx, draggedItem.row * stepY + dragDy)
+            }
+        }
 
         if (draggedItem != null) {
             // A faint outline of every cell, and a slightly stronger block where the tile will land.
@@ -309,15 +352,35 @@ fun HomeGrid(
 
         items.forEach { item ->
             val isDragging = dragId == item.id
-            val x = item.col * stepX + if (isDragging) dragDx else 0f
-            val y = item.row * stepY + if (isDragging) dragDy else 0f
             val width = with(density) { (columnPx * item.spanCols + gapPx * (item.spanCols - 1)).toDp() }
             val height = with(density) { (rowPx * item.spanRows + gapPx * (item.spanRows - 1)).toDp() }
 
             key(item.id) {
+                val home = Offset(item.col * stepX, item.row * stepY)
+                val position = remember { Animatable(home, Offset.VectorConverter) }
+                DisposableEffect(item.id) {
+                    positions[item.id] = position
+                    onDispose {
+                        positions.remove(item.id)
+                        homes.remove(item.id)
+                    }
+                }
+                SideEffect { homes[item.id] = home }
+                // A tile whose saved cell changed (a drop, a grid change) glides there.
+                LaunchedEffect(home) {
+                    if (dragId != item.id) position.animateTo(home, TileSpring)
+                }
                 Box(
                     Modifier
-                        .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                        // Read while laying out only: following the finger never recomposes.
+                        .offset {
+                            val at = if (dragId == item.id) {
+                                Offset(home.x + dragDx, home.y + dragDy)
+                            } else {
+                                position.value
+                            }
+                            IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                        }
                         .size(width, height)
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer {
@@ -401,6 +464,20 @@ fun HomeGrid(
         }
     }
 }
+
+/** The home screen's icon size for a grid this many columns wide; the dock uses it too. */
+internal fun homeIconSize(columns: Int): Dp = when {
+    columns >= 7 -> 36.dp
+    columns == 6 -> 40.dp
+    columns == 5 -> 46.dp
+    else -> 54.dp
+}
+
+/** How tiles glide into place: quick, with no bounce past the cell. */
+private val TileSpring = spring<Offset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** How long a dropped tile waits for the saved layout before gliding back to its own cell. */
+private const val DropConfirmMillis = 700L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

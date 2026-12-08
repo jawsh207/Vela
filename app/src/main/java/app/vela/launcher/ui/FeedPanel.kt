@@ -10,6 +10,10 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.derivedStateOf
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
 import android.content.Context
@@ -108,7 +112,8 @@ private enum class FeedFilter { ALL, UNREAD, STARRED }
 /** The feed panel: the widget and Coming up card at the top, then stories grouped by day. */
 @Composable
 fun FeedPanel(
-    fraction: Float,
+    /** How far the feed is in, 0 to 1; read only while drawing, so sliding never recomposes it. */
+    fraction: () -> Float,
     agenda: List<AgendaItem>,
     hasCalendar: Boolean,
     feedState: FeedState,
@@ -127,7 +132,8 @@ fun FeedPanel(
     onSetRead: (id: String, read: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (fraction <= 0.002f) return
+    val shown by remember { derivedStateOf { fraction() > 0.002f } }
+    if (!shown) return
 
     val bottomInset = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
     val context = LocalContext.current
@@ -179,7 +185,7 @@ fun FeedPanel(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationX = -size.width * (1f - fraction.coerceIn(0f, 1f))
+                    translationX = -size.width * (1f - fraction().coerceIn(0f, 1f))
                 },
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -288,7 +294,17 @@ fun FeedPanel(
                             }
                         }
 
-                        items(rows) { row ->
+                        // Keys keep each story's place (and its picture) when the list refreshes.
+                        items(
+                            rows,
+                            key = { row ->
+                                when (row) {
+                                    is FeedRow.Day -> "day:${row.label}"
+                                    is FeedRow.Article -> "story:${row.item.id}"
+                                }
+                            },
+                            contentType = { row -> if (row is FeedRow.Day) 0 else 1 },
+                        ) { row ->
                             when (row) {
                                 is FeedRow.Day -> Text(
                                     text = row.label,
@@ -673,13 +689,26 @@ private fun FeedImage(url: String?, modifier: Modifier) {
     LaunchedEffect(url) {
         if (bitmap == null) bitmap = RemoteImages.load(url)
     }
-    val image = bitmap ?: return
-    Image(
-        bitmap = image,
-        contentDescription = null,
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        contentScale = ContentScale.Crop,
+    // The space is held from the start and the picture fades into it, so text beside or under a
+    // picture never jumps when it arrives. A picture already in memory shows at once.
+    val alreadyLoaded = remember(url) { bitmap != null }
+    val shown by animateFloatAsState(
+        targetValue = if (bitmap != null) 1f else 0f,
+        animationSpec = if (alreadyLoaded) snap() else tween(220),
+        label = "feedImage",
     )
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        bitmap?.let { image ->
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = shown },
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -4,7 +4,13 @@
  */
 package app.vela.launcher
 
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.os.PatternMatcher
 import app.vela.launcher.data.AppRepository
 import app.vela.launcher.data.Prefs
 import app.vela.launcher.feed.AgendaStore
@@ -42,9 +48,34 @@ class Graph private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     init {
+        IconShapes.refreshSystemMask(context)
         scope.launch {
             prefs.settings.map { it.iconShape }.distinctUntilChanged().collect { IconShapes.select(it) }
         }
+        // Wallpaper & style applies its shape as an overlay on Android's own resources; Android
+        // says so with this broadcast, as Loom listens for. A configuration change can carry the
+        // new resources too, so both re-read the mask.
+        val overlays = IntentFilter("android.intent.action.OVERLAY_CHANGED").apply {
+            addDataScheme("package")
+            addDataSchemeSpecificPart("android", PatternMatcher.PATTERN_LITERAL)
+        }
+        runCatching {
+            context.registerReceiver(
+                object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) = IconShapes.refreshSystemMask(context)
+                },
+                overlays,
+                Context.RECEIVER_NOT_EXPORTED,
+            )
+        }
+        context.registerComponentCallbacks(
+            object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) = IconShapes.refreshSystemMask(context)
+
+                @Deprecated("Required by the interface; nothing to free.")
+                override fun onLowMemory() = Unit
+            },
+        )
     }
 
     private val marksMoved = Mutex()

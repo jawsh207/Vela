@@ -1,19 +1,21 @@
 /**
- * Icon shapes, chosen the way Loom's are: in the system's Wallpaper & style.
+ * Icon shapes, following Wallpaper & style the way Loom does.
  *
- * Since Android 16 the shape picker in Wallpaper & style no longer changes a system-wide mask; it
- * asks the home app which shapes it offers and tells it which one was picked (see
- * [app.vela.launcher.LauncherCustomizationProvider]). Vela offers the same five shapes as the
- * phone's own launcher, so the picker shows the same choices, and draws every icon, folder and
- * lettered fallback in the picked one. With no pick yet, the system's own mask is used, which is
- * what older Android versions set from the same picker.
+ * The shape comes from one of two places, the same two Loom reads. If Wallpaper & style has told
+ * Vela of a pick through its provider ([app.vela.launcher.LauncherCustomizationProvider], used by
+ * newer versions of the picker), that shape is used. Otherwise the shape is the system's icon mask
+ * read through Vela's own resources, because the picker applies its choice as a theme overlay on
+ * Android's resources, and only an app's own resources see that overlay (the system-wide copy that
+ * AdaptiveIconDrawable reads does not). The mask is read again whenever Android reports an overlay
+ * change, the configuration changes, or the home screen comes back, so a new pick shows at once.
  *
- * The shape outlines are the platform launcher's (AOSP Launcher3, Apache 2.0; see NOTICE), drawn
- * in a 100 x 100 box. They are data the picker compares against, so they must match exactly.
+ * The five shape outlines Vela offers the picker are the platform launcher's (AOSP Launcher3,
+ * Apache 2.0; see NOTICE), drawn in a 100 x 100 box. The picker compares them, so they must match.
  */
 package app.vela.launcher.ui
 
-import android.graphics.drawable.AdaptiveIconDrawable
+import android.content.Context
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,7 @@ import app.vela.launcher.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * One shape the picker can choose: its [key] (what the picker stores), its name, its outline in a
@@ -65,29 +68,59 @@ object IconShapes {
         IconShapeOption("arch", R.string.shape_arch, "M50 0C77.614 0 100 22.386 100 50C100 85.471 100 86.476 99.9 87.321 99.116 93.916 93.916 99.116 87.321 99.9 86.476 100 85.471 100 83.46 100H16.54C14.529 100 13.524 100 12.679 99.9 6.084 99.116 .884 93.916 .1 87.321 0 86.476 0 85.471 0 83.46L0 50C0 22.386 22.386 0 50 0Z", folderRadiusRatio = 1 / 4f),
     )
 
-    private val selected = MutableStateFlow<IconShapeOption?>(null)
+    private val state = MutableStateFlow(IconShapeState(picked = null, systemMask = ""))
 
-    /** The picked shape, or null to follow the system's mask. */
-    val current: StateFlow<IconShapeOption?> = selected.asStateFlow()
+    /** The shape in use right now. */
+    val current: StateFlow<IconShapeState> = state.asStateFlow()
 
-    /** Uses the shape with [key]; an empty or unknown key goes back to the system's mask. */
+    /** Uses the picked shape with [key]; an empty or unknown key follows the system's mask. */
     fun select(key: String?) {
-        selected.value = options.firstOrNull { it.key == key }
+        state.update { it.copy(picked = options.firstOrNull { option -> option.key == key }) }
     }
 
-    /** The outline icons are drawn in right now, in the 100 x 100 box; null when none is known. */
-    fun currentPath(): android.graphics.Path? =
-        current.value?.androidPath ?: runCatching { AdaptiveIconDrawable(null, null).iconMask }.getOrNull()
+    /**
+     * Reads the system's icon mask again through [context]'s own resources, which carry the theme
+     * overlay Wallpaper & style applies. Cheap when nothing changed.
+     */
+    fun refreshSystemMask(context: Context) {
+        val mask = if (CONFIG_ICON_MASK == 0) {
+            ""
+        } else {
+            runCatching { context.applicationContext.resources.getString(CONFIG_ICON_MASK) }.getOrDefault("")
+        }
+        state.update { it.copy(systemMask = mask) }
+    }
+
+    /** The outline icons are drawn in right now, in the 100 x 100 box; null draws them as they are. */
+    fun currentPath(): android.graphics.Path? = current.value.androidPath
+
+    private val CONFIG_ICON_MASK: Int =
+        Resources.getSystem().getIdentifier("config_icon_mask", "string", "android")
 }
 
-/** The icon shape as a Compose shape: the picked one, else the system's mask, else a circle. */
+/**
+ * The icon shape in use: the one picked through Vela's provider, or else the system's mask as
+ * the theme overlay sets it. Equal states draw the same shape, so a repeat read changes nothing.
+ */
+data class IconShapeState(val picked: IconShapeOption?, val systemMask: String) {
+    /** The outline's path data, in a 100 x 100 box; empty when neither is known. */
+    val pathData: String get() = picked?.pathData ?: systemMask
+
+    /** How round folders are: the picked shape's pairing, or a circle as the platform does. */
+    val folderRadiusRatio: Float get() = picked?.folderRadiusRatio ?: 1f
+
+    /** The outline as an Android path; null when there is none or it can't be read. */
+    val androidPath: android.graphics.Path? by lazy {
+        pathData.takeIf { it.isNotBlank() }?.let { runCatching { PathParser.createPathFromPathData(it) }.getOrNull() }
+    }
+}
+
+/** The icon shape as a Compose shape: the one in use, or a circle when none is known. */
 @Composable
 fun rememberSystemIconShape(): Shape {
-    val option by IconShapes.current.collectAsState()
-    return remember(option) {
-        val path = (option?.androidPath ?: runCatching { AdaptiveIconDrawable(null, null).iconMask }.getOrNull())
-            ?.asComposePath()
-            ?.takeIf { !it.isEmpty }
+    val shape by IconShapes.current.collectAsState()
+    return remember(shape) {
+        val path = shape.androidPath?.asComposePath()?.takeIf { !it.isEmpty }
         if (path == null) CircleShape else MaskShape(path)
     }
 }
@@ -98,8 +131,8 @@ fun rememberSystemIconShape(): Shape {
  */
 @Composable
 fun rememberFolderShape(): Shape {
-    val option by IconShapes.current.collectAsState()
-    val ratio = option?.folderRadiusRatio ?: 1f
+    val shape by IconShapes.current.collectAsState()
+    val ratio = shape.folderRadiusRatio
     return remember(ratio) { if (ratio >= 1f) CircleShape else RoundedCornerShape(percent = (ratio * 50).toInt()) }
 }
 

@@ -2,13 +2,15 @@
  * The classic long-press menu: a small card that opens right beside the icon that was held, the
  * way the platform launcher's (and Loom's) menus do, instead of a sheet from the bottom.
  *
- * The card sits above the finger when there's room and below it otherwise, never off screen. An
- * app's own shortcuts ("New message", "New note") come first, then its actions. A tap outside
- * closes it, and picking the icon up to drag it closes it too (the screen does that).
+ * The card sits above the finger when there's room and below it otherwise, never off screen, and
+ * stays where it opened. An app's own shortcuts ("New message", "New note") come first, then its
+ * actions. Any touch outside closes it at once, and picking the icon up to drag it closes it too
+ * (the screen does that).
  */
 package app.vela.launcher.ui
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -37,12 +39,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,18 +74,30 @@ fun AnchoredPopup(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val scale by animateFloatAsState(if (shown) 1f else 0.85f, spring(dampingRatio = 0.8f), label = "popup")
+    // Where the menu opened. Later touches move the screen's idea of "the last touch", and the
+    // menu must not follow them.
+    val pinned = remember { anchor }
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        grow.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+    }
+    var cardBounds by remember { mutableStateOf(Rect.Zero) }
+    val currentDismiss by rememberUpdatedState(onDismiss)
 
     Box(
         Modifier
             .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
+            // A finger going down anywhere outside the card closes it straight away, whether it
+            // then taps, drags or holds; the touch itself goes no further.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (!cardBounds.contains(down.position)) {
+                        down.consume()
+                        currentDismiss()
+                    }
+                }
+            },
     ) {
         Layout(
             content = {
@@ -86,18 +108,16 @@ fun AnchoredPopup(
                     shadowElevation = 8.dp,
                     modifier = Modifier
                         .width(260.dp)
+                        .onGloballyPositioned { cardBounds = it.boundsInParent() }
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = scale
+                            // Read in the drawing step only, so the opening animation never
+                            // re-measures or recomposes the menu.
+                            val t = grow.value
+                            scaleX = 0.88f + 0.12f * t
+                            scaleY = 0.88f + 0.12f * t
+                            alpha = t.coerceIn(0f, 1f)
                             transformOrigin = TransformOrigin.Center
-                        }
-                        // Taps inside the card stay in the card.
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
+                        },
                 ) {
                     Column(
                         Modifier
@@ -113,7 +133,7 @@ fun AnchoredPopup(
             val margin = 12.dp.roundToPx()
             // Clear of the finger and the icon under it.
             val gap = 44.dp.roundToPx()
-            val point = anchor ?: Offset(constraints.maxWidth / 2f, constraints.maxHeight / 2f)
+            val point = pinned ?: Offset(constraints.maxWidth / 2f, constraints.maxHeight / 2f)
             val x = (point.x.roundToInt() - card.width / 2)
                 .coerceIn(margin, (constraints.maxWidth - card.width - margin).coerceAtLeast(margin))
             val fitsAbove = point.y - gap - card.height >= margin
