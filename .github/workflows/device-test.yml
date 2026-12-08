@@ -40,14 +40,10 @@ jobs:
           yes | "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
-      # The published release (R8, signed by Build Release) is what people install.
-      - name: Download the latest release APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build the debug APK
         run: |
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir rel
-          cp rel/*.apk vela-test.apk
-          ls -l rel
+          ./gradlew --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/*.apk vela-test.apk
 
       - name: Enable KVM
         run: |
@@ -89,7 +85,7 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p out
-          bash scripts/devtest-shapes.sh out 2>&1 | tee out/devtest.log
+          bash scripts/devtest-home-prompt.sh out 2>&1 | tee out/devtest.log
 
       - name: Publish results to ci-devtest branch
         if: always()
