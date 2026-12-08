@@ -57,7 +57,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -148,6 +147,12 @@ private fun LauncherContent(vm: LauncherViewModel) {
     var dockFolderId by remember { mutableStateOf<String?>(null) }
     var itemMenuId by remember { mutableStateOf<String?>(null) }
     var homeMenuOpen by remember { mutableStateOf(false) }
+    // An app long-pressed inside an open folder, and the dialogs a menu can open.
+    var folderAppMenu by remember { mutableStateOf<AppEntry?>(null) }
+    var tabsFor by remember { mutableStateOf<AppEntry?>(null) }
+    var movePageFor by remember { mutableStateOf<String?>(null) }
+    var resizeFor by remember { mutableStateOf<String?>(null) }
+    var renameFolderFor by remember { mutableStateOf<String?>(null) }
     var promptDismissed by remember { mutableStateOf(false) }
     var notificationAccess by remember { mutableStateOf(VelaNotificationListener.isEnabled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
@@ -179,7 +184,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
 
     // A long-pressed app's shortcuts, for its menu.
     val tileMenuApp = itemMenuId?.let { id -> layout.homeItems.firstOrNull { it.id == id }?.appKey?.let(appsByKey::get) }
-    val menuApp = appSheetTarget ?: tileMenuApp
+    val dockMenuApp = dockSheetTarget?.let { slot ->
+        slot.appKey?.let(appsByKey::get) ?: slot.folder?.takeIf { it.smart }?.appKeys?.firstOrNull()?.let(appsByKey::get)
+    }
+    val menuApp = appSheetTarget ?: tileMenuApp ?: dockMenuApp ?: folderAppMenu
     LaunchedEffect(menuApp) { menuShortcuts = menuApp?.let { vm.shortcuts(it) }.orEmpty() }
 
     // ---- window behaviour --------------------------------------------------------------------
@@ -272,6 +280,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 overlayReturnsToSettings = false
             }
             renamingApp != null -> renamingApp = null
+            folderAppMenu != null -> folderAppMenu = null
             folderTargetId != null -> folderTargetId = null
             dockFolderId != null -> dockFolderId = null
             itemMenuId != null -> itemMenuId = null
@@ -303,6 +312,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
     BackHandler(
         enabled = overlay != Overlay.NONE || folderTargetId != null || dockFolderId != null ||
             itemMenuId != null || homeMenuOpen || appSheetTarget != null || dockSheetTarget != null ||
+            folderAppMenu != null ||
             renamingApp != null || widgetPickerTarget != null || drawer.isOpen || feedOpen ||
             readerArticle != null,
     ) { closeEverything() }
@@ -378,6 +388,11 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 }
             },
             onLaunchShortcut = { item -> vm.launchPinned(item, launchSource()) },
+            // Picking an icon up to move it closes its menu, as in other launchers.
+            onDragBegan = {
+                itemMenuId = null
+                dockSheetTarget = null
+            },
             shortcutIcon = { item -> shortcutIcons[item.id] },
             widget = { item ->
                 if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -506,7 +521,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onOpenSettings = { openOverlay(Overlay.SETTINGS, fromSettings = false) },
                     onLaunch = { entry -> launch(entry) },
                     onLongPressApp = { app -> appSheetTarget = app },
-                    onDragStart = { app, position -> if (!homeLocked) drawerDrag = DrawerDrag(app, position) },
+                    onDragStart = { app, position ->
+                        appSheetTarget = null
+                        if (!homeLocked) drawerDrag = DrawerDrag(app, position)
+                    },
                     onDragMove = { position -> drawerDrag = drawerDrag?.copy(position = position) },
                     onDragEnd = { app ->
                         val cell = externalDropCell
@@ -599,22 +617,18 @@ private fun LauncherContent(vm: LauncherViewModel) {
 
         folderTargetId?.let { id ->
             layout.homeItems.firstOrNull { it.id == id }?.folder?.let { model ->
-                FolderSheet(
+                FolderCard(
                     folderId = id,
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
+                    onLongPressApp = { app -> folderAppMenu = app },
                     onSetSmart = { smart ->
                         // Loom closes the folder when cover mode changes, so the new look shows.
                         folderTargetId = null
                         vm.setHomeFolderSmart(id, smart)
                     },
                     onRename = { name -> vm.renameHomeFolder(id, name) },
-                    onRemoveApp = { key ->
-                        // The last app takes the folder with it, so the sheet goes too.
-                        if (!homeLocked && model.appKeys.size <= 1) folderTargetId = null
-                        vm.removeAppFromHomeFolder(id, key)
-                    },
                     onDeleteFolder = {
                         if (!homeLocked) folderTargetId = null
                         vm.removeHomeItem(id)
@@ -627,20 +641,17 @@ private fun LauncherContent(vm: LauncherViewModel) {
         dockFolderId?.let { id ->
             layout.dockSlots.firstOrNull { it.id == id }?.folder?.let { model ->
                 val dockIndex = layout.dockSlots.indexOfFirst { it.id == id }
-                FolderSheet(
+                FolderCard(
                     folderId = id,
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
+                    onLongPressApp = { app -> folderAppMenu = app },
                     onSetSmart = { smart ->
                         dockFolderId = null
                         vm.updateDockFolder(id) { folder -> folder.copy(smart = smart) }
                     },
                     onRename = { name -> vm.updateDockFolder(id) { folder -> folder.copy(name = name) } },
-                    onRemoveApp = { key ->
-                        if (model.appKeys.size <= 1) dockFolderId = null
-                        vm.removeFromDock(key)
-                    },
                     onDeleteFolder = {
                         dockFolderId = null
                         vm.removeDockFolder(id)
@@ -666,6 +677,40 @@ private fun LauncherContent(vm: LauncherViewModel) {
             }
         }
 
+        folderAppMenu?.let { app ->
+            FolderAppMenu(
+                anchor = lastTouch,
+                shortcuts = menuShortcuts,
+                onShortcut = { shortcut ->
+                    folderAppMenu = null
+                    launchShortcut(context, shortcut, launchSource())
+                },
+                onAppInfo = {
+                    folderAppMenu = null
+                    openAppInfo(context, app)
+                },
+                onRemoveFromFolder = {
+                    folderAppMenu = null
+                    val homeFolder = folderTargetId
+                    val dockFolder = dockFolderId
+                    when {
+                        homeFolder != null -> {
+                            // The last app takes the folder with it, so the card goes too.
+                            val size = layout.homeItems.firstOrNull { it.id == homeFolder }?.folder?.appKeys?.size ?: 0
+                            if (!homeLocked && size <= 1) folderTargetId = null
+                            vm.removeAppFromHomeFolder(homeFolder, app.key)
+                        }
+                        dockFolder != null -> {
+                            val size = layout.dockSlots.firstOrNull { it.id == dockFolder }?.folder?.appKeys?.size ?: 0
+                            if (size <= 1) dockFolderId = null
+                            vm.removeFromDock(app.key)
+                        }
+                    }
+                },
+                onDismiss = { folderAppMenu = null },
+            )
+        }
+
         itemMenuId?.let { id -> layout.homeItems.firstOrNull { it.id == id } }?.let { item ->
             val app = item.appKey?.let { appsByKey[it] }
             val placeholderInfo = if (item.kind == HomeItemKind.WIDGET && item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -673,26 +718,41 @@ private fun LauncherContent(vm: LauncherViewModel) {
             } else {
                 null
             }
-            HomeItemSheet(
+            HomeItemMenu(
+                anchor = lastTouch,
                 item = item,
-                app = app,
-                grid = grid,
-                onOpen = {
+                hasApp = app != null,
+                shortcuts = menuShortcuts,
+                pageCount = pageCount,
+                onShortcut = { shortcut ->
                     itemMenuId = null
-                    when (item.kind) {
-                        HomeItemKind.APP -> app?.let { launch(it) }
-                        HomeItemKind.SHORTCUT -> vm.launchPinned(item, null)
-                        HomeItemKind.FOLDER -> folderTargetId = item.id
-                        HomeItemKind.WIDGET -> Unit
-                    }
+                    launchShortcut(context, shortcut, launchSource())
                 },
                 onOpenFolder = {
                     itemMenuId = null
                     folderTargetId = item.id
                 },
-                onSetSmart = { smart ->
+                onRenameFolder = {
                     itemMenuId = null
-                    vm.setHomeFolderSmart(item.id, smart)
+                    renameFolderFor = item.id
+                },
+                onSetCover = { cover ->
+                    itemMenuId = null
+                    vm.setHomeFolderSmart(item.id, cover)
+                },
+                onResize = {
+                    itemMenuId = null
+                    resizeFor = item.id
+                },
+                onSetUpWidget = placeholderInfo?.let { info ->
+                    {
+                        itemMenuId = null
+                        binder.bind(info, WidgetTarget.Placeholder(item.id))
+                    }
+                },
+                onMovePage = {
+                    itemMenuId = null
+                    movePageFor = item.id
                 },
                 onAppInfo = {
                     itemMenuId = null
@@ -705,29 +765,45 @@ private fun LauncherContent(vm: LauncherViewModel) {
                         vm.removeHomeItem(item.id)
                     }
                 },
-                onResize = { cols, rows -> vm.resizeWidget(item.id, cols, rows) },
-                onSetUpWidget = placeholderInfo?.let { info ->
-                    {
-                        itemMenuId = null
-                        binder.bind(info, WidgetTarget.Placeholder(item.id))
-                    }
-                },
-                shortcuts = menuShortcuts,
-                onShortcut = { shortcut ->
-                    itemMenuId = null
-                    launchShortcut(context, shortcut, launchSource())
-                },
-                pageCount = pageCount,
-                onMoveToPage = { destination ->
-                    itemMenuId = null
-                    vm.moveItemToPage(item.id, destination)
-                },
                 onDismiss = { itemMenuId = null },
             )
         }
 
+        movePageFor?.let { id ->
+            MovePageDialog(
+                pageCount = pageCount,
+                current = layout.homeItems.firstOrNull { it.id == id }?.page ?: currentPage,
+                onPick = { page ->
+                    movePageFor = null
+                    vm.moveItemToPage(id, page)
+                },
+                onDismiss = { movePageFor = null },
+            )
+        }
+
+        resizeFor?.let { id -> layout.homeItems.firstOrNull { it.id == id } }?.let { item ->
+            WidgetSizeDialog(
+                item = item,
+                grid = grid,
+                onResize = { cols, rows -> vm.resizeWidget(item.id, cols, rows) },
+                onDismiss = { resizeFor = null },
+            )
+        }
+
+        renameFolderFor?.let { id -> layout.homeItems.firstOrNull { it.id == id }?.folder }?.let { folder ->
+            NameFolderDialog(
+                initial = folder.name,
+                onSave = { name ->
+                    renameFolderFor?.let { vm.renameHomeFolder(it, name) }
+                    renameFolderFor = null
+                },
+                onDismiss = { renameFolderFor = null },
+            )
+        }
+
         if (homeMenuOpen) {
-            HomeEmptySheet(
+            HomeMenu(
+                anchor = lastTouch,
                 locked = homeLocked,
                 lockEnabled = settings.homeLock,
                 pageCount = pageCount,
@@ -790,18 +866,16 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 item.appKey == target.key || item.folder?.appKeys?.contains(target.key) == true
             }
             val inDock = target.key in dockAppKeys(layout.dockSlots)
-            AppActionSheet(
-                entry = target,
-                tabs = layout.tabs,
-                isOnHome = onHome,
-                isHidden = target.key in layout.hiddenKeys,
-                isOnDock = inDock,
+            DrawerAppMenu(
+                anchor = lastTouch,
                 shortcuts = menuShortcuts,
+                isOnHome = onHome,
+                isOnDock = inDock,
+                isHidden = target.key in layout.hiddenKeys,
                 onShortcut = { shortcut ->
                     appSheetTarget = null
                     launchShortcut(context, shortcut, launchSource())
                 },
-                onToggleTab = { tabId -> vm.toggleTab(tabId, target.tabKey) },
                 onAddToHome = {
                     appSheetTarget = null
                     vm.addToHome(target, currentPage) { page -> currentPage = page }
@@ -809,6 +883,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 onToggleDock = {
                     appSheetTarget = null
                     vm.toggleDock(target)
+                },
+                onTabs = {
+                    appSheetTarget = null
+                    tabsFor = target
                 },
                 onRename = {
                     appSheetTarget = null
@@ -818,7 +896,6 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     appSheetTarget = null
                     vm.setHidden(target, target.key !in layout.hiddenKeys)
                 },
-                onOpen = { launch(target) },
                 onAppInfo = {
                     appSheetTarget = null
                     openAppInfo(context, target)
@@ -827,32 +904,47 @@ private fun LauncherContent(vm: LauncherViewModel) {
             )
         }
 
+        tabsFor?.let { entry ->
+            TabsDialog(
+                entry = entry,
+                tabs = layout.tabs,
+                onToggle = { tabId -> vm.toggleTab(tabId, entry.tabKey) },
+                onDismiss = { tabsFor = null },
+            )
+        }
+
         dockSheetTarget?.let { slot ->
             val dockIndex = layout.dockSlots.indexOfFirst { it.id == slot.id }
             val folder = slot.folder
-            val folderSize = folder?.appKeys.orEmpty().count { it in appsByKey }
             val app = slot.appKey?.let(appsByKey::get)
-            DockItemSheet(
-                title = folder?.name ?: app?.label ?: stringResource(R.string.shortcut),
-                subtitle = if (folder == null) {
-                    stringResource(R.string.in_the_dock)
-                } else {
-                    pluralStringResource(R.plurals.app_count, folderSize, folderSize) + " · " + stringResource(R.string.in_the_dock)
-                },
-                canMoveLeft = dockIndex > 0,
-                canMoveRight = dockIndex >= 0 && dockIndex < layout.dockSlots.size - 1,
-                onMoveLeft = {
+            DockItemMenu(
+                anchor = lastTouch,
+                folderName = folder?.name,
+                shortcuts = menuShortcuts,
+                onShortcut = { shortcut ->
                     dockSheetTarget = null
-                    vm.moveDockSlot(slot.id, -1)
+                    launchShortcut(context, shortcut, launchSource())
                 },
-                onMoveRight = {
-                    dockSheetTarget = null
-                    vm.moveDockSlot(slot.id, 1)
-                },
-                onOpenContents = if (folder != null) {
+                onOpenFolder = if (folder != null) {
                     {
                         dockSheetTarget = null
                         dockFolderId = slot.id
+                    }
+                } else {
+                    null
+                },
+                onMoveLeft = if (dockIndex > 0) {
+                    {
+                        dockSheetTarget = null
+                        vm.moveDockSlot(slot.id, -1)
+                    }
+                } else {
+                    null
+                },
+                onMoveRight = if (dockIndex >= 0 && dockIndex < layout.dockSlots.size - 1) {
+                    {
+                        dockSheetTarget = null
+                        vm.moveDockSlot(slot.id, 1)
                     }
                 } else {
                     null

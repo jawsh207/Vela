@@ -315,4 +315,15 @@
     <string name="tts_not_started">The text-to-speech engine didn\'t start reading.</string>
     <string name="tts_missing">There\'s no text-to-speech engine on this phone.</string>
     <string name="tts_rejected">The text-to-speech engine couldn\'t read this article.</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_square">Square</string>
+    <string name="shape_four_sided_cookie">4-sided cookie</string>
+    <string name="shape_seven_sided_cookie">7-sided cookie</string>
+    <string name="shape_arch">Arch</string>
+    <string name="cover_folder_on">Show as cover folder</string>
+    <string name="cover_folder_off">Show as a normal folder</string>
+    <string name="resize_widget">Resize widget</string>
+    <string name="remove_from_this_folder">Remove from folder</string>
+    <string name="done">Done</string>
+    <string name="page_number">Page %1$d</string>
 </resources>

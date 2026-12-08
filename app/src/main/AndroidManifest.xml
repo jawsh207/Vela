@@ -48,7 +48,20 @@
                 <!-- Also listed in other launchers' drawers, so switching to Vela is easy. -->
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Where Wallpaper & style finds the home app's shape picker answers. -->
+            <meta-data
+                android:name="com.android.launcher3.grid.control"
+                android:value="${applicationId}.grid_control" />
         </activity>
+
+        <!--
+            Wallpaper & style's icon shape picker and app names switch talk to this; it checks
+            that the caller holds BIND_WALLPAPER.
+        -->
+        <provider
+            android:name=".LauncherCustomizationProvider"
+            android:authorities="${applicationId}.grid_control"
+            android:exported="true" />
 
         <!--
             Another app's "Add to home screen" (a web page, a contact, a chat) arrives here as a pin

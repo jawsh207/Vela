@@ -11,8 +11,9 @@ import android.os.UserHandle
 import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
+import app.vela.launcher.ui.IconShapes
 import app.vela.launcher.util.ColoredIcons
+import app.vela.launcher.util.IconRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +50,8 @@ class AppRepository(private val context: Context) {
         // Big enough for the largest home icon on this screen, so icons stay sharp.
         val iconPx = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
         val me = Process.myUserHandle()
+        // The shape picked in Wallpaper & style; the cache is cleared when it changes.
+        val shape = IconShapes.currentPath()
         val out = ArrayList<AppEntry>(128)
 
         val profiles: List<UserHandle> = runCatching { launcher.profiles }
@@ -70,8 +73,8 @@ class AppRepository(private val context: Context) {
                             info.getIcon(density),
                         ) ?: return@runCatching null
                         // The work badge is drawn over the icon by AppIcon rather than into it,
-                        // since the icon is clipped to the system's shape and would cut it off.
-                        drawable.toBitmap(iconPx, iconPx).asImageBitmap()
+                        // since the icon's shape would cut it off.
+                        IconRenderer.render(drawable, iconPx, shape).asImageBitmap()
                     }.getOrNull()
                 }
                 val label = info.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -129,7 +132,7 @@ class AppRepository(private val context: Context) {
             val info = launcher.getShortcuts(query, user)?.firstOrNull() ?: return@runCatching null
             val px = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
             launcher.getShortcutIconDrawable(info, context.resources.displayMetrics.densityDpi)
-                ?.toBitmap(px, px)
+                ?.let { IconRenderer.render(it, px, IconShapes.currentPath()) }
                 ?.asImageBitmap()
         }.getOrNull()
     }
@@ -239,7 +242,8 @@ class AppRepository(private val context: Context) {
                             ?: return@mapNotNull null
                         val icon = runCatching {
                             launcher.getShortcutIconDrawable(info, density)
-                                ?.toBitmap(96, 96)?.asImageBitmap()
+                                ?.let { IconRenderer.render(it, 96, IconShapes.currentPath()) }
+                                ?.asImageBitmap()
                         }.getOrNull()
                         AppShortcut(
                             id = info.id,

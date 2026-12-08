@@ -14,7 +14,14 @@ import app.vela.launcher.data.FeedMarkSets
 import app.vela.launcher.feed.FeedMarks
 import app.vela.launcher.feed.FeedStore
 import kotlinx.coroutines.flow.MutableSharedFlow
+import app.vela.launcher.ui.IconShapes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -29,6 +36,16 @@ class Graph private constructor(context: Context) {
     val feedStore = FeedStore(FeedLoader(), FeedCache(context))
     val agenda = AgendaStore(context)
     val feedMarks = FeedMarks(context)
+
+    // Lives as long as the process: keeps the icon shape in step with the saved choice, so every
+    // screen (the home screen, the pin dialog) draws the same shape.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        scope.launch {
+            prefs.settings.map { it.iconShape }.distinctUntilChanged().collect { IconShapes.select(it) }
+        }
+    }
 
     private val marksMoved = Mutex()
     private var marksChecked = false

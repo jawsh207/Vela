@@ -164,7 +164,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     init {
-        reloadApps(newPackage = null)
+        // Icons are drawn in the picked shape, so the list is drawn again whenever it changes,
+        // and first once the saved choice is known.
+        viewModelScope.launch {
+            settings.first { it.loaded }
+            IconShapes.select(settings.value.iconShape)
+            IconShapes.current.collect { reloadApps(newPackage = null) }
+        }
         appWatcher = graph.apps.watchChanges { newPackage ->
             _packagesRevision.value++
             reloadApps(newPackage)
@@ -205,7 +211,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             combine(
                 layout.map { data -> data.homeItems.filter { it.shortcut != null } }.distinctUntilChanged(),
                 packagesRevision,
-            ) { items, _ -> items }.collect { items ->
+                IconShapes.current,
+            ) { items, _, _ -> items }.collect { items ->
                 _shortcutIcons.value = items.associate { item ->
                     item.id to item.shortcut?.let { graph.apps.pinnedShortcutIcon(it) }
                 }

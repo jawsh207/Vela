@@ -138,18 +138,6 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, start: Dp = 32.dp
     )
 }
 
-/** A heading inside a sheet, where the sheet already keeps the margin: [SectionHeader] at 16 dp. */
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp),
-    )
-}
-
 /**
  * A row in a grouped list, the family's ListRow: an optional icon, a title, an optional line under
  * it and an optional control at the end, on the card colour. Tappable as a whole when [onClick] is
@@ -291,65 +279,6 @@ fun Scrim(alpha: Float, onClick: () -> Unit) {
                 onClick = onClick,
             ),
     )
-}
-
-/**
- * A bottom sheet built from primitives so the launcher depends on nothing experimental. Its rows
- * are grouped cards on the sheet's own colour, like the family's dialogs and sheets.
- */
-@Composable
-fun BottomSheet(
-    title: String,
-    subtitle: String? = null,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        Scrim(alpha = 1f, onClick = onDismiss)
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .heightIn(max = 640.dp)
-                .pointerInput(Unit) { detectTapGestures { } },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                Modifier
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = PageGutter, end = PageGutter, top = 14.dp, bottom = 16.dp),
-            ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                if (subtitle != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                content()
-            }
-        }
-    }
 }
 
 /**
@@ -617,29 +546,3 @@ fun NotificationDot(modifier: Modifier = Modifier) {
     )
 }
 
-/** One of an app's published shortcuts, as a row in a long-press menu's grouped card. */
-@Composable
-fun ShortcutRow(shortcut: AppShortcut, shape: Shape, onClick: () -> Unit) {
-    ListRow(
-        title = shortcut.label,
-        shape = shape,
-        onClick = onClick,
-        leading = {
-            val icon = shortcut.icon
-            if (icon != null) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Icon(
-                    Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-    )
-}

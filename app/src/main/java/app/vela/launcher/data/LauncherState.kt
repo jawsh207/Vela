@@ -18,6 +18,8 @@ data class LauncherSettings(
     /** "Lock home screen". Unlocking from an empty spot's menu lasts only until you leave home. */
     val homeLock: Boolean = false,
     val showHomeLabels: Boolean = true,
+    /** The icon shape picked in Wallpaper & style, by key; empty follows the system's mask. */
+    val iconShape: String = "",
     /** New apps get an icon on the home screen when they are installed. */
     val addNewApps: Boolean = false,
     val notificationDots: Boolean = true,
