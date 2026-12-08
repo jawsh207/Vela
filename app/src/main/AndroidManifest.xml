@@ -52,12 +52,15 @@
 
         <!--
             Another app's "Add to home screen" (a web page, a contact, a chat) arrives here as a pin
-            request. Android only sends it to the default home app.
+            request. Android only sends it to the default home app. It runs in a task of its own so
+            it opens over the app that asked, not inside the home screen's task.
         -->
         <activity
             android:name=".PinShortcutActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.Vela.Dialog">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />

@@ -1,4 +1,4 @@
-# Builds every push and pull request and runs the unit tests, so a change that does not compile or
+# Builds every push and pull request (debug and an unsigned release) and runs the unit tests, so a change that does not compile or
 # breaks the layout and feed rules is caught before it reaches a release. Releases themselves are
 # built by build-release.yml.
 name: Build
@@ -51,6 +51,11 @@ jobs:
 
       - name: Build and run unit tests
         run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+
+      # The release build shrinks the app with R8 and runs Android's lint checks, which the debug
+      # build skips. It is left unsigned here; signing happens only in Build Release.
+      - name: Build release (unsigned)
+        run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Show failed tests
         if: failure()
