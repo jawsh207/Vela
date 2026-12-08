@@ -1,3 +1,7 @@
+/**
+ * The home screen's own gestures: pulling in the feed and the drawer, changing pages, and swiping
+ * down for notifications.
+ */
 package app.vela.launcher.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture

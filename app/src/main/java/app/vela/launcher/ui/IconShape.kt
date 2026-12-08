@@ -1,4 +1,4 @@
-/*
+/**
  * The icon shape the user picked in system settings (Wallpaper & style → icon shape).
  *
  * Android exposes it as the mask of an AdaptiveIconDrawable: a fresh, unbound drawable's mask is
@@ -27,6 +27,7 @@ fun systemIconMaskPath(): Path? = runCatching {
     AdaptiveIconDrawable(null, null).iconMask?.asComposePath()
 }.getOrNull()?.takeIf { !it.isEmpty }
 
+/** The system's icon shape as a Compose shape, or a circle when the system offers none. */
 @Composable
 fun rememberSystemIconShape(): Shape = remember {
     val mask = systemIconMaskPath()

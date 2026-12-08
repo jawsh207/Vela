@@ -1,3 +1,8 @@
+/**
+ * The home activity Android starts when Home is pressed. It shows the launcher screen over the
+ * wallpaper, keeps the status and navigation bar icons readable against it, and passes Home presses
+ * and widget setup results on to the screen.
+ */
 package app.vela.launcher
 
 import android.app.WallpaperColors

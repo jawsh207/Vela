@@ -1,3 +1,6 @@
+/**
+ * Finding a website's feed when the person types the site's address instead.
+ */
 package app.vela.launcher.feed
 
 import kotlinx.coroutines.Dispatchers

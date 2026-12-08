@@ -1,3 +1,6 @@
+/**
+ * Reading and writing plain-text files the person picks, used for OPML import and export.
+ */
 package app.vela.launcher.util
 
 import android.content.Context

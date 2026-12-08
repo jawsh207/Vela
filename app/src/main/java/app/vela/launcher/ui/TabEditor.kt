@@ -1,4 +1,4 @@
-/*
+/**
  * Creates, renames and deletes tabs, and picks which apps belong to each one. Every edit goes
  * straight to the preference store, so there is no save button and no way to lose a change by
  * backing out.
@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.DrawerTab
 
+/** Drawer tabs: naming, renaming and deleting them, and choosing the apps in each. */
 @Composable
 fun TabEditorScreen(
     tabs: List<DrawerTab>,

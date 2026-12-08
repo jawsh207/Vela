@@ -1,3 +1,7 @@
+/**
+ * The installed apps, from every profile on the phone: personal, work and Private Space. Also the
+ * profiles themselves, app shortcuts, and the icons of shortcuts pinned to the home screen.
+ */
 package app.vela.launcher.data
 
 import android.content.Context

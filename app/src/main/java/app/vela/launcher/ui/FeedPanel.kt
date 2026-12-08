@@ -1,4 +1,4 @@
-/*
+/**
  * The feed, a full-screen page pulled in from the left edge.
  *
  * Top to bottom: the widget the user chose, an "up next" card built from the next alarm and the
@@ -105,6 +105,7 @@ import app.vela.launcher.util.formatRelative
 
 private enum class FeedFilter { ALL, UNREAD, STARRED }
 
+/** The feed panel: the widget and Coming up card at the top, then stories grouped by day. */
 @Composable
 fun FeedPanel(
     fraction: Float,

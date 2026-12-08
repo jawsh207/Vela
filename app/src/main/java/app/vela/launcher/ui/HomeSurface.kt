@@ -1,4 +1,4 @@
-/*
+/**
  * The home layer: wallpaper, the desktop grid and the dock.
  *
  * The wallpaper is left visible on purpose: apps live one gesture up, the feed one gesture to the
@@ -72,6 +72,7 @@ import app.vela.launcher.data.HomeItem
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** The home screen's pages, page dots and dock, over the wallpaper. */
 @Composable
 fun HomeSurface(
     dockSlots: List<DockSlot>,

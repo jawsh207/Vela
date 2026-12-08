@@ -1,0 +1,167 @@
+# How Vela works
+
+A plain-language guide to what Vela does and where each part lives, for anyone who wants to
+understand the app without reading code. For building and installing, see the
+[README](../README.md); for the rules every change follows, see [CONTRIBUTING](../CONTRIBUTING.md).
+
+## What Vela is
+
+Vela is a home screen app ("launcher") for Android 15 and newer. It is written from scratch, with
+no other launcher's code inside, and does what Loom does: pages of apps, folders and widgets, a
+dock, an app drawer with tabs, a feed panel, and Loom's extras on top. Its screens look like the
+owner's other apps (Calendar, Contacts, Dialtone, Notes): the same colours, grouped cards,
+headings and search bar.
+
+## What's on the screen
+
+### Home screen and dock
+Pages of app icons, folders, widgets and pinned shortcuts over the wallpaper, with the dock along
+the bottom.
+
+- **Moving things.** Touch and hold an icon to pick it up. Drop it on a free spot, on another icon
+  to make a folder, or on the bin to remove it. Icons move between the home screen and the dock
+  the same way.
+- **Cover folders.** A folder can show its first app's icon instead of a little grid. A tap opens
+  that app; a swipe up opens the folder. It's switched on in the folder's menu.
+- **Widgets.** A widget takes as many cells as its size needs. Its menu changes its width and
+  height in cells. Widgets that have their own setup screen (a weather place, a notes widget's
+  note) open it first, and backing out of it leaves the widget out.
+- **Shortcuts from other apps.** When a browser, Contacts or a chat app offers *Add to home
+  screen*, Vela asks once and puts the shortcut where there's room.
+- **Lock home screen.** Stops anything on the home screen and dock from being moved, removed or
+  added. Apps still open and their menus still work. Touching and holding an empty spot offers to
+  unlock it until you leave the home screen or turn the screen off. The lock itself stays on until
+  it's switched off in Home settings.
+- **Gestures.** Double-tap an empty spot to turn the screen off, and swipe down to open the
+  notifications. Both need Vela's accessibility service, because Android only lets accessibility
+  services do these.
+- **Rotation.** Off by default on phones; tablets always turn.
+
+### The app drawer
+Every app, opened by swiping up.
+
+- **Drawer tabs.** Your own tabs (say, "Bank" or "Games"), each holding the apps you choose. Swipe
+  left and right between them. An app in a tab shows only there, not under *All apps*. Tabs
+  remember the app, not one of its screens, so an app stays in its tab after an update.
+- **Rename and hide apps.** Touch and hold an app to give it a name of your own, or to hide it.
+  Typing **hidden** in the search lists hidden apps so you can bring them back.
+- **Work apps.** They sit with the rest, marked with a briefcase. An app installed both personally
+  and for work shows twice, and each copy keeps its own place and name. A switch at the end of
+  *All apps* pauses work apps.
+- **Private Space.** It has its own row at the end of *All apps*. Unlocking it (with the phone's
+  own lock screen) lists its apps under that row. Its apps are never put in tabs, search results
+  or on the home screen automatically.
+
+### Icons
+- **Colourful GrapheneOS icons.** GrapheneOS's own apps have a dark symbol on white. Vela turns
+  them around: the symbol in white on a colour of its own.
+- **Icon shape** follows the shape chosen in the system's Wallpaper & style.
+- **Colours** come from the system and the wallpaper, light or dark with the system theme.
+
+### The feed panel
+Off by default. When it's on, dragging right from the first home screen page opens a panel for
+reading websites' RSS, Atom and JSON feeds.
+
+- You add a feed (or just a website's address, and Vela finds its feed), sort feeds into folders,
+  and import or export them as an OPML file.
+- Opening a story shows just the article, pulled out of the web page the way Firefox's Reader View
+  does. Its text can be selected and copied.
+- Stories can be starred, shared, marked read, filtered to unread or starred, and read aloud with
+  the phone's text-to-speech engine.
+- Stories stay for the time you choose (a week to a year), even after their website stops listing
+  them. Starred stories stay until you unstar them.
+- **At the top** can sit a widget of your choice and a **Coming up** card: your next alarm and the
+  coming week's calendar events, updated as soon as they change. Calendar access is asked for
+  from the card; without it the card shows just the alarm.
+- Vela checks for new stories in the background, from every hour to once a day (or only when the
+  feed opens), optionally only on Wi-Fi. This is the only part of Vela that uses the internet.
+
+## Settings
+
+Everything is in **Home settings** (touch and hold an empty spot, or the gear in the drawer):
+
+| Setting | What it does |
+|---|---|
+| Notification dots | A dot on apps with a notification (needs notification access) |
+| Grid | Home screen columns and rows, dock size, app drawer columns |
+| App names on home | Show or hide the names under home screen icons |
+| Add new apps to home screen | A newly installed app gets an icon where there's room |
+| Drawer tabs | Create, rename, fill and remove drawer tabs |
+| Feed | Turn the feed on, story style and text size, the widget's place, refreshing, how long stories are kept, feed sources |
+| Gestures | Double-tap to lock, swipe down for notifications |
+| Allow home screen rotation | Let the home screen turn with the phone |
+| Lock home screen | Stop the home screen and dock from being changed |
+| Backup & restore | Save your setup to a file, or bring one back |
+
+### Changing the grid size
+Nothing is removed. Each item stays in its spot if it still fits; if not, it goes to the nearest
+free spot on the same page, then to any page with room, then to a new page at the end. Dock icons
+that don't fit a smaller dock move to the home screen the same way, and a widget bigger than the
+new grid shrinks to fit.
+
+### Backup & restore
+A backup is one `.zip` file saved wherever you choose. It holds the home screen and dock (pages,
+folders, widgets, pinned shortcuts), every setting, drawer tabs, renamed and hidden apps, and
+your feeds with their read and starred stories. Apps that aren't installed are left out. Widgets
+come back as placeholders you tap once to set up, because Android ties each placed widget to the
+installation that placed it.
+
+## Where things are kept
+
+Everything stays on the phone, in Vela's private storage; nothing is sent anywhere.
+
+- **The layout and settings** (pages, dock, folders, widgets, grid, tabs, names, hidden apps,
+  feeds, switches) are in one settings file.
+- **Read and starred marks** are in a settings file of their own, so marking a story read doesn't
+  rewrite the layout.
+- **Saved stories** are in a file of their own, replaced in one step so a crash can't leave half
+  of it.
+
+## Which file does what
+
+All of these are in `app/src/main/java/app/vela/launcher/`.
+
+| Part | File |
+|---|---|
+| The home activity, bar colours, widget setup results | `MainActivity.kt` |
+| "Add to home screen" from other apps | `PinShortcutActivity.kt` |
+| Double-tap to lock, swipe down for notifications | `VelaAccessibilityService.kt`, `ui/Gestures.kt` |
+| Notification dots | `VelaNotificationListener.kt` |
+| What lives as long as the app (settings, apps, feed) | `Graph.kt` |
+| The home screen's state and every change it makes | `ui/LauncherViewModel.kt` |
+| Arranging the home screen, feed, drawer and menus | `ui/LauncherScreen.kt` |
+| Pages, page dots and dock | `ui/HomeSurface.kt` |
+| One page's grid: tiles, dragging, dropping, folding | `ui/HomeGrid.kt`, `ui/TileGestures.kt` |
+| Where things go on the grid, grid changes, folders | `data/HomeLayout.kt` |
+| Long-press menus, folders, widget size, widget placeholders | `ui/HomeSheets.kt` |
+| Naming dialogs (apps, folders, tabs) | `ui/AppDialogs.kt` |
+| The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
+| Drawer tabs screen | `ui/TabEditor.kt` |
+| Installed apps, profiles, app shortcuts | `data/AppRepository.kt` |
+| Starting apps and shortcuts, App info | `util/Launch.kt` |
+| Placing widgets (permission, setup, placement) | `ui/WidgetBinder.kt` |
+| Widgets on the home screen and in the feed, widget picker | `ui/WidgetSlot.kt` |
+| Home settings | `ui/SettingsScreen.kt` |
+| Saved layout and settings, backups | `data/Prefs.kt`, `data/LauncherState.kt`, `util/BackupArchive.kt` |
+| Data types | `data/Models.kt` |
+| Colourful GrapheneOS icons, icon shape | `util/ColoredIcons.kt`, `ui/IconShape.kt` |
+| The family look: theme, cards, headings, top bar, search bar | `ui/theme/Theme.kt`, `ui/Components.kt` |
+| Messages shown in the phone's language | `ui/UiText.kt`, `res/values/strings.xml` |
+| "Make Vela your home app" prompt | `util/HomeRole.kt` |
+| Feed panel | `ui/FeedPanel.kt` |
+| Feed sources screen, OPML | `ui/FeedSources.kt`, `feed/Opml.kt`, `util/TextFiles.kt` |
+| Fetching and keeping stories | `feed/FeedStore.kt`, `feed/FeedParser.kt`, `feed/FeedDiscovery.kt`, `feed/FeedCache.kt` |
+| Read and starred marks | `feed/FeedMarks.kt` |
+| Background refresh | `feed/FeedRefreshService.kt` |
+| Article reader | `ui/ArticleReaderScreen.kt`, `feed/ReaderExtractor.kt`, `feed/ReaderBlocks.kt`, `util/RemoteImages.kt` |
+| Reading aloud | `util/Speaker.kt` |
+| Coming up card | `feed/AgendaStore.kt` |
+| Times and dates | `util/Formatters.kt` |
+
+## How it's tested
+
+Every push is built on GitHub, every file is checked for a description, and unit tests check the
+rules that don't need a phone: grid changes keep every item and never stack two in one spot, dock
+icons land on the home screen, drops make folders the right way, tabs remember apps, and the feed
+keeps and drops the right stories. Widgets, pinned shortcuts, work profiles, Private Space,
+gestures and the look can only be checked on a phone.

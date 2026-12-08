@@ -252,7 +252,6 @@
     <string name="tabs_delete_named">Delete %1$s</string>
     <string name="tabs_find_app">Find an app</string>
     <string name="tabs_rename">Rename tab</string>
-    <string name="reader_back">Back to the feed</string>
     <string name="stop_reading">Stop reading</string>
     <string name="listen">Listen</string>
     <string name="unstar">Remove star</string>

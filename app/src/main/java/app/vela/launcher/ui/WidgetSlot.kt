@@ -1,4 +1,4 @@
-/*
+/**
  * Hosts the widget the user picked for the top of the feed. Widgets are real remote views, so this
  * is an AppWidgetHostView embedded in Compose rather than anything reimplemented.
  */
@@ -71,6 +71,7 @@ import androidx.core.graphics.drawable.toBitmap
 import app.vela.launcher.R
 import kotlin.math.roundToInt
 
+/** The widget at the top of the feed, with its resize handle, or an invitation to pick one. */
 @Composable
 fun WidgetSlot(
     host: AppWidgetHost,

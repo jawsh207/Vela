@@ -1,3 +1,8 @@
+/**
+ * Everything Vela saves about the home screen and its settings, in one Preferences DataStore file:
+ * the desktop, dock, grid, tabs, names, hidden apps, feeds and switches, and backups of all of it.
+ * Every change is one transaction, so quick drags can't lose each other's changes.
+ */
 package app.vela.launcher.data
 
 import android.appwidget.AppWidgetManager
@@ -22,9 +27,8 @@ import java.util.UUID
 private val Context.velaStore: DataStore<Preferences> by preferencesDataStore(name = "vela")
 
 /**
- * All launcher state that must outlive the process: drawer tabs, feed sources, the chosen widget
- * and a couple of display preferences. Backed by Preferences DataStore and encoded as JSON so a
- * whole tab (name plus app list) is one atomic value.
+ * The saved layout and settings; see the file description. Lists (the desktop, dock, tabs,
+ * feeds) are stored as JSON, so each is one value that changes in one step.
  */
 class Prefs(private val context: Context) {
 
@@ -157,13 +161,17 @@ class Prefs(private val context: Context) {
     }
 
     /**
-     * Everything a backup holds, as JSON: the desktop (without widgets), the grid, drawer tabs,
-     * feeds, renamed and hidden apps, and the gesture and rotation settings.
+     * Everything a backup holds, as JSON: the desktop (widgets as placeholders), the dock, the
+     * grid, drawer tabs, feeds with [marks], renamed and hidden apps, and every setting.
      */
     suspend fun exportSnapshot(marks: FeedMarkSets): String {
         val prefs = context.velaStore.data.first()
         val grid = decodeGrid(prefs)
-        val home = decodeHome(prefs[KEY_HOME]).filterNot { it.kind == HomeItemKind.WIDGET }
+        // A widget's id means nothing on another install, so a backup keeps only which widget it
+        // was and where; a widget placed before Vela remembered that is left out.
+        val home = decodeHome(prefs[KEY_HOME])
+            .filterNot { it.kind == HomeItemKind.WIDGET && it.widgetProvider == null }
+            .map { if (it.kind == HomeItemKind.WIDGET) it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID) else it }
         return JSONObject().apply {
             put("version", SNAPSHOT_VERSION)
             put(
@@ -208,9 +216,9 @@ class Prefs(private val context: Context) {
      * Applies a backup and returns its read and starred marks for the feed, or null when the
      * file is not a Vela backup this version understands.
      *
-     * Widgets are left out: Android ties a placed widget to the install that created it, so the
-     * feed's slot comes back empty and the home screen's widgets are dropped rather than shown
-     * broken. Apps that are not installed on this phone are left out of the layout, like Loom.
+     * Android ties a placed widget to the install that created it, so home screen widgets come back
+     * as placeholders (no widget id) that are set up again with one tap, and the feed's widget slot
+     * comes back empty. Apps that are not installed on this phone are left out, like Loom.
      */
     suspend fun importSnapshot(raw: String, installedKeys: Set<String> = emptySet()): FeedMarkSets? {
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
@@ -226,7 +234,8 @@ class Prefs(private val context: Context) {
         )
 
         val restoredHome = decodeHome(root.optString("home"))
-            .filterNot { it.kind == HomeItemKind.WIDGET }
+            .filterNot { it.kind == HomeItemKind.WIDGET && it.widgetProvider == null }
+            .map { if (it.kind == HomeItemKind.WIDGET) it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID) else it }
             .mapNotNull { item -> keepInstalled(item, installedKeys) }
 
         val hiddenArray = root.optJSONArray("hidden")

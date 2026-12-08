@@ -1,4 +1,4 @@
-/*
+/**
  * Loom's reader mode: the article's own text, pulled out of its page, with the pictures kept and
  * the navigation, ads and scripts left behind. The text is selectable, can be read aloud, and the
  * original page is always one tap away.
@@ -87,6 +87,7 @@ private sealed interface ReaderState {
     data object Failed : ReaderState
 }
 
+/** One article in the reader: its text and pictures, with listen, star, share and mark read. */
 @Composable
 fun ArticleReaderScreen(
     item: FeedItem,

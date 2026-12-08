@@ -1,3 +1,6 @@
+/**
+ * The feed's articles saved on the phone, so the panel has them before the network answers.
+ */
 package app.vela.launcher.feed
 
 import android.content.Context

@@ -1,3 +1,7 @@
+/**
+ * The launcher's data types: apps and their keys, profiles, shortcuts, drawer tabs, feeds and
+ * articles, the Coming up card, and what the desktop and dock hold.
+ */
 package app.vela.launcher.data
 
 import android.appwidget.AppWidgetManager
@@ -99,6 +103,7 @@ data class FeedItem(
     val publishedAt: Long?,
 )
 
+/** Whether a Coming up row is the next alarm or a calendar event. */
 enum class AgendaKind { ALARM, EVENT }
 
 /** A single row in the "up next" card: the next alarm or a calendar event. */

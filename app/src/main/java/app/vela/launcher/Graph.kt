@@ -1,3 +1,7 @@
+/**
+ * The pieces of the launcher that live as long as the app does, made once per process: settings,
+ * the installed apps, the feed and its marks, and the Coming up card.
+ */
 package app.vela.launcher
 
 import android.content.Context

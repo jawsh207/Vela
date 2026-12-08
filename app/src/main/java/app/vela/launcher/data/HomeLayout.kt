@@ -1,4 +1,4 @@
-/*
+/**
  * Pure layout rules for the desktop grid: geometry, free-space search, what happens when one tile
  * is dropped on another, and how the layout moves onto a new grid size. Kept out of the UI so the
  * persisted result can be computed in one DataStore transaction.

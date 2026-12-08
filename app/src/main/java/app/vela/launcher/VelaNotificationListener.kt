@@ -1,3 +1,7 @@
+/**
+ * The notification listener behind the dots on app icons: it keeps the names of apps with a
+ * notification and nothing else.
+ */
 package app.vela.launcher
 
 import android.content.ComponentName

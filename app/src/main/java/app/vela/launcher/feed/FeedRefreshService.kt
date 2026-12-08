@@ -1,3 +1,6 @@
+/**
+ * The background job that refreshes the feed on the schedule chosen in Home settings.
+ */
 package app.vela.launcher.feed
 
 import android.app.job.JobInfo
@@ -57,6 +60,7 @@ object FeedRefreshScheduler {
     }
 }
 
+/** The job [FeedRefreshScheduler] schedules: one feed refresh, then done. */
 class FeedRefreshService : JobService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

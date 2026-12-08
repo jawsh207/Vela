@@ -1,3 +1,6 @@
+/**
+ * Reading articles aloud with the phone's text-to-speech engine, a sentence or so at a time.
+ */
 package app.vela.launcher.util
 
 import app.vela.launcher.R

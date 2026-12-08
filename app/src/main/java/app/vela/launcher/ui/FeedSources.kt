@@ -1,4 +1,4 @@
-/*
+/**
  * Add, group, import and remove the feeds behind the panel.
  *
  * Feeds can sit in named folders, as Loom's can, and the whole list travels as OPML so it can move
@@ -61,6 +61,7 @@ import app.vela.launcher.data.DefaultFeeds
 import app.vela.launcher.data.FeedSource
 import app.vela.launcher.util.hostOf
 
+/** The list of feed sources, grouped by folder, with adding, folders, OPML and suggested feeds. */
 @Composable
 fun FeedSourcesScreen(
     feeds: List<FeedSource>,

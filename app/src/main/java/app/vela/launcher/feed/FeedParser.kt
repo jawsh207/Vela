@@ -1,3 +1,6 @@
+/**
+ * Reading RSS 2.0, RSS 1.0, Atom and JSON Feed into articles.
+ */
 package app.vela.launcher.feed
 
 import android.util.Xml

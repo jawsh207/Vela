@@ -1,4 +1,4 @@
-/*
+/**
  * The app drawer: a full-height sheet that rises from the dock and follows the finger, both on the
  * way up and when pulled back down. Tabs are the user's own categories; "All apps" is always
  * present and is not stored.
@@ -84,6 +84,7 @@ import kotlin.math.hypot
 /** An app being dragged out of the drawer, with the pointer in window coordinates. */
 data class DrawerDrag(val app: AppEntry, val position: Offset)
 
+/** The app drawer: search, tabs, the apps of the chosen tab, and the work and Private Space rows. */
 @Composable
 fun AppDrawer(
     apps: List<AppEntry>,

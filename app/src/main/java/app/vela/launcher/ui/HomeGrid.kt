@@ -1,4 +1,4 @@
-/*
+/**
  * The desktop: a grid of cells holding app shortcuts, folders and widgets, sized by Home settings.
  *
  * Placement is absolute rather than a LazyVerticalGrid because dragging needs to know where every
@@ -76,6 +76,7 @@ import kotlin.math.roundToInt
 
 private val CellGap = 6.dp
 
+/** One desktop page: its tiles in their cells, with dragging, dropping and folding. */
 @Composable
 fun HomeGrid(
     items: List<HomeItem>,
@@ -539,6 +540,7 @@ private fun HomeCell(
     }
 }
 
+/** A folder's tile: a small grid of the first apps inside it. */
 @Composable
 internal fun FolderTile(apps: List<AppEntry>, iconSize: Dp) {
     Surface(

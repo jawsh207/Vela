@@ -1,3 +1,6 @@
+/**
+ * Checking whether Vela is the home app, and asking Android to make it one.
+ */
 package app.vela.launcher.util
 
 import android.app.Activity
@@ -17,6 +20,7 @@ fun isDefaultHome(context: Context): Boolean {
     return manager.isRoleHeld(RoleManager.ROLE_HOME)
 }
 
+/** Asks Android to make Vela the home app: the system's role prompt, or its settings page. */
 fun requestDefaultHome(context: Context, activity: Activity?) {
     val manager = context.getSystemService(RoleManager::class.java)
     if (manager != null && manager.isRoleAvailable(RoleManager.ROLE_HOME)) {

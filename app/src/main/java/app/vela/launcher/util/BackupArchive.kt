@@ -1,3 +1,6 @@
+/**
+ * The backup file: one `.zip` holding one JSON entry, read and written through the system picker.
+ */
 package app.vela.launcher.util
 
 import android.content.Context

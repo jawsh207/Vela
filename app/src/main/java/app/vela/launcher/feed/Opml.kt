@@ -1,3 +1,6 @@
+/**
+ * OPML import and export, so a list of feeds can move to or from another reader.
+ */
 package app.vela.launcher.feed
 
 import android.util.Xml

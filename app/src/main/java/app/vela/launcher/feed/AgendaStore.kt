@@ -1,3 +1,6 @@
+/**
+ * The Coming up card's data: the next alarm and the next week of calendar events.
+ */
 package app.vela.launcher.feed
 
 import app.vela.launcher.R

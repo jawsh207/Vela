@@ -1,3 +1,7 @@
+/**
+ * Fetching feeds and keeping the articles: what each refresh adds, what the keep-articles window
+ * and starred stories keep, and per-feed errors.
+ */
 package app.vela.launcher.feed
 
 import app.vela.launcher.data.FeedItem

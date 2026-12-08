@@ -28,6 +28,9 @@ jobs:
 
       # Same SDK packages as the release build: compileSdk 37 needs platform 37.0 and
       # build-tools 37.0.0 on top of what the runner image has.
+      - name: Check every file and declaration is described
+        run: python3 scripts/check-docs.py
+
       - name: Install Android SDK packages
         run: |
           set -e
