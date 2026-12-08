@@ -32,6 +32,16 @@ for key in arch square four_sided_cookie; do
   shot "0$n-$key"; n=$((n+1))
 done
 
+# As on a phone: Vela in the background (another app open) while the picker sends the shape,
+# then back home. Wallpaper & style is a separate app, so Vela is stopped but alive meanwhile.
+adb shell am start -a android.settings.SETTINGS; sleep 8
+adb shell content update --uri $URI/shape --bind shape_key:s:arch
+sleep 3
+adb shell am start -a android.settings.SETTINGS; sleep 40
+adb shell input keyevent KEYCODE_HOME; sleep 5
+shot "0$n-background-arch"; n=$((n+1))
+echo "== shape_options after background arch"; adb shell content query --uri $URI/shape_options | grep -o "shape_key=[a-z_]*, shape_title=[^,]*" ; adb shell content query --uri $URI/shape_options | grep -c "is_default=true"
+
 # The same pick must survive Vela being restarted.
 adb shell am force-stop $PKG
 adb shell input keyevent KEYCODE_HOME; sleep 10
