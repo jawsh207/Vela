@@ -1,0 +1,91 @@
+# Runs Vela on an Android 16 emulator and checks that a shape sent the way Wallpaper & style sends
+# it (an update to the customization provider's /shape path) reaches the home screen. Screenshots,
+# the provider's answers and Vela's log go to the ci-devtest branch, since artifacts can't be read
+# from everywhere the project is worked on.
+name: Device test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["devtest"]
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_AVD_HOME: /home/runner/avd
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          yes | "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+
+      - name: Build the debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # google_apis images allow adb root, which may call the provider the way the picker does.
+      - name: Install emulator and an Android 16 image
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort | tail -1)
+          AVDMANAGER=$(dirname "$SDKMANAGER")/avdmanager
+          "$SDKMANAGER" --list 2>/dev/null | grep -oE "system-images;android-36[0-9.]*;google_apis;x86_64" | sort -uV > images.txt
+          cat images.txt
+          IMG=$(tail -1 images.txt)
+          echo "IMG=$IMG" >> "$GITHUB_ENV"
+          "$SDKMANAGER" emulator platform-tools "$IMG" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$AVDMANAGER" create avd -n test -k "$IMG" -d pixel_6 --force
+          printf 'disk.dataPartition.size=6G\nhw.ramSize=4096\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+
+      - name: Boot emulator
+        timeout-minutes: 20
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 900 adb wait-for-device
+          for i in $(seq 1 120); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
+            sleep 5
+          done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          sleep 15
+
+      - name: Run the shape test
+        continue-on-error: true
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p out
+          bash scripts/devtest-shapes.sh out 2>&1 | tee out/devtest.log
+
+      - name: Publish results to ci-devtest branch
+        if: always()
+        run: |
+          mkdir -p out && cp emulator.log images.txt out/ 2>/dev/null || true
+          echo "$IMG ${{ github.sha }} run ${{ github.run_id }}" > out/RUN
+          cd out && git init -q -b ci-devtest && git add -A
+          git -c user.name=vela-ci -c user.email=ci@users.noreply.github.com commit -qm "Device test ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-devtest
