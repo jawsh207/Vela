@@ -61,7 +61,9 @@ class LauncherCustomizationProvider : ContentProvider() {
                             shape.key,
                             requireNotNull(context).getString(shape.title),
                             shape.pathData,
-                            if (shape.key == selected) 1 else 0,
+                            // The picker reads this as the text "true" or "false" (a Boolean
+                            // gives that); with 1 or 0 it found no current shape and applied none.
+                            shape.key == selected,
                         ),
                     )
                 }
@@ -79,7 +81,8 @@ class LauncherCustomizationProvider : ContentProvider() {
                                 rows,
                                 cols,
                                 1,
-                                if (cols == grid.columns && rows == grid.rows) 1 else 0,
+                                // Read as "true" or "false", like the shapes' column.
+                                cols == grid.columns && rows == grid.rows,
                                 R.drawable.ic_grid_option,
                             ),
                         )

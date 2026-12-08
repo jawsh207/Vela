@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.4
+
+- Icon shapes picked in Wallpaper & style now change Vela's icons. Vela told the picker which
+  shape and grid were current in a form it didn't read, so the picker found none and never applied
+  a pick.
+
 ## 0.2.3
 
 - Icon shapes picked in Wallpaper & style now reach Vela. The picker sends the shape and the grid
