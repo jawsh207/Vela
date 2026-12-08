@@ -87,7 +87,7 @@ import app.vela.launcher.util.launchShortcut
 import app.vela.launcher.util.openAppInfo
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
-import app.vela.launcher.util.requestDefaultHome
+import app.vela.launcher.util.rememberRequestDefaultHome
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -538,6 +538,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
             )
         }
 
+        val requestDefaultHome = rememberRequestDefaultHome()
         if (settings.loaded && !settings.homePromptSeen && !promptDismissed && !isDefaultHome(context)) {
             fun answered() {
                 promptDismissed = true
@@ -550,7 +551,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 confirmButton = {
                     TextButton(onClick = {
                         answered()
-                        requestDefaultHome(context, activity)
+                        requestDefaultHome()
                     }) { Text(stringResource(R.string.home_prompt_set)) }
                 },
                 dismissButton = {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The "Set as home app" button in the prompt after installing works again. It opened Android's
+  dialog in a way that closed it at once. When Android won't show the dialog any more, the
+  button opens Settings' Default apps page instead, as Loom does.
+
 ## 0.2.5
 
 - If icon shapes picked in Wallpaper & style don't apply after switching launchers, force-stop
