@@ -1,0 +1,3 @@
+lint-results-debug.html
+lint-results-debug.txt
+lint-results-debug.xml

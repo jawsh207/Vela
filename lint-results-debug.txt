@@ -1,0 +1,276 @@
+/home/runner/work/Vela/Vela/app/build.gradle.kts:17: Warning: Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the android.os.Build.VERSION_CODES javadoc for details. [OldTargetApi]
+        targetSdk = 36
+        ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "OldTargetApi":
+   When your application or sdk runs on a version of Android that is more
+   recent than your targetSdk specifies that it has been tested with, various
+   compatibility modes kick in. This ensures that your application continues
+   to work, but it may look out of place. For example, if the targetSdk is
+   less than 14, your app may get an option button in the UI.
+
+   To fix this issue, set the targetSdk to the highest available value. Then
+   test your app to make sure everything works correctly. You may want to
+   consult the compatibility notes to see what changes apply to each version
+   you are adding support for:
+   https://developer.android.com/reference/android/os/Build.VERSION_CODES.html
+   as well as follow this guide:
+   https://developer.android.com/distribute/best-practices/develop/target-sdk.
+   html
+
+   https://developer.android.com/distribute/best-practices/develop/target-sdk.html
+
+/home/runner/work/Vela/Vela/app/src/main/AndroidManifest.xml:65: Warning: Redundant label can be removed [RedundantLabel]
+            android:label="@string/app_name"
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "RedundantLabel":
+   When an activity does not have a label attribute, it will use the one from
+   the application tag. Since the application has already specified the same
+   label, the label on this activity can be omitted.
+
+/home/runner/work/Vela/Vela/gradle/wrapper/gradle-wrapper.properties:3: Warning: A newer version of Gradle than 9.3.1 is available: 9.9.3 [AndroidGradlePluginVersion]
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AndroidGradlePluginVersion":
+   This detector looks for usage of the Android Gradle Plugin where the
+   version you are using is not the current stable release. Using older
+   versions is fine, and there are cases where you deliberately want to stick
+   with an older version. However, you may simply not be aware that a more
+   recent version is available, and that is what this lint check helps find.
+
+/home/runner/work/Vela/Vela/app/build.gradle.kts:98: Warning: A newer version of androidx.activity:activity-compose than 1.10.1 is available: 1.13.0 [GradleDependency]
+    implementation("androidx.activity:activity-compose:1.10.1")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/build.gradle.kts:100: Warning: A newer version of androidx.lifecycle:lifecycle-viewmodel-compose than 2.9.4 is available: 2.11.1 [GradleDependency]
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/build.gradle.kts:101: Warning: A newer version of androidx.lifecycle:lifecycle-runtime-compose than 2.9.4 is available: 2.11.1 [GradleDependency]
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/build.gradle.kts:102: Warning: A newer version of androidx.compose:compose-bom than 2026.09.00 is available: 2026.12.00 [GradleDependency]
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/build.gradle.kts:109: Warning: A newer version of androidx.compose.material3:material3 than 1.5.0-beta01 is available: 1.5.0 [GradleDependency]
+    implementation("androidx.compose.material3:material3:1.5.0-beta01")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/build.gradle.kts:112: Warning: A newer version of androidx.datastore:datastore-preferences than 1.1.1 is available: 1.3.0 [GradleDependency]
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "GradleDependency":
+   This detector looks for usages of libraries where the version you are using
+   is not the current stable release. Using older versions is fine, and there
+   are cases where you deliberately want to stick with an older version.
+   However, you may simply not be aware that a more recent version is
+   available, and that is what this lint check helps find.
+
+/home/runner/work/Vela/Vela/app/build.gradle.kts:113: Warning: A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.10.2 is available: 1.11.0 [NewerVersionAvailable]
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/build.gradle.kts:118: Warning: A newer version of org.jsoup:jsoup than 1.23.2 is available: 1.24.1 [NewerVersionAvailable]
+    implementation("org.jsoup:jsoup:1.23.2")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "NewerVersionAvailable":
+   This detector checks with a central repository to see if there are newer
+   versions available for the dependencies used by this project. This is
+   similar to the GradleDependency check, which checks for newer versions
+   available in the Android SDK tools and libraries, but this works with any
+   MavenCentral dependency, and connects to the library every time, which
+   makes it more flexible but also much slower.
+
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/LauncherScreen.kt:214: Warning: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/LauncherScreen.kt:214: Warning: Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/LauncherScreen.kt:216: Warning: Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+            configuration.screenWidthDp,
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/LauncherScreen.kt:217: Warning: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+            configuration.screenHeightDp,
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/LauncherScreen.kt:282: Warning: Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+        val widthPx = with(density) { configuration.screenWidthDp.dp.toPx() }.coerceAtLeast(1f)
+                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/WidgetBinder.kt:227: Warning: Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+    binder.screenWidthDp = configuration.screenWidthDp
+                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/WidgetBinder.kt:228: Warning: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+    binder.screenHeightDp = configuration.screenHeightDp
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/WidgetSlot.kt:137: Warning: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize [ConfigurationScreenWidthHeight from androidx.compose.ui]
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
+                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "ConfigurationScreenWidthHeight":
+   Configuration.screenWidthDp and Configuration.screenHeightDp have different
+   insets behaviour depending on target SDK version, and are rounded to the
+   nearest Dp. This means that using these values in composition to size a
+   layout can result in issues, as these values do not accurately represent
+   the actual available window size. Instead it is recommended to use
+   WindowInfo.containerSize which accurately represents the window size.
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.ui
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/Components.kt:428: Warning: Optional Modifier parameter should have a default value of Modifier [ModifierParameter from androidx.compose.ui]
+fun Loading(modifier: Modifier = Modifier.fillMaxWidth()) {
+            ~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/HomeGrid.kt:465: Warning: Modifier parameter should be named modifier [ModifierParameter from androidx.compose.ui]
+    gestureModifier: Modifier,
+    ~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "ModifierParameter":
+   The first (or only) Modifier parameter in a Composable function should
+   follow the following rules:
+   - Be named modifier
+   - Have a type of Modifier
+   - Either have no default value, or have a default value of Modifier
+   - If optional, be the first optional parameter in the parameter list
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.ui
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/IconShape.kt:98: Warning: Use of this function is discouraged because resource reflection makes it harder to perform build optimizations and compile-time verification of code. It is much more efficient to retrieve resources by identifier (e.g. R.foo.bar) than by name (e.g. getIdentifier("bar", "foo", null)). [DiscouragedApi]
+        Resources.getSystem().getIdentifier("config_icon_mask", "string", "android")
+                              ~~~~~~~~~~~~~
+
+   Explanation for issues of type "DiscouragedApi":
+   Discouraged APIs are allowed and are not deprecated, but they may be unfit
+   for common use (e.g. due to slow performance or subtle behavior).
+
+/home/runner/work/Vela/Vela/app/src/main/res/values/strings.xml:19: Warning: Formatting %d followed by words ("icons"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="msg_dock_full">The dock is full (%1$d icons).</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/res/values/strings.xml:69: Warning: Formatting %d followed by words ("cells"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="widget_size">%1$d × %2$d cells</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/res/values/strings.xml:109: Warning: Formatting %d followed by words ("columns"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="settings_grid_summary">%1$d × %2$d · dock %3$d · drawer %4$d columns</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "PluralsCandidate":
+   This lint check looks for potential errors in internationalization where
+   you have translated a message which involves a quantity and it looks like
+   other parts of the string may need grammatical changes.
+
+   For example, rather than something like this:
+     <string name="try_again">Try again in %d seconds.</string>
+   you should be using a plural:
+      <plurals name="try_again">
+           <item quantity="one">Try again in %d second</item>
+           <item quantity="other">Try again in %d seconds</item>
+       </plurals>
+   This will ensure that in other languages the right set of translations are
+   provided for the different quantity classes.
+
+   (This check depends on some heuristics, so it may not accurately determine
+   whether a string really should be a quantity. You can use tools:ignore to
+   filter out false positives.
+
+   https://developer.android.com/guide/topics/resources/string-resource.html#Plurals
+
+/home/runner/work/Vela/Vela/app/src/main/AndroidManifest.xml:78: Warning: Exported content providers can provide access to potentially sensitive data [ExportedContentProvider]
+        <provider
+         ~~~~~~~~
+
+   Explanation for issues of type "ExportedContentProvider":
+   Content providers are exported by default and any application on the system
+   can potentially use them to read and write data. If the content provider
+   provides access to sensitive data, it should be protected by specifying
+   export=false in the manifest or by protecting it with a permission that can
+   be granted to other applications.
+
+   https://goo.gle/ExportedContentProvider
+
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/ColoredIcons.kt:74: Warning: Use the KTX function createBitmap instead? [UseKtx]
+        val full = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/ColoredIcons.kt:102: Warning: Use the KTX extension function Bitmap.toDrawable instead? [UseKtx]
+        val fg = BitmapDrawable(res, glyph)
+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/ColoredIcons.kt:103: Warning: Use the KTX extension function Int.toDrawable instead? [UseKtx]
+        val bg = ColorDrawable(color)
+                 ~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/ColoredIcons.kt:104: Warning: Use the KTX extension function Bitmap.toDrawable instead? [UseKtx]
+        return AdaptiveIconDrawable(bg, fg, BitmapDrawable(res, glyph))
+                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/ColoredIcons.kt:110: Warning: Use the KTX function createBitmap instead? [UseKtx]
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/IconRenderer.kt:45: Warning: Use the KTX extension function Canvas.withClip instead? [UseKtx]
+        canvas.save()
+        ~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/Launch.kt:84: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/util/Launch.kt:120: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                .setData(android.net.Uri.parse("package:${entry.packageName}"))
+                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/Vela/Vela/app/src/main/java/app/vela/launcher/ui/LauncherViewModel.kt:603: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+            if (resolved != url) say(R.string.msg_feed_found, Uri.parse(resolved).host ?: resolved)
+                                                              ~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "UseKtx":
+   The Android KTX libraries decorates the Android platform SDK as well as
+   various libraries with more convenient extension functions available from
+   Kotlin, allowing you to use default parameters, named parameters, and
+   more.
+
+   Available options:
+
+   **remove-defaults** (default is true):
+   Whether to skip arguments that match the defaults provided by the extension.
+
+   Extensions often provide default values for some of the parameters. For example:
+   ```kotlin
+   fun Path.readLines(charset: Charset = Charsets.UTF_8): List<String> { return Files.readAllLines(this, charset) }
+   ```
+   This lint check will by default automatically omit parameters that match the default, so if your code was calling
+
+   ```kotlin
+   Files.readAllLines(file, Charset.UTF_8)
+   ```
+   lint would replace this with
+   ```kotlin
+   file.readLines()
+   ```
+   rather than
+
+   ```kotlin
+   file.readLines(Charset.UTF_8
+   ```
+   You can turn this behavior off using this option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="remove-defaults" value="true" />
+       </issue>
+   </lint>
+   ```
+
+   **require-present** (default is true):
+   Whether to only offer extensions already available.
+
+   This option lets you only have lint suggest extension replacements if those extensions are already available on the class path (in other words, you're already depending on the library containing the extension method.)
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="require-present" value="true" />
+       </issue>
+   </lint>
+   ```
+
+0 errors, 35 warnings
