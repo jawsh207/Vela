@@ -11,6 +11,8 @@
         drawer and the space locked and unlocked from there. Android grants it to the home app.
     -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
+    <!-- Lets Vela open Android's own "uninstall this app?" prompt from the drop bar. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- A launcher must be able to resolve every launchable app, including work profiles. -->
     <queries>

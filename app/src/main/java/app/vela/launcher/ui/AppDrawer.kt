@@ -12,7 +12,9 @@ package app.vela.launcher.ui
 
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Work
@@ -93,6 +95,8 @@ fun AppDrawer(
     onSetProfilePaused: (ProfileInfo, Boolean) -> Unit,
     onSelectTab: (String?) -> Unit,
     onAddTab: (String) -> Unit,
+    /** The "+" at the end of a tab: choose the apps in the tab with this id. */
+    onAddToTab: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
     onLongPressApp: (AppEntry) -> Unit,
@@ -148,6 +152,8 @@ fun AppDrawer(
 
     val labels = listOf(stringResource(R.string.drawer_all_apps)) + tabs.map { it.name }
     val showProfileSections = activeTab == null && query.isBlank()
+    // A tab ends with a "+" for choosing its apps, so it shows even while the tab is still empty.
+    val showAddTile = activeTab != null && query.isBlank()
     val selectedIndex = if (activeTab == null) 0 else tabs.indexOfFirst { it.id == activeTab.id } + 1
 
     fun selectIndex(index: Int) {
@@ -315,20 +321,19 @@ fun AppDrawer(
                         )
                     },
             ) {
-                if (visibleApps.isEmpty() && !(showProfileSections && (privateProfile != null || workProfile != null))) {
+                if (visibleApps.isEmpty() && !showAddTile &&
+                    !(showProfileSections && (privateProfile != null || workProfile != null))
+                ) {
                     Box(Modifier.fillMaxSize()) {
                         EmptyState(
                             icon = Icons.Rounded.Search,
-                            title = when {
-                                showingHidden -> stringResource(R.string.drawer_no_hidden)
-                                activeTab == null -> stringResource(R.string.drawer_no_match)
-                                else -> stringResource(R.string.drawer_tab_empty)
-                            },
-                            body = when {
-                                showingHidden -> stringResource(R.string.drawer_no_hidden_body)
-                                activeTab == null -> stringResource(R.string.drawer_no_match_body)
-                                else -> stringResource(R.string.drawer_tab_empty_body, activeTab.name)
-                            },
+                            // A tab is never empty here: it shows its "+" instead.
+                            title = stringResource(
+                                if (showingHidden) R.string.drawer_no_hidden else R.string.drawer_no_match,
+                            ),
+                            body = stringResource(
+                                if (showingHidden) R.string.drawer_no_hidden_body else R.string.drawer_no_match_body,
+                            ),
                         )
                     }
                 } else {
@@ -358,6 +363,11 @@ fun AppDrawer(
                                 onDragEnd = onDragEnd,
                                 onDragCancel = onDragCancel,
                             )
+                        }
+                        if (showAddTile && activeTab != null) {
+                            item(key = "add-to-tab") {
+                                AddAppsTile(iconSize = tileSize, onClick = { onAddToTab(activeTab.id) })
+                            }
                         }
                         if (showProfileSections && workProfile != null) {
                             item(key = "work", span = { GridItemSpan(maxLineSpan) }) {
@@ -494,3 +504,38 @@ private fun ProfileRow(
     )
 }
 
+/** The "+" at the end of a drawer tab, laid out like an app, that opens the tab's app checklist. */
+@Composable
+private fun AddAppsTile(iconSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(iconSize)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(iconSize * 0.5f),
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = stringResource(R.string.drawer_add_apps),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

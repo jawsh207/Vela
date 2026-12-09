@@ -278,4 +278,9 @@ class HomeLayoutTest {
         assertTrue(keyIsPackage("pkg.a/.Main@11", "pkg.a", 11))
         assertFalse(keyIsPackage("pkg.ab/.Main", "pkg.a", null))
     }
+
+    @Test
+    fun anOpenFolderIsOnlyAsWideAsItsApps() {
+        assertEquals(listOf(1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4), (1..12).map(::folderColumns))
+    }
 }

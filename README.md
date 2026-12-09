@@ -9,16 +9,21 @@ gesture away.
 
 - **App drawer.** Swipe up on the desktop and the drawer follows your finger; a short drag finishes
   opening it, anything less settles back. Tap the dock to open it too. The drawer has *All apps*,
-  search, and tabs you name and fill yourself — the **+** at the end of the tab strip adds one.
+  search, and tabs you name and fill yourself — the **+** at the end of the tab strip adds one,
+  and the **Add apps** tile at the end of a tab chooses the apps in it. Home settings › Drawer tabs
+  puts tabs in order: drag one by its handle.
 - **Desktop pages.** Long-press empty wallpaper to add a page, a widget or the drawer. Swipe between
   pages; the dots above the dock show where you are. Long-press a tile to move it to another page.
-- **Drag and drop everywhere.** A long press lifts an icon: drop it on a free cell, on another icon
-  to fold the two into a folder, or on the trash can to remove it. The same works from the drawer
-  onto the desktop and between the desktop and the dock.
+- **Drag and drop everywhere.** A long press lifts an icon: drop it on a free cell, or on another
+  icon to fold the two into a folder. While it's in the air a bar across the top offers *Remove*
+  (off the home screen, out of the dock or out of its folder) and *Uninstall* (apps that aren't
+  built into the system; Android asks to confirm). The same works from the drawer onto the desktop,
+  where the bar offers *Uninstall* only, and between the desktop and the dock.
 - **Long-press menus.** Holding any icon (home screen, dock, drawer, inside a folder) opens a small
   menu beside it, as in a classic launcher: the app's own shortcuts first (*New message*, *New
   note*), then its actions. Picking the icon up to move it closes the menu.
-- **Folders.** A folder opens as a card of its apps over the home screen. Its ⋮ menu renames it,
+- **Folders.** A folder opens as a card of its apps over the home screen, only as wide as they
+  need (one to four columns), and its icon centres two or three apps. Its ⋮ menu renames it,
   makes it a cover folder (it then shows its first app's icon and launches it on tap, with a swipe
   up for the contents), or removes it; holding an app inside offers *Remove from folder*. Keep
   holding and move to drag the app to a new place in the folder, or past the folder's edge to drop
@@ -28,8 +33,8 @@ gesture away.
   shortcuts. Apps that are only switched off for a while (a paused work profile, a locked Private
   Space) keep their places.
 - **A dock you arrange.** Three to eight slots, each an app or a folder, sitting on the wallpaper
-  at home screen size. Reorder by dragging, drop an icon on another to fold them, or move icons
-  between the dock and the desktop.
+  at home screen size. Drag an icon and the others slide aside to show where it will land; hold
+  it on another icon's middle to fold the two, or carry it out to the desktop.
 - **Home settings.** Long-press an empty spot, or the gear beside the drawer's search bar. Grid
   size, notification dots, app names, new apps on the home screen, drawer tabs, the feed, gestures,
   rotation, the home screen lock, and backup and restore all live here. Changing the grid never removes anything: each item keeps its cell if it still fits,
@@ -127,6 +132,7 @@ The activity declares `MAIN` + `HOME` + `DEFAULT`, `singleTask`, `stateNotNeeded
 | `ACCESS_HIDDEN_PROFILES` | See Private Space, to list it in the drawer and lock or unlock it | granted to the home app |
 | `BIND_APPWIDGET` | Host the widget above the feed | granted by the system when you pick a widget |
 | `RECEIVE_BOOT_COMPLETED` | Keep a scheduled feed refresh alive across reboots | install |
+| `REQUEST_DELETE_PACKAGES` | Open Android's uninstall prompt from the drop bar | install; Android still asks before uninstalling |
 | Notification access | Which apps have a notification, for the dots | asked from Home settings; package names only |
 | Accessibility service | Lock the screen and open the notification shade | asked from Home settings |
 

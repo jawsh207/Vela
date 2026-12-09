@@ -72,6 +72,14 @@ import app.vela.launcher.data.GridConfig
 import app.vela.launcher.data.HomeItem
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import app.vela.launcher.data.HomeItemKind
+import app.vela.launcher.data.moveKeyTo
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 
 /** The home screen's pages, page dots and dock, over the wallpaper. */
 @Composable
@@ -120,6 +128,12 @@ fun HomeSurface(
     shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
     /** A tile or dock icon was picked up to move, so any long-press menu should close. */
     onDragBegan: () -> Unit = {},
+    /** The bar at the top that dragged icons can be dropped on to remove or uninstall. */
+    dropBar: DropBarState? = null,
+    canUninstall: (AppEntry) -> Boolean = { false },
+    onUninstall: (AppEntry) -> Unit = {},
+    /** A dock slot dropped on Remove. */
+    onRemoveDockSlot: (DockSlot) -> Unit = {},
 ) {
     val currentPage = pagerState.currentPage
 
@@ -183,6 +197,12 @@ fun HomeSurface(
                         onLaunchShortcut = onLaunchShortcut,
                         shortcutIcon = shortcutIcon,
                         onDragBegan = onDragBegan,
+                        dropBar = dropBar,
+                        canUninstall = { item ->
+                            item.kind == HomeItemKind.APP &&
+                                item.appKey?.let(appsByKey::get)?.let(canUninstall) == true
+                        },
+                        onUninstall = { item -> item.appKey?.let(appsByKey::get)?.let(onUninstall) },
                         dragPoint = {
                             if (index != pagerState.currentPage) {
                                 null
@@ -287,6 +307,10 @@ fun HomeSurface(
                     dots = dots,
                     onDragBegan = onDragBegan,
                     columns = grid.columns,
+                    dropBar = dropBar,
+                    canUninstall = canUninstall,
+                    onRemove = onRemoveDockSlot,
+                    onUninstall = onUninstall,
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -415,9 +439,10 @@ private data class DockCarry(val app: AppEntry, val pointer: Offset)
  * wallpaper. It holds as many slots as Home settings asks for and shrinks them past five.
  *
  * A slot is an app or a folder, as on the desktop, and it drags the same way: a floating copy
- * follows the finger, the slot under it lights up, and dropping it on another slot reorders the
- * two — dropping it right on another slot's icon folds the two into a folder instead, which is how
- * a dock folder is made. Carried clear of the dock it becomes a desktop tile or folder, landing on
+ * follows the finger. Resting beside another icon for a moment slides the icons apart to show
+ * where it will land, and dropping it there moves it; holding it on another icon's middle lights
+ * that icon up, and dropping it there folds the two into a folder, which is how a dock folder is
+ * made. Dropped on the bar at the top it leaves the dock or its app is uninstalled. Carried clear of the dock it becomes a desktop tile or folder, landing on
  * the cell highlighted behind it. A dock folder opens its contents with a tap, a cover folder launches its
  * first app, and tapping empty dock space opens the drawer.
  */
@@ -439,33 +464,55 @@ private fun Dock(
     onDragBegan: () -> Unit,
     /** The home grid's width, which sets the icon size the dock matches. */
     columns: Int,
+    dropBar: DropBarState?,
+    canUninstall: (AppEntry) -> Boolean,
+    /** A slot dropped on Remove: it leaves the dock. */
+    onRemove: (DockSlot) -> Unit,
+    onUninstall: (AppEntry) -> Unit,
 ) {
     val shown = shownDockSlots(slots, appsByKey)
     val iconSize = dockIconSize(shown.size, columns)
+    val ids = shown.map { it.id }
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
     var dragId by remember { mutableStateOf<String?>(null) }
     // Where the finger is in window coordinates while a slot is carried.
     var pointer by remember { mutableStateOf<Offset?>(null) }
-    // The slot whose icon the finger is on: the one a drop folds into, and the one lit up.
-    var foldIndex by remember { mutableIntStateOf(-1) }
+    // The place the carried slot would take: the others slide aside to leave it free.
+    var gapAt by remember { mutableIntStateOf(-1) }
+    // The place under the finger, and whether the finger is on that icon's middle (a fold).
+    var hoverAt by remember { mutableIntStateOf(-1) }
+    var hoverCore by remember { mutableStateOf(false) }
+    // A new order just dropped, shown until the saved dock catches up so nothing jumps back.
+    var pending by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(ids) { pending = null }
+
     val dockPadPx = with(LocalDensity.current) { DockPadding.toPx() }
     val innerLeftPx = rowBounds.left + dockPadPx
     val slotPx = if (shown.isEmpty()) 0f else (rowBounds.width - 2 * dockPadPx) / shown.size
     val aboveDockPx = with(LocalDensity.current) { 4.dp.toPx() }
-    // Landing on an icon folds; the gaps around it are where a slot slides into a new place.
-    val foldRadiusPx = with(LocalDensity.current) { iconSize.toPx() } / 2f
 
-    fun slotAt(x: Float): Int =
-        if (slotPx <= 0f) 0 else ((x - innerLeftPx) / slotPx).toInt()
-            .coerceIn(0, shown.lastIndex)
+    val dragging = dragId
+    val order = when {
+        dragging != null && gapAt >= 0 -> moveKeyTo(ids, dragging, gapAt)
+        else -> pending?.takeIf { it.toSet() == ids.toSet() } ?: ids
+    }
+    // On an icon's middle a drop folds the two; anywhere else in its place the icons make room.
+    val foldAt = if (dragging != null && hoverCore && order.getOrNull(hoverAt) != dragging) hoverAt else -1
 
-    fun iconAt(x: Float): Int {
-        if (slotPx <= 0f) return -1
-        for (index in shown.indices) {
-            val center = innerLeftPx + slotPx * (index + 0.5f)
-            if (abs(x - center) <= foldRadiusPx) return index
-        }
-        return -1
+    // Resting beside an icon for a moment slides the icons apart; passing over one doesn't, so
+    // the finger can still reach an icon to fold onto it.
+    LaunchedEffect(dragging, hoverAt, hoverCore) {
+        if (dragging == null || hoverAt < 0 || hoverCore || hoverAt == gapAt) return@LaunchedEffect
+        delay(DockSlideDelayMillis)
+        gapAt = hoverAt
+    }
+
+    fun placeAt(x: Float): Int =
+        if (slotPx <= 0f) 0 else ((x - innerLeftPx) / slotPx).toInt().coerceIn(0, shown.lastIndex)
+
+    fun onIconCore(x: Float, place: Int): Boolean {
+        val center = innerLeftPx + slotPx * (place + 0.5f)
+        return abs(x - center) <= slotPx * DockFoldCore
     }
 
     // The classic dock: icons straight on the wallpaper, no bar behind them. Tapping the space
@@ -482,20 +529,23 @@ private fun Dock(
             ),
         color = Color.Transparent,
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = DockPadding),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.loading_apps),
-                    modifier = Modifier.padding(start = 18.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 18.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.8f),
                 )
             }
+            val slotWidth = if (shown.isEmpty()) maxWidth else maxWidth / shown.size
+            val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
             shown.forEachIndexed { index, slot ->
                 val folder = slot.folder
                 val folderApps = folder?.appKeys.orEmpty().mapNotNull(appsByKey::get)
@@ -523,13 +573,22 @@ private fun Dock(
                 } else {
                     Modifier
                 }
+                // The carried slot stays where it started (its touch is measured from there) and
+                // is hidden while the floating copy follows the finger; the others slide.
+                val place = if (isDragging) index else order.indexOf(slot.id).coerceAtLeast(0)
                 key(slot.id) {
+                    val x by animateFloatAsState(
+                        targetValue = place * slotWidthPx,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "dockSlot",
+                    )
                     // This slot's own place in the window, so the finger can be followed past the
                     // dock without the tile's own offset getting in the way.
                     var tileOrigin by remember { mutableStateOf(Offset.Zero) }
                     Box(
                         Modifier
-                            .weight(1f)
+                            .offset { IntOffset(x.roundToInt(), 0) }
+                            .width(slotWidth)
                             .fillMaxHeight(),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -537,17 +596,14 @@ private fun Dock(
                             Modifier
                                 .size(iconSize + 8.dp)
                                 .background(
-                                    color = if (foldIndex == index) {
+                                    color = if (foldAt >= 0 && order.getOrNull(foldAt) == slot.id) {
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
                                     } else {
                                         Color.Transparent
                                     },
                                     shape = CircleShape,
                                 )
-                                .graphicsLayer {
-                                    // The floating copy follows the finger; this marks the slot it left.
-                                    alpha = if (isDragging) 0.3f else 1f
-                                }
+                                .graphicsLayer { alpha = if (isDragging) 0f else 1f }
                                 .clip(CircleShape)
                                 .onGloballyPositioned { tileOrigin = it.positionInRoot() }
                                 .tileGestures(
@@ -558,41 +614,61 @@ private fun Dock(
                                         onDragBegan()
                                         dragId = slot.id
                                         pointer = null
-                                        foldIndex = -1
+                                        gapAt = index
+                                        hoverAt = index
+                                        hoverCore = false
+                                        dropBar?.start(
+                                            Carried(
+                                                source = DragSource.DOCK,
+                                                app = carried,
+                                                removable = true,
+                                                uninstallable = app != null && canUninstall(app),
+                                            ),
+                                        )
                                     },
                                     onDrag = { position, _ ->
                                         val at = tileOrigin + position
                                         pointer = at
+                                        dropBar?.track(at)
                                         carried?.let { icon -> onCarry(DockCarry(icon, at)) }
-                                        foldIndex = if (at.y < rowBounds.top - aboveDockPx) {
-                                            -1
+                                        if (at.y < rowBounds.top - aboveDockPx) {
+                                            // Out over the home screen: the dock closes its gap.
+                                            hoverAt = -1
+                                            hoverCore = false
+                                            gapAt = index
                                         } else {
-                                            iconAt(at.x).takeIf { it >= 0 && it != index } ?: -1
+                                            val placeNow = placeAt(at.x)
+                                            hoverAt = placeNow
+                                            hoverCore = onIconCore(at.x, placeNow)
                                         }
                                     },
                                     onDragEnd = {
                                         val drop = pointer
                                         val draggedId = slot.id
-                                        val foldInto = drop?.let { point ->
-                                            shown.getOrNull(iconAt(point.x))
-                                        }
-                                        val target = shown.getOrNull(
-                                            drop?.let { slotAt(it.x) } ?: index,
-                                        )
+                                        val foldInto = order.getOrNull(foldAt)?.takeIf { foldAt >= 0 }
+                                        val moveTo = gapAt
+                                        val newOrder = order
                                         // Above the dock the desktop takes over, on the cell that
                                         // HomeSurface has lit up.
                                         val overGrid = drop != null &&
                                             drop.y < rowBounds.top - aboveDockPx
+                                        val barAction = dropBar?.finish(drop)
                                         dragId = null
                                         pointer = null
-                                        foldIndex = -1
+                                        hoverAt = -1
+                                        hoverCore = false
+                                        gapAt = -1
                                         onCarry(null)
                                         when {
+                                            barAction == DropAction.REMOVE -> onRemove(slot)
+                                            barAction == DropAction.UNINSTALL -> app?.let(onUninstall)
                                             overGrid -> onDropOnGrid(draggedId)
-                                            foldInto != null && foldInto.id != draggedId ->
-                                                onFold(draggedId, foldInto.id)
-                                            target != null && target.id != draggedId ->
-                                                onReorder(draggedId, target.id)
+                                            foldInto != null && foldInto != draggedId ->
+                                                onFold(draggedId, foldInto)
+                                            moveTo >= 0 && moveTo != index -> {
+                                                pending = newOrder
+                                                onReorder(draggedId, ids[moveTo])
+                                            }
                                         }
                                     },
                                 )
@@ -618,6 +694,12 @@ private fun Dock(
         }
     }
 }
+
+/** How long the finger rests beside a dock icon before the icons slide apart for it. */
+private const val DockSlideDelayMillis = 180L
+
+/** The middle part of a dock place, as a share of its width either side, where a drop folds. */
+private const val DockFoldCore = 0.24f
 
 /**
  * Renders an app icon, falling back to the first letter when the drawable could not be loaded.

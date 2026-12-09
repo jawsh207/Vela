@@ -175,10 +175,7 @@ fun ArticleReaderScreen(
                             },
                         )
                     }
-                    IconButton(onClick = onShare) {
-                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share))
-                    }
-                    // Mark read lives here rather than taking a button of its own.
+                    // Share and mark read live here rather than taking buttons of their own.
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
@@ -187,6 +184,14 @@ fun ArticleReaderScreen(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
                         ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.share)) },
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onShare()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (read) R.string.mark_unread else R.string.mark_read)) },
                                 leadingIcon = {
