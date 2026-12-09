@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             LauncherScreen()
         }
+        if (savedInstanceState == null) takeSettingsRequest(intent)
     }
 
     override fun onStart() {
@@ -131,9 +132,24 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        takeSettingsRequest(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             // Pressing HOME while already home should collapse whatever is open.
             graph.homePresses.tryEmit(Unit)
         }
+    }
+
+    /** Passes on a request from Vela's app-list icon to show the settings. */
+    private fun takeSettingsRequest(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) {
+            graph.settingsRequests.tryEmit(Unit)
+            intent.removeExtra(EXTRA_OPEN_SETTINGS)
+        }
+    }
+
+    /** Constants other screens use to open this one. */
+    companion object {
+        /** A boolean extra: show Vela's settings once the home screen is up. */
+        const val EXTRA_OPEN_SETTINGS = "app.vela.launcher.OPEN_SETTINGS"
     }
 }

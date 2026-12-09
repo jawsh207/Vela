@@ -81,13 +81,11 @@ import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.data.dockAppKeys
 import app.vela.launcher.ui.theme.VelaTheme
 import app.vela.launcher.util.LaunchSource
-import app.vela.launcher.util.isDefaultHome
 import app.vela.launcher.util.launchApp
 import app.vela.launcher.util.launchShortcut
 import app.vela.launcher.util.openAppInfo
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
-import app.vela.launcher.util.rememberRequestDefaultHome
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -182,7 +180,6 @@ private fun LauncherContent(vm: LauncherViewModel) {
     var movePageFor by remember { mutableStateOf<String?>(null) }
     var resizeFor by remember { mutableStateOf<String?>(null) }
     var renameFolderFor by remember { mutableStateOf<String?>(null) }
-    var promptDismissed by remember { mutableStateOf(false) }
     var notificationAccess by remember { mutableStateOf(VelaNotificationListener.isEnabled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
     var menuShortcuts by remember { mutableStateOf(emptyList<app.vela.launcher.data.AppShortcut>()) }
@@ -343,6 +340,14 @@ private fun LauncherContent(vm: LauncherViewModel) {
 
     LaunchedEffect(feedOpen) { if (feedOpen) vm.onFeedOpened() }
     LaunchedEffect(vm) { vm.homePresses.collect { closeEverything() } }
+    // Opening Vela's icon in an app list while Vela already is the home app shows its settings.
+    LaunchedEffect(vm) {
+        vm.settingsRequests.collect {
+            vm.settingsRequestHandled()
+            closeEverything()
+            openOverlay(Overlay.SETTINGS, fromSettings = false)
+        }
+    }
 
     BackHandler(
         enabled = overlay != Overlay.NONE || folderTargetId != null || dockFolderId != null ||
@@ -534,28 +539,6 @@ private fun LauncherContent(vm: LauncherViewModel) {
                         }
                         runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
                     }
-                },
-            )
-        }
-
-        val requestDefaultHome = rememberRequestDefaultHome()
-        if (settings.loaded && !settings.homePromptSeen && !promptDismissed && !isDefaultHome(context)) {
-            fun answered() {
-                promptDismissed = true
-                vm.setHomePromptSeen()
-            }
-            AlertDialog(
-                onDismissRequest = { answered() },
-                title = { Text(stringResource(R.string.home_prompt_title)) },
-                text = { Text(stringResource(R.string.home_prompt_body)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        answered()
-                        requestDefaultHome()
-                    }) { Text(stringResource(R.string.home_prompt_set)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { answered() }) { Text(stringResource(R.string.not_now)) }
                 },
             )
         }

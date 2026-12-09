@@ -44,10 +44,11 @@ the bottom.
   notifications. Both need Vela's accessibility service, because Android only lets accessibility
   services do these.
 - **Rotation.** Off by default on phones; tablets always turn.
-- **Becoming the home app.** On first start, if Vela isn't the home app, it asks once. Its button
-  opens Android's own dialog for choosing the home app. Android only shows that dialog to an app
-  that waits for the answer, and stops showing it after it has been turned down a few times; then
-  the button opens Settings' Default apps page instead.
+- **Becoming the home app.** Vela's icon in app lists is a small see-through screen, not the home
+  screen itself, as in Loom. Opened while Vela isn't the home app, it shows Android's own dialog
+  for choosing one, every time. Android only shows that dialog to an app that waits for the
+  answer, and stops showing it after it has been turned down a few times; then Settings' Default
+  apps page opens instead. Opened while Vela is the home app, it shows Vela's settings.
 
 ### The app drawer
 Every app, opened by swiping up.
@@ -172,7 +173,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Answering Wallpaper & style (icon shape, app names) | `LauncherCustomizationProvider.kt` |
 | The family look: theme, cards, headings, top bar, search bar | `ui/theme/Theme.kt`, `ui/Components.kt` |
 | Messages shown in the phone's language | `ui/UiText.kt`, `res/values/strings.xml` |
-| "Make Vela your home app" prompt | `util/HomeRole.kt` |
+| Asking to be the home app (Vela's icon in app lists) | `SetDefaultHomeActivity.kt`, `util/HomeRole.kt` |
 | Feed panel | `ui/FeedPanel.kt` |
 | Feed sources screen, OPML | `ui/FeedSources.kt`, `feed/Opml.kt`, `util/TextFiles.kt` |
 | Fetching and keeping stories | `feed/FeedStore.kt`, `feed/FeedParser.kt`, `feed/FeedDiscovery.kt`, `feed/FeedCache.kt` |

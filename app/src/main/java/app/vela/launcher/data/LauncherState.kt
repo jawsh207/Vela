@@ -24,7 +24,6 @@ data class LauncherSettings(
     val addNewApps: Boolean = false,
     val notificationDots: Boolean = true,
     /** True once the "make Vela your home app" prompt has been answered. */
-    val homePromptSeen: Boolean = false,
     /** The feed page is opt-in, as in Loom: off means the swipe never opens it. */
     val feedEnabled: Boolean = false,
     /** Loom's "large images" feed style: full-width pictures instead of thumbnails. */

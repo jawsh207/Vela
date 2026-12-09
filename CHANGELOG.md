@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.7
+
+- Opening Vela from an app list while it isn't the home app now asks to make it the home app
+  every time, the way Loom does, instead of a one-time prompt inside Vela. When Vela already is
+  the home app, its icon opens Vela's settings.
+
 ## 0.2.6
 
 - The "Set as home" button in the prompt after installing works again. It opened Android's
