@@ -19,14 +19,13 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -58,9 +58,6 @@ import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.moveKeyTo
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-
-/** Apps per row inside an open folder. */
-private const val FOLDER_COLUMNS = 4
 
 /** Height of one app (icon and name) inside an open folder. */
 private val FolderCellHeight = 92.dp
@@ -79,6 +76,10 @@ private enum class Early { TAP, OTHER }
 @Composable
 fun FolderGrid(
     apps: List<AppEntry>,
+    /** Apps per row; see [app.vela.launcher.data.folderColumns]. */
+    columns: Int,
+    /** Width of one app's place. */
+    cellWidth: Dp,
     canDrag: Boolean,
     insideFolder: (Offset) -> Boolean,
     onLaunch: (AppEntry) -> Unit,
@@ -104,11 +105,10 @@ fun FolderGrid(
     LaunchedEffect(saved) { if (dragKey == null) order = null }
 
     val shown = (order ?: saved).filter { it in byKey }.let { kept -> kept + saved.filterNot { it in kept } }
-    val rows = ceil(shown.size / FOLDER_COLUMNS.toFloat()).toInt().coerceAtLeast(1)
+    val rows = ceil(shown.size / columns.toFloat()).toInt().coerceAtLeast(1)
 
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    Box(modifier.width(cellWidth * columns)) {
         val density = LocalDensity.current
-        val cellWidth = maxWidth / FOLDER_COLUMNS
         val cellW = with(density) { cellWidth.toPx() }
         val cellH = with(density) { FolderCellHeight.toPx() }
 
@@ -118,21 +118,22 @@ fun FolderGrid(
         val currentSaved by rememberUpdatedState(saved)
         val dragAllowed by rememberUpdatedState(canDrag)
         val size by rememberUpdatedState(cellW to cellH)
+        val perRow by rememberUpdatedState(columns)
 
         fun indexAt(p: Offset, clamp: Boolean): Int? {
             val (w, h) = size
             val count = current.size
             if (count == 0) return null
             if (!clamp && (p.x < 0f || p.y < 0f)) return null
-            val col = (p.x / w).toInt().coerceIn(0, FOLDER_COLUMNS - 1)
+            val col = (p.x / w).toInt().coerceIn(0, perRow - 1)
             val row = (p.y / h).toInt().coerceAtLeast(0)
-            val index = row * FOLDER_COLUMNS + col
+            val index = row * perRow + col
             return if (clamp) index.coerceIn(0, count - 1) else index.takeIf { it < count }
         }
 
         Box(
             Modifier
-                .fillMaxWidth()
+                .width(cellWidth * columns)
                 .height(FolderCellHeight * rows)
                 .onGloballyPositioned { coords = it }
                 .pointerInput(Unit) {
@@ -167,7 +168,7 @@ fun FolderGrid(
                         // Held long enough: the menu shows, and moving on picks the app up.
                         onLongPressApp(app)
                         val (w, h) = size
-                        val cellTopLeft = Offset((index % FOLDER_COLUMNS) * w, (index / FOLDER_COLUMNS) * h)
+                        val cellTopLeft = Offset((index % perRow) * w, (index / perRow) * h)
                         grabOffset = down.position - cellTopLeft
                         dragPos = down.position
                         var moved = false
@@ -226,8 +227,8 @@ fun FolderGrid(
                 val app = byKey[appKey] ?: return@forEachIndexed
                 key(appKey) {
                     val target = IntOffset(
-                        ((index % FOLDER_COLUMNS) * cellW).roundToInt(),
-                        ((index / FOLDER_COLUMNS) * cellH).roundToInt(),
+                        ((index % columns) * cellW).roundToInt(),
+                        ((index / columns) * cellH).roundToInt(),
                     )
                     val settled by animateIntOffsetAsState(
                         target,

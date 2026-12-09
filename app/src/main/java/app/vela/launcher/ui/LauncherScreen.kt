@@ -83,7 +83,9 @@ import app.vela.launcher.ui.theme.VelaTheme
 import app.vela.launcher.util.LaunchSource
 import app.vela.launcher.util.launchApp
 import app.vela.launcher.util.launchShortcut
+import app.vela.launcher.util.canUninstall
 import app.vela.launcher.util.openAppInfo
+import app.vela.launcher.util.uninstallApp
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
 import kotlinx.coroutines.launch
@@ -158,6 +160,8 @@ private fun LauncherContent(vm: LauncherViewModel) {
     // laying out, so the carry never recomposes this screen.
     var drawerDragApp by remember { mutableStateOf<AppEntry?>(null) }
     var drawerDragPos by remember { mutableStateOf(Offset.Zero) }
+    // The Remove / Uninstall bar at the top, shared by every kind of drag.
+    val dropBar = remember { DropBarState() }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
@@ -292,16 +296,37 @@ private fun LauncherContent(vm: LauncherViewModel) {
 
     // An app dragged out of an open folder travels over the home screen the way one from the
     // drawer does: the same floating icon, and the home grid shows where it would land.
+    // Over the bar at the top it can also be taken out of the folder, or uninstalled.
     fun startFolderCarry(app: AppEntry, point: Offset) {
         folderAppMenu = null
         drawerDragPos = point
         drawerDragApp = app
+        dropBar.start(Carried(DragSource.FOLDER, app, removable = true, uninstallable = canUninstall(context, app)))
+        dropBar.track(point)
     }
 
-    fun dropFolderCarry(move: (page: Int, col: Int, row: Int) -> Unit) {
+    fun moveFolderCarry(point: Offset) {
+        drawerDragPos = point
+        dropBar.track(point)
+    }
+
+    fun dropFolderCarry(
+        app: AppEntry,
+        removeFromFolder: () -> Unit,
+        move: (page: Int, col: Int, row: Int) -> Unit,
+    ) {
         val cell = externalDropCell
         drawerDragApp = null
-        if (cell != null) move(currentPage, cell.first, cell.second)
+        when (dropBar.finish(drawerDragPos)) {
+            DropAction.REMOVE -> removeFromFolder()
+            DropAction.UNINSTALL -> uninstallApp(context, app)
+            null -> if (cell != null) move(currentPage, cell.first, cell.second)
+        }
+    }
+
+    fun cancelFolderCarry() {
+        drawerDragApp = null
+        dropBar.finish(null)
     }
 
     fun openOverlay(target: Overlay, fromSettings: Boolean) {
@@ -473,6 +498,13 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 itemMenuId = null
                 dockSheetTarget = null
             },
+            dropBar = dropBar,
+            canUninstall = { app -> canUninstall(context, app) },
+            onUninstall = { app -> uninstallApp(context, app) },
+            onRemoveDockSlot = { slot ->
+                val key = slot.appKey
+                if (key != null) vm.removeFromDock(key) else vm.removeDockFolder(slot.id)
+            },
             shortcutIcon = { item -> shortcutIcons[item.id] },
             widget = { item ->
                 if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -591,17 +623,29 @@ private fun LauncherContent(vm: LauncherViewModel) {
                         if (!homeLocked) {
                             drawerDragPos = position
                             drawerDragApp = app
+                            // From the drawer there is nothing to remove it from: Uninstall only.
+                            dropBar.start(
+                                Carried(DragSource.DRAWER, app, removable = false, uninstallable = canUninstall(context, app)),
+                            )
                         }
                     },
-                    onDragMove = { position -> drawerDragPos = position },
+                    onDragMove = { position ->
+                        drawerDragPos = position
+                        dropBar.track(position)
+                    },
                     onDragEnd = { app ->
                         val cell = externalDropCell
                         drawerDragApp = null
-                        if (cell != null) {
+                        if (dropBar.finish(drawerDragPos) == DropAction.UNINSTALL) {
+                            uninstallApp(context, app)
+                        } else if (cell != null) {
                             vm.dropAppFromDrawer(app, currentPage, cell.first, cell.second) { drawer.close() }
                         }
                     },
-                    onDragCancel = { drawerDragApp = null },
+                    onDragCancel = {
+                        drawerDragApp = null
+                        dropBar.finish(null)
+                    },
                     // A pull carries the drawer one pixel for one pixel of finger, from wherever
                     // it already is, and letting go settles it from there.
                     onPullDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
@@ -629,6 +673,8 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 AppIcon(app, Modifier.fillMaxSize())
             }
         }
+
+        DropBar(dropBar, Modifier.align(Alignment.TopCenter))
 
         AnimatedVisibility(
             visible = overlay == Overlay.TABS,
@@ -712,12 +758,15 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onPickedUp = { folderAppMenu = null },
                     onReorder = { keys -> vm.reorderFolder(id, inDock = false, appKeys = keys) },
                     onCarryOut = { app, point -> startFolderCarry(app, point) },
-                    onCarryMove = { point -> drawerDragPos = point },
+                    onCarryMove = { point -> moveFolderCarry(point) },
                     onCarryEnd = { app ->
-                        dropFolderCarry { page, col, row -> vm.moveFolderAppToHome(id, false, app, page, col, row) }
+                        dropFolderCarry(
+                            app,
+                            removeFromFolder = { vm.removeAppFromHomeFolder(id, app.key) },
+                        ) { page, col, row -> vm.moveFolderAppToHome(id, false, app, page, col, row) }
                         folderTargetId = null
                     },
-                    onCarryCancel = { drawerDragApp = null },
+                    onCarryCancel = { cancelFolderCarry() },
                 )
             }
         }
@@ -764,12 +813,15 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onPickedUp = { folderAppMenu = null },
                     onReorder = { keys -> vm.reorderFolder(id, inDock = true, appKeys = keys) },
                     onCarryOut = { app, point -> startFolderCarry(app, point) },
-                    onCarryMove = { point -> drawerDragPos = point },
+                    onCarryMove = { point -> moveFolderCarry(point) },
                     onCarryEnd = { app ->
-                        dropFolderCarry { page, col, row -> vm.moveFolderAppToHome(id, true, app, page, col, row) }
+                        dropFolderCarry(
+                            app,
+                            removeFromFolder = { vm.removeFromDock(app.key) },
+                        ) { page, col, row -> vm.moveFolderAppToHome(id, true, app, page, col, row) }
                         dockFolderId = null
                     },
-                    onCarryCancel = { drawerDragApp = null },
+                    onCarryCancel = { cancelFolderCarry() },
                 )
             }
         }

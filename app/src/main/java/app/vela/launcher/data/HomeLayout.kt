@@ -347,6 +347,18 @@ fun dockWithoutPackage(slots: List<DockSlot>, packageName: String, serial: Long?
     }
 
 /**
+ * How many columns an open folder lays its [count] apps out in, so the folder is only as big as
+ * its contents, as in Launcher3: one app on its own, up to four in two columns, up to nine in
+ * three, and more in four.
+ */
+fun folderColumns(count: Int): Int = when {
+    count <= 1 -> 1
+    count <= 4 -> 2
+    count <= 9 -> 3
+    else -> 4
+}
+
+/**
  * [keys] with [key] moved to [toIndex] (clamped to the list), the others keeping their order. Used
  * while an app is dragged around inside an open folder. Unchanged when [key] isn't in the list.
  */

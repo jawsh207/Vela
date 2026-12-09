@@ -43,11 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,7 +80,6 @@ import androidx.compose.ui.zIndex
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private val CellGap = 6.dp
@@ -124,6 +119,12 @@ fun HomeGrid(
     shortcutIcon: (HomeItem) -> ImageBitmap? = { null },
     /** A tile was picked up to move: its long-press menu should close, as in other launchers. */
     onDragBegan: () -> Unit = {},
+    /** The bar at the top of the screen that a dragged tile can be dropped on to remove or uninstall. */
+    dropBar: DropBarState? = null,
+    /** Whether a tile's app can be uninstalled; only plain app tiles ever can. */
+    canUninstall: (HomeItem) -> Boolean = { false },
+    /** A tile was dropped on Uninstall: ask Android to uninstall its app. */
+    onUninstall: (HomeItem) -> Unit = {},
 ) {
     val dropItem by rememberUpdatedState(onDropItem)
     val longPressItem by rememberUpdatedState(onLongPressItem)
@@ -135,6 +136,8 @@ fun HomeGrid(
     val carriedPoint by rememberUpdatedState(dragPoint)
     val dragDockTop by rememberUpdatedState(dockTop)
     val dropOnDock by rememberUpdatedState(onDropOnDock)
+    val uninstall by rememberUpdatedState(onUninstall)
+    val uninstallable by rememberUpdatedState(canUninstall)
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
 
     BoxWithConstraints(modifier.onGloballyPositioned { gridOrigin = it.positionInRoot() }) {
@@ -169,25 +172,11 @@ fun HomeGrid(
             return col to row
         }
 
-        // The trash can floats over the grid while a tile is being moved, at the bottom centre so
-        // it cannot be hit by accident when a tile is dropped into the first row.
-        val trashDiameter = 58.dp
-        val trashRadiusPx = with(density) { trashDiameter.toPx() } / 2f
-        val trashCenterX = gridWidthPx / 2f
-        val trashCenterY = gridHeightPx - trashRadiusPx - with(density) { 6.dp.toPx() }
-
         fun tileWidthPx(item: HomeItem): Float =
             columnPx * item.spanCols + gapPx * (item.spanCols - 1)
 
         fun tileHeightPx(item: HomeItem): Float =
             rowPx * item.spanRows + gapPx * (item.spanRows - 1)
-
-        /** True when the dragged tile's middle is over the trash can's circle. */
-        fun overTrash(item: HomeItem, x: Float, y: Float): Boolean {
-            val cx = x + tileWidthPx(item) / 2f
-            val cy = y + tileHeightPx(item) / 2f
-            return hypot(cx - trashCenterX, cy - trashCenterY) <= trashRadiusPx
-        }
 
         /**
          * Glides a dropped tile from where the finger left it to [target]. If the saved layout
@@ -215,16 +204,30 @@ fun HomeGrid(
             dragDx = 0f
             dragDy = 0f
             dragPointer = null
+            // Dropped on the bar at the top: removed, or handed to Android to uninstall (the tile
+            // goes back to its cell meanwhile, and leaves only if the app does).
+            val barAction = dropBar?.finish(
+                if (pointerX != null && pointerY != null) Offset(pointerX, pointerY) else null,
+            )
+            when (barAction) {
+                DropAction.REMOVE -> {
+                    removeItem(item.id)
+                    return
+                }
+                DropAction.UNINSTALL -> {
+                    glide(item.id, Offset(dropX, dropY), Offset(item.col * stepX, item.row * stepY))
+                    uninstall(item)
+                    return
+                }
+                null -> Unit
+            }
             // Carried below the grid and into the dock: it moves there instead of inside a page.
             if (pointerX != null && pointerY != null && dockY != null && pointerY >= dockY) {
                 dropOnDock(item.id, pointerX, pointerY)
                 return
             }
-            val removed = overTrash(item, dropX, dropY)
             val (col, row) = cellFor(dropX, dropY, item.spanCols, item.spanRows)
-            if (removed) {
-                removeItem(item.id)
-            } else if (col != item.col || row != item.row) {
+            if (col != item.col || row != item.row) {
                 glide(item.id, Offset(dropX, dropY), Offset(col * stepX, row * stepY))
                 dropItem(item.id, col, row)
             } else {
@@ -275,18 +278,12 @@ fun HomeGrid(
 
         val draggedItem = items.firstOrNull { it.id == dragId }
         // Worked out from the finger as derived values: the grid redraws only when the landing
-        // cell or the bin's state changes, not on every pixel of the drag.
+        // cell changes, not on every pixel of the drag.
         val dragBlock by remember(draggedItem, stepX, stepY, columns, rows) {
             derivedStateOf {
                 draggedItem?.let { cellFor(it.col * stepX + dragDx, it.row * stepY + dragDy, it.spanCols, it.spanRows) }
             }
         }
-        val trashActive by remember(draggedItem, stepX, stepY, trashCenterX, trashCenterY) {
-            derivedStateOf {
-                draggedItem != null && overTrash(draggedItem, draggedItem.col * stepX + dragDx, draggedItem.row * stepY + dragDy)
-            }
-        }
-
         if (draggedItem != null) {
             // A faint outline of every cell, and a slightly stronger block where the tile will land.
             Canvas(Modifier.matchParentSize()) {
@@ -318,36 +315,6 @@ fun HomeGrid(
                 }
             }
 
-            Surface(
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            (trashCenterX - trashRadiusPx).roundToInt(),
-                            (trashCenterY - trashRadiusPx).roundToInt(),
-                        )
-                    }
-                    .size(trashDiameter)
-                    .zIndex(2f),
-                shape = CircleShape,
-                color = if (trashActive) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f)
-                },
-                contentColor = if (trashActive) {
-                    MaterialTheme.colorScheme.onError
-                } else {
-                    MaterialTheme.colorScheme.onErrorContainer
-                },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = stringResource(R.string.remove),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
         }
 
         items.forEach { item ->
@@ -405,11 +372,20 @@ fun HomeGrid(
                         dragDx = 0f
                         dragDy = 0f
                         dragPointer = null
+                        dropBar?.start(
+                            Carried(
+                                source = DragSource.HOME,
+                                app = item.appKey?.let(appsByKey::get),
+                                removable = true,
+                                uninstallable = uninstallable(item),
+                            ),
+                        )
                     }
                     val moveBy: (Offset, Offset) -> Unit = { position, delta ->
                         dragPointer = position
                         dragDx += delta.x
                         dragDy += delta.y
+                        dropBar?.track(gridOrigin + home + Offset(dragDx, dragDy) + position)
                     }
                     val moveModifier = when {
                         // A widget takes its own touches; only the long press belongs to the grid.
@@ -631,28 +607,24 @@ internal fun FolderTile(apps: List<AppEntry>, iconSize: Dp) {
         color = searchBarColor().copy(alpha = 0.9f),
     ) {
         val visible = apps.take(4)
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(if (apps.size <= 1) 0.dp else iconSize * 0.2f),
-            verticalArrangement = Arrangement.spacedBy(iconSize * 0.06f),
-        ) {
-            if (visible.size <= 1) {
-                visible.firstOrNull()?.let { app ->
-                    AppIcon(app, Modifier.fillMaxSize())
-                }
-            } else {
+        if (visible.size <= 1) {
+            visible.firstOrNull()?.let { app -> AppIcon(app, Modifier.fillMaxSize()) }
+        } else {
+            // Each small icon is a quarter of the space; rows are centred, so two apps sit side by
+            // side in the middle and a third sits centred under them, instead of leaving a hole.
+            val gap = iconSize * 0.06f
+            val inset = iconSize * 0.2f
+            val mini = (iconSize - inset * 2 - gap) / 2
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(inset),
+                verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 visible.chunked(2).forEach { row ->
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(iconSize * 0.06f),
-                    ) {
-                        row.forEach { app ->
-                            AppIcon(app, Modifier.weight(1f).fillMaxHeight())
-                        }
-                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach { app -> AppIcon(app, Modifier.size(mini)) }
                     }
                 }
             }

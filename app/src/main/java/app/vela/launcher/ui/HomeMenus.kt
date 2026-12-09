@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import app.vela.launcher.data.folderColumns
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -278,6 +280,9 @@ fun HomeMenu(
     }
 }
 
+/** The widest an app's place in an open folder gets. */
+private val FolderCellWidth = 80.dp
+
 /**
  * An open folder, as a classic launcher shows it: a card of its apps over the dimmed home screen,
  * its name at the top. A tap opens an app; a long press opens that app's menu ([onLongPressApp]),
@@ -314,7 +319,7 @@ fun FolderCard(
     // stays in place, since the finger's gesture belongs to it until it lifts.
     var carryingOut by remember(folderId) { mutableStateOf(false) }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = if (carryingOut) 0f else 1f }
@@ -326,6 +331,11 @@ fun FolderCard(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        // As wide as its apps need (see folderColumns), but never so narrow that the name and the
+        // ⋮ button have no room, and never wider than the screen allows.
+        val columns = folderColumns(apps.size)
+        val cellWidth = minOf(FolderCellWidth, (maxWidth - 48.dp - 24.dp) / columns)
+        val cardWidth = cellWidth * maxOf(columns, 2) + 24.dp
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -333,8 +343,7 @@ fun FolderCard(
             shadowElevation = 8.dp,
             modifier = Modifier
                 .padding(24.dp)
-                .widthIn(max = 380.dp)
-                .fillMaxWidth()
+                .width(cardWidth)
                 .onGloballyPositioned { cardBounds = it.boundsInRoot() }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -412,11 +421,15 @@ fun FolderCard(
                 Spacer(Modifier.height(8.dp))
                 Column(
                     Modifier
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     FolderGrid(
                         apps = apps,
+                        columns = columns,
+                        cellWidth = cellWidth,
                         canDrag = canDrag,
                         insideFolder = { point -> cardBounds?.contains(point) ?: true },
                         onLaunch = onLaunch,

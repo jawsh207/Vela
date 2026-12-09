@@ -1,6 +1,6 @@
 /**
- * Starting things from the home screen: apps, their shortcuts, pinned shortcuts, App info, links and
- * the wallpaper picker. Apps and shortcuts go through LauncherApps so a work or Private Space app
+ * Starting things from the home screen: apps, their shortcuts, pinned shortcuts, App info, the
+ * uninstall prompt, links and the wallpaper picker. Apps and shortcuts go through LauncherApps so a work or Private Space app
  * starts in its own profile, and open with the system's grow-from-the-icon animation.
  */
 package app.vela.launcher.util
@@ -10,8 +10,10 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Bundle
 import android.os.UserHandle
 import android.view.View
@@ -116,6 +118,31 @@ fun openAppInfo(context: Context, entry: AppEntry) {
         context.startActivity(
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(android.net.Uri.parse("package:${entry.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+/**
+ * Whether [entry] can be uninstalled: false for apps built into the system, which can only be
+ * disabled, as in other launchers. An updated system app still counts as built in.
+ */
+fun canUninstall(context: Context, entry: AppEntry): Boolean {
+    val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return false
+    val info = runCatching { launcherApps.getApplicationInfo(entry.packageName, 0, entry.user) }.getOrNull()
+        ?: return false
+    return info.flags and ApplicationInfo.FLAG_SYSTEM == 0
+}
+
+/**
+ * Asks Android to uninstall [entry], from its own profile. Android shows its confirmation; if the
+ * app goes, Vela hears about it and takes its icons away.
+ */
+fun uninstallApp(context: Context, entry: AppEntry) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", entry.packageName, null))
+                .putExtra(Intent.EXTRA_USER, entry.user)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
