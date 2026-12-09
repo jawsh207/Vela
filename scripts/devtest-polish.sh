@@ -51,31 +51,34 @@ from_drawer "Contacts" "900 1100"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 dump h; echo "== home: $(texts h)"
 
-# 1. Drop bar while a home icon is held, then drop it on Remove.
+# A slow drag running in the background, screenshot $5 seconds in (while still moving).
+drag_shot() {  # x1 y1 x2 y2 seconds-before-shot name [duration ms]
+  adb shell input draganddrop $1 $2 $3 $4 ${7:-5000} &
+  sleep $5; shot $6; dump $6; wait; sleep 3
+}
+
+# 1. Drop bar while a home icon is dragged up, and the drop on Remove (left half).
 c=$(at h "Contacts"); echo "Contacts at $c"
-hold_to $c 300 140
-shot 01-bar-home; dump bar1; echo "== bar while holding a home icon: $(texts bar1)"
-up 300 140; sleep 3
+drag_shot $c 250 120 4.2 01-bar-home
+echo "== bar while dragging a home icon: $(texts 01-bar-home)"
 dump h2; echo "== home after drop on Remove: $(texts h2)"
 
-# 2. Dock: hold the first dock icon and rest between the 3rd and 4th.
-dock_y=$(python3 -c "print(int(2400*0.905))")
-hold_to 130 $dock_y 650 $dock_y
-sleep 0.6
-shot 02-dock-sliding
-up 650 $dock_y; sleep 3; shot 03-dock-after
+# 2. Dock: carry the first dock icon slowly to the fourth place.
+dock_y=2173
+drag_shot 130 $dock_y 760 $dock_y 4.4 02-dock-sliding 5000
+shot 03-dock-after
 
-# 3. Folder from Settings and Files: drag Files onto Settings and rest there.
+# 3. Folder from Settings and Files: Files dropped right on Settings, resting there.
 dump h3; s=$(at h3 "Settings"); f=$(at h3 "Files"); echo "Settings $s Files $f"
-if [ -n "$s" ] && [ -n "$f" ]; then
-  hold_to $f ${s% *} ${s#* }; sleep 1; up ${s% *} ${s#* }; sleep 3
-fi
+[ -n "$s" ] && [ -n "$f" ] && dnd $f $s 3000
 dump h4; echo "== home: $(texts h4)"
 F=$(at h4 "Folder"); [ -n "$F" ] && { adb shell input tap $F; sleep 3; shot 04-folder-two-apps; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 
 # 4. Drawer tabs: make "Alpha" and "Beta" from the drawer's + .
 make_tab() {
-  open_drawer; dump t; p=$(at t "New tab" 0); echo "New tab at $p"
+  open_drawer; dump t; p=$(at t "New tab" 0)
+  [ -z "$p" ] && { sleep 2; dump t; p=$(at t "New tab" 0); }
+  echo "New tab at $p"
   [ -n "$p" ] && adb shell input tap $p; sleep 2
   adb shell input text "$1"; sleep 1
   dump t2; p=$(at t2 "Create" 0); [ -n "$p" ] && adb shell input tap $p; sleep 2
@@ -99,10 +102,7 @@ dump s2; echo "== tabs before: $(texts s2)"
 a=$(at s2 "Alpha" 0); b=$(at s2 "Beta" 0); echo "Alpha $a Beta $b"
 if [ -n "$a" ] && [ -n "$b" ]; then
   ay=${a#* }; by=${b#* }
-  down 110 $ay; sleep 0.3
-  for i in 1 2 3 4 5 6 7 8 9 10; do move 110 $(( ay + (by - ay + 60) * i / 10 )); sleep 0.05; done
-  shot 08-tab-dragging
-  up 110 $(( by + 60 )); sleep 2
+  adb shell input swipe 110 $ay 110 $(( by + 70 )) 1500; sleep 2
 fi
 dump s3; echo "== tabs after: $(texts s3)"; shot 09-tabs-after
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
