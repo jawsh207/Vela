@@ -18,20 +18,29 @@ headings and search bar.
 Pages of app icons, folders, widgets and pinned shortcuts over the wallpaper, with the dock along
 the bottom.
 
-- **Moving things.** Touch and hold an icon to pick it up. Drop it on a free spot, on another icon
-  to make a folder, or on the bin to remove it. Icons move between the home screen and the dock
-  the same way.
+- **Moving things.** Touch and hold an icon to pick it up. Drop it on a free spot, or on another
+  icon to make a folder. Icons move between the home screen and the dock the same way. In the
+  dock, the other icons slide aside after a moment's pause to show where it will land; holding it
+  on an icon's middle lights that icon up for a folder instead.
+- **Remove and Uninstall.** While anything is being dragged, a bar across the top of the screen
+  shows *Remove* and *Uninstall*, as in Loom. *Remove* takes it off the home screen, out of the
+  dock or out of its folder; *Uninstall* opens Android's own prompt for the app, and its icons go
+  if it is uninstalled. An app built into the system shows no *Uninstall*, and an app dragged from
+  the drawer shows only *Uninstall*, since it isn't anywhere to be removed from.
 - **Long-press menus.** Holding an icon opens a small menu beside it, as in a classic launcher:
   first the app's own shortcuts (such as *New message* or *New note*), then what can be done with
   it. This works the same on the home screen, in the dock, in the drawer and inside folders.
   The phone gives a small buzz as the menu opens, and moving the finger to drag the icon closes
   it. A touch anywhere outside the menu closes it too.
-- **Folders.** A folder opens as a card of its apps over the home screen, with its name at the top
-  and a ⋮ menu to rename it, make it a cover folder or remove it. Holding an app inside offers
-  *Remove from folder*. Moving on from that long press picks the app up: the menu closes, the
-  other apps slide aside as it passes, and letting go keeps the new order (the first app is a cover
-  folder's cover). Dragged past the card's edge, the folder fades and the app can be dropped on the
-  home screen like one from the drawer; it leaves the folder only if it lands. A locked home screen
+- **Folders.** A folder opens as a card of its apps over the home screen, with its name at the top,
+  only as wide as its apps need: one column for one app, two for up to four, three for up to nine
+  and four beyond. On the home screen its icon centres two or three apps rather than leaving a
+  gap. The card has a ⋮ menu to rename the folder, make it a cover folder or remove it. Holding an
+  app inside offers *Remove from folder*. Moving on from that long press picks the app up: the menu
+  closes, the other apps slide aside as it passes, and letting go keeps the new order (the first
+  app is a cover folder's cover). Dragged past the card's edge, the folder fades and the app can be
+  dropped on the home screen like one from the drawer, or on the bar at the top; it leaves the
+  folder only if it lands. A locked home screen
   keeps folders as they are. A cover folder shows its first app's icon instead of a little grid: a
   tap opens that app and a swipe up opens the folder.
 - **Uninstalled apps.** When Android reports an app removed, its icons, pinned shortcuts and places
@@ -62,8 +71,11 @@ the bottom.
 Every app, opened by swiping up.
 
 - **Drawer tabs.** Your own tabs (say, "Bank" or "Games"), each holding the apps you choose. Swipe
-  left and right between them. An app in a tab shows only there, not under *All apps*. Tabs
-  remember the app, not one of its screens, so an app stays in its tab after an update.
+  left and right between them. An app in a tab shows only there, not under *All apps*. Each tab
+  ends with an **Add apps** tile that opens its list of apps to tick; backing out returns to the
+  drawer. In Home settings › Drawer tabs, a tab is dragged by its handle to change the order (with
+  *Move up* and *Move down* for TalkBack). Tabs remember the app, not one of its screens, so an
+  app stays in its tab after an update.
 - **Rename and hide apps.** Touch and hold an app to give it a name of your own, or to hide it.
   Typing **hidden** in the search lists hidden apps so you can bring them back.
 - **Work apps.** They sit with the rest, marked with a briefcase. An app installed both personally
@@ -118,7 +130,7 @@ Everything is in **Home settings** (touch and hold an empty spot, or the gear in
 | Grid | Home screen columns and rows, dock size, app drawer columns (columns and rows can also be picked in Wallpaper & style) |
 | App names on home | Show or hide the names under home screen icons |
 | Add new apps to home screen | A newly installed app gets an icon where there's room |
-| Drawer tabs | Create, rename, fill and remove drawer tabs |
+| Drawer tabs | Create, rename, fill, reorder and remove drawer tabs |
 | Feed | Turn the feed on, story style and text size, the widget's place, refreshing, how long stories are kept, feed sources |
 | Gestures | Double-tap to lock, swipe down for notifications |
 | Allow home screen rotation | Let the home screen turn with the phone |
@@ -167,6 +179,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Where things go on the grid, grid changes, folders | `data/HomeLayout.kt` |
 | Long-press menus, the open folder, page and size dialogs, widget placeholders | `ui/HomeMenus.kt`, `ui/Popups.kt` |
 | Dragging apps inside an open folder and out of it | `ui/FolderGrid.kt` |
+| The Remove / Uninstall bar shown while dragging | `ui/DropBar.kt` |
 | Naming dialogs (apps, folders, tabs) | `ui/AppDialogs.kt` |
 | The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
 | Drawer tabs screen | `ui/TabEditor.kt` |

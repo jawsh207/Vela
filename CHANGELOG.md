@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- While you drag anything, a bar across the top offers Remove and Uninstall, as in Loom. It
+  replaces the trash can. Uninstall shows for apps that aren't built into the system, and Android
+  asks before uninstalling.
+- Dock icons slide aside while you drag one, to show where it will land. Hold it on another
+  icon's middle to make a folder.
+- An open folder is only as wide as its apps need, and a folder icon centres two or three apps.
+- Each drawer tab ends with an Add apps tile for choosing its apps.
+- Drawer tabs can be put in order in Home settings › Drawer tabs: drag a tab by its handle.
+- In the article reader, Share is now in the ⋮ menu.
 - Uninstalling an app now removes its icons from the home screen, the dock and folders, with its
   pinned shortcuts. They used to stay behind as "Unavailable app" and did nothing when tapped.
 - Apps inside an open folder can be dragged to a new place: hold an app, then move it. The other
