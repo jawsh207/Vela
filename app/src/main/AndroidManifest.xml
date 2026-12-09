@@ -45,13 +45,28 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <!-- Also listed in other launchers' drawers, so switching to Vela is easy. -->
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Where Wallpaper & style finds the home app's shape picker answers. -->
             <meta-data
                 android:name="com.android.launcher3.grid.control"
                 android:value="${applicationId}.grid_control" />
+        </activity>
+
+        <!--
+            Vela's icon in app lists. It asks Android to make Vela the home app each time it is
+            opened while Vela isn't, as Loom does, and opens Vela's settings when Vela already is.
+        -->
+        <activity
+            android:name=".SetDefaultHomeActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:taskAffinity="${applicationId}.sethome"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
 
         <!--

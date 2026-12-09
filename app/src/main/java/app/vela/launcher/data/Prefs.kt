@@ -205,7 +205,6 @@ class Prefs(private val context: Context) {
             put("feedKeepDays", prefs[KEY_FEED_KEEP] ?: 30)
             put("feedWifiOnly", prefs[KEY_FEED_WIFI] ?: false)
             put("notificationDots", prefs[KEY_DOTS] ?: true)
-            put("homePromptSeen", prefs[KEY_HOME_PROMPT] ?: false)
             put("addNewApps", prefs[KEY_ADD_NEW_APPS] ?: false)
             put("iconShape", prefs[KEY_ICON_SHAPE] ?: "")
             put("starred", JSONArray(marks.starred.toList()))
@@ -281,7 +280,6 @@ class Prefs(private val context: Context) {
             prefs[KEY_FEED_KEEP] = root.optInt("feedKeepDays", 30).coerceAtLeast(1)
             prefs[KEY_FEED_WIFI] = root.optBoolean("feedWifiOnly", false)
             prefs[KEY_DOTS] = root.optBoolean("notificationDots", true)
-            prefs[KEY_HOME_PROMPT] = root.optBoolean("homePromptSeen", false)
             prefs[KEY_ADD_NEW_APPS] = root.optBoolean("addNewApps", false)
             prefs[KEY_ICON_SHAPE] = root.optString("iconShape", "")
             prefs[KEY_WIDGET_ID] = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -857,10 +855,6 @@ class Prefs(private val context: Context) {
         context.velaStore.edit { prefs -> prefs[KEY_DOTS] = enabled }
     }
 
-    suspend fun setHomePromptSeen(seen: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_HOME_PROMPT] = seen }
-    }
-
     /**
      * Hands over the read and starred marks an earlier version kept here, and removes them, so
      * [app.vela.launcher.feed.FeedMarks] can hold them from now on. Null once they have moved.
@@ -935,7 +929,6 @@ class Prefs(private val context: Context) {
         val KEY_WIDGET_FIRST = booleanPreferencesKey("feed_widget_first")
         val KEY_FEED_WIFI = booleanPreferencesKey("feed_wifi_only")
         val KEY_DOTS = booleanPreferencesKey("notification_dots")
-        val KEY_HOME_PROMPT = booleanPreferencesKey("home_prompt_seen")
         val KEY_ADD_NEW_APPS = booleanPreferencesKey("add_new_apps")
         val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
         val KEY_STARRED = stringSetPreferencesKey("feed_starred")
@@ -950,7 +943,6 @@ class Prefs(private val context: Context) {
             addNewApps = prefs[KEY_ADD_NEW_APPS] ?: false,
             iconShape = prefs[KEY_ICON_SHAPE] ?: "",
             notificationDots = prefs[KEY_DOTS] ?: true,
-            homePromptSeen = prefs[KEY_HOME_PROMPT] ?: false,
             feedEnabled = prefs[KEY_FEED_ENABLED] ?: false,
             feedLargeImages = prefs[KEY_FEED_IMAGES] ?: false,
             feedTextSize = prefs[KEY_FEED_TEXT_SIZE] ?: 1,

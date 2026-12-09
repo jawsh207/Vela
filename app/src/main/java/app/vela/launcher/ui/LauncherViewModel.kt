@@ -146,6 +146,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Emitted when HOME is pressed while Vela is already showing. */
     val homePresses: SharedFlow<Unit> = graph.homePresses
 
+    /** Emitted when Vela's icon in an app list is opened while Vela already is the home app. */
+    val settingsRequests: SharedFlow<Unit> = graph.settingsRequests
+
+    /** Marks the settings request as handled, so a rebuilt home screen doesn't open them again. */
+    fun settingsRequestHandled() = graph.settingsRequests.resetReplayCache()
+
     private val appWatcher: AutoCloseable
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -642,7 +648,4 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     suspend fun placeHomeWidget(appWidgetId: Int, provider: String, page: Int, cols: Int, rows: Int): Boolean =
         prefs.placeHomeWidget(appWidgetId, page, cols, rows, provider)
 
-    fun setHomePromptSeen() {
-        edit { setHomePromptSeen(true) }
-    }
 }

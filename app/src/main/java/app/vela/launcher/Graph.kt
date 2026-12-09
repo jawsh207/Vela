@@ -115,6 +115,12 @@ class Graph private constructor(context: Context) {
     val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
     /**
+     * Asks the home screen to show its settings, passed on by [MainActivity] from Vela's app-list icon. Kept until the
+     * home screen reads it, since the request can arrive before the screen is drawn.
+     */
+    val settingsRequests = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+
+    /**
      * Whether a widget's own setup screen finished (true) or was backed out of (false). Android
      * returns that answer to the activity, not to Compose, so MainActivity passes it on here.
      */

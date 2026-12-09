@@ -76,9 +76,10 @@ gesture away.
   widgets, grid, tabs, feeds with read and starred stories, renames and hidden apps, and every
   setting. Android ties a placed widget to the install that created it, so restored widgets come
   back as placeholders you tap once to set up.
-- **First run.** If Vela isn't the home app yet it asks once, with a button that opens Android's
-  "set as default home app" dialog. If Android won't show that dialog (it stops after it has been
-  turned down a few times), the button opens Settings' Default apps page instead.
+- **Becoming the home app.** Opening Vela from an app list while it isn't the home app shows
+  Android's "set as default home app" dialog, every time, as Loom does. If Android won't show the
+  dialog (it stops after it has been turned down a few times), Settings' Default apps page opens
+  instead. When Vela already is the home app, its icon opens Vela's settings.
 
 ## Requirements
 
@@ -134,6 +135,7 @@ appear without a broad package-visibility permission. Everything is in English f
 app/src/main/java/app/vela/launcher/
 ├── MainActivity.kt              home entry point, edge to edge
 ├── PinShortcutActivity.kt       "Add to home screen" requests from other apps
+├── SetDefaultHomeActivity.kt    Vela's icon in app lists: asks to be the home app
 ├── VelaAccessibilityService.kt  lock the screen, open notifications
 ├── VelaNotificationListener.kt  packages with notifications, for the dots
 ├── Graph.kt                     what lives as long as the app: settings, apps, feed
