@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0
+
 - While you drag anything, a bar across the top offers Remove and Uninstall, as in Loom. It
   replaces the trash can. Uninstall shows for apps that aren't built into the system, and Android
   asks before uninstalling.
