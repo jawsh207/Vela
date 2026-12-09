@@ -1,0 +1,50 @@
+36.0
+Performing Streamed Install
+Success
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 3.7 MB/s (36046 bytes in 0.009s)
+Settings at: 940 1144
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 3.4 MB/s (36046 bytes in 0.010s)
+Files at: 340 890
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 8.2 MB/s (36046 bytes in 0.004s)
+Contacts at: 940 636
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 13.7 MB/s (12682 bytes in 0.001s)
+== home: "Settings" "Files" "Contacts" 
+Contacts at 944 1126
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 14.5 MB/s (11279 bytes in 0.001s)
+== bar while dragging a home icon: "Settings" "Files" 
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 13.8 MB/s (11279 bytes in 0.001s)
+== home after drop on Remove: "Settings" "Files" 
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 2.4 MB/s (11279 bytes in 0.004s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 12.8 MB/s (11279 bytes in 0.001s)
+Settings 337 1126 Files 742 1530
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 13.2 MB/s (10922 bytes in 0.001s)
+== home: "Folder" 
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 34.6 MB/s (36046 bytes in 0.001s)
+Vela at 341 1398
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 7.2 MB/s (6357 bytes in 0.001s)
+== bar while dragging Vela from the drawer: "Vela" "Do you want to uninstall this app?" "Cancel" "OK" 
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 6.9 MB/s (6357 bytes in 0.001s)
+== after drop on Uninstall: "Vela" "Do you want to uninstall this app?" "Cancel" "OK" 
+1
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 36.3 MB/s (36046 bytes in 0.001s)
+New tab at 330 379
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 8.7 MB/s (6771 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 12.7 MB/s (9876 bytes in 0.001s)
+New tab at 515 379
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 7.7 MB/s (6770 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 10.5 MB/s (10573 bytes in 0.001s)
+== in tab Beta: "Search apps" "All apps" "Alpha" "Beta" "Add apps" 
+Add apps at 140 636
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 26.1 MB/s (30504 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 15.6 MB/s (11961 bytes in 0.001s)
+== tab Beta after adding: "Search apps" "All apps" "Alpha" "Beta" "Clock" "Add apps" 
+Starting: Intent { cmp=app.vela.launcher/.SetDefaultHomeActivity }
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 22.3 MB/s (18359 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 11.6 MB/s (13452 bytes in 0.001s)
+== tabs before: "Drawer tabs" "Name a tab, then choose the apps inside it. Drag a tab by its handle to change the order." "Alpha" "0 apps" "Beta" "1 app" 
+Alpha 246 458 Beta 234 663
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 16.3 MB/s (13452 bytes in 0.001s)
+== tabs after: "Drawer tabs" "Name a tab, then choose the apps inside it. Drag a tab by its handle to change the order." "Beta" "1 app" "Alpha" "0 apps" 
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 12.8 MB/s (11961 bytes in 0.001s)
+== drawer tab strip: "Search apps" "All apps" "Beta" "Alpha" "Clock" "Add apps" 
+== crashes
