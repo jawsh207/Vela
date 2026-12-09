@@ -86,10 +86,6 @@ import app.vela.launcher.util.launchShortcut
 import app.vela.launcher.util.openAppInfo
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
-<<<<<<< HEAD
-import app.vela.launcher.util.rememberRequestDefaultHome
-=======
->>>>>>> ask-home-like-loom
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -547,31 +543,6 @@ private fun LauncherContent(vm: LauncherViewModel) {
             )
         }
 
-<<<<<<< HEAD
-        val requestDefaultHome = rememberRequestDefaultHome()
-        if (settings.loaded && !settings.homePromptSeen && !promptDismissed && !isDefaultHome(context)) {
-            fun answered() {
-                promptDismissed = true
-                vm.setHomePromptSeen()
-            }
-            AlertDialog(
-                onDismissRequest = { answered() },
-                title = { Text(stringResource(R.string.home_prompt_title)) },
-                text = { Text(stringResource(R.string.home_prompt_body)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        answered()
-                        requestDefaultHome()
-                    }) { Text(stringResource(R.string.home_prompt_set)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { answered() }) { Text(stringResource(R.string.not_now)) }
-                },
-            )
-        }
-
-=======
->>>>>>> ask-home-like-loom
         // Drawn while any of it is on screen; its position is the only state involved.
         if (drawerShown) {
             Box(

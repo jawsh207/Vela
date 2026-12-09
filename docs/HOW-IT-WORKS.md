@@ -44,18 +44,11 @@ the bottom.
   notifications. Both need Vela's accessibility service, because Android only lets accessibility
   services do these.
 - **Rotation.** Off by default on phones; tablets always turn.
-<<<<<<< HEAD
-- **Becoming the home app.** On first start, if Vela isn't the home app, it asks once. Its button
-  opens Android's own dialog for choosing the home app. Android only shows that dialog to an app
-  that waits for the answer, and stops showing it after it has been turned down a few times; then
-  the button opens Settings' Default apps page instead.
-=======
 - **Becoming the home app.** Vela's icon in app lists is a small see-through screen, not the home
   screen itself, as in Loom. Opened while Vela isn't the home app, it shows Android's own dialog
   for choosing one, every time. Android only shows that dialog to an app that waits for the
   answer, and stops showing it after it has been turned down a few times; then Settings' Default
   apps page opens instead. Opened while Vela is the home app, it shows Vela's settings.
->>>>>>> ask-home-like-loom
 
 ### The app drawer
 Every app, opened by swiping up.
