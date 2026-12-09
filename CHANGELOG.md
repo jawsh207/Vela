@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Uninstalling an app now removes its icons from the home screen, the dock and folders, with its
+  pinned shortcuts. They used to stay behind as "Unavailable app" and did nothing when tapped.
 - Apps inside an open folder can be dragged to a new place: hold an app, then move it. The other
   apps slide aside as it passes. Dragging it past the folder's edge drops it on the home screen.
   This works for folders on the home screen and in the dock.

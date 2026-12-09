@@ -34,6 +34,10 @@ the bottom.
   home screen like one from the drawer; it leaves the folder only if it lands. A locked home screen
   keeps folders as they are. A cover folder shows its first app's icon instead of a little grid: a
   tap opens that app and a swipe up opens the folder.
+- **Uninstalled apps.** When Android reports an app removed, its icons, pinned shortcuts and places
+  in folders go from the home screen and the dock; a folder left empty goes too. An update doesn't
+  count as a removal, and apps that are only unavailable for a while (a paused work profile, a
+  locked Private Space) keep their places.
 - **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them.
 - **Widgets.** A widget takes as many cells as its size needs. Its menu changes its width and
   height in cells. Widgets that have their own setup screen (a weather place, a notes widget's

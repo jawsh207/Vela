@@ -24,6 +24,9 @@ gesture away.
   holding and move to drag the app to a new place in the folder, or past the folder's edge to drop
   it on the home screen. A folder keeps its last app rather than disbanding, and an empty one
   disappears.
+- **Uninstalled apps** disappear from the home screen, the dock and folders, along with their pinned
+  shortcuts. Apps that are only switched off for a while (a paused work profile, a locked Private
+  Space) keep their places.
 - **A dock you arrange.** Three to eight slots, each an app or a folder, sitting on the wallpaper
   at home screen size. Reorder by dragging, drop an icon on another to fold them, or move icons
   between the dock and the desktop.

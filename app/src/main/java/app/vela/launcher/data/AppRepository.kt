@@ -201,10 +201,16 @@ class AppRepository(private val context: Context) {
      * profile, so "Add new apps to home screen" can place it. This is the callback a launcher is
      * meant to use, so a new app shows up in the drawer without the launcher being restarted.
      *
+     * An uninstalled app is also passed to [onRemoved], so its icons can be taken away. Android
+     * reports that only for a real removal, not for an update or an app that is merely unavailable.
+     *
      * The callback arrives on the thread this was called from, which is the caller's main thread.
      * Returns a handle that unregisters it.
      */
-    fun watchChanges(onChange: (newPackage: Pair<String, UserHandle>?) -> Unit): AutoCloseable {
+    fun watchChanges(
+        onRemoved: (packageName: String, user: UserHandle) -> Unit = { _, _ -> },
+        onChange: (newPackage: Pair<String, UserHandle>?) -> Unit,
+    ): AutoCloseable {
         val launcher = launcherApps ?: return AutoCloseable { }
         val callback = object : LauncherApps.Callback() {
             // Only a fresh install arrives here; an update comes as a change.
@@ -214,6 +220,7 @@ class AppRepository(private val context: Context) {
             }
             override fun onPackageRemoved(packageName: String, user: UserHandle) {
                 forget(packageName)
+                onRemoved(packageName, user)
                 onChange(null)
             }
             override fun onPackageChanged(packageName: String, user: UserHandle) {
