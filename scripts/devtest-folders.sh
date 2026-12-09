@@ -36,7 +36,7 @@ for m in re.finditer(r'<node [^>]*>', xml):
 print(" | ".join(f[2] for f in sorted(found)))
 PY
 }
-dnd() { echo "drag $1,$2 -> $3,$4"; adb shell input draganddrop --duration ${5:-1500} $1 $2 $3 $4; sleep 3; }
+dnd() { echo "drag $1,$2 -> $3,$4"; adb shell input draganddrop $1 $2 $3 $4 ${5:-1500}; sleep 3; }
 
 adb shell getprop ro.build.version.sdk_full
 adb install -r -g vela-test.apk
