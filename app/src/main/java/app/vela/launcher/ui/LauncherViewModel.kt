@@ -523,6 +523,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Saves the drawer tabs in a new order, from the tab settings screen. */
+    fun reorderTabs(ids: List<String>) {
+        edit { reorderTabs(ids) }
+    }
+
     fun renameTab(id: String, name: String) {
         edit { renameTab(id, name) }
     }

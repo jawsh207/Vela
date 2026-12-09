@@ -553,6 +553,19 @@ class Prefs(private val context: Context) {
         return id
     }
 
+    /**
+     * Puts the drawer tabs in the order of [ids]. Tabs not named keep their place after the named
+     * ones, so a tab added meanwhile is never lost.
+     */
+    suspend fun reorderTabs(ids: List<String>) {
+        context.velaStore.edit { prefs ->
+            val current = decodeTabs(prefs[KEY_TABS])
+            val byId = current.associateBy { it.id }
+            val ordered = ids.mapNotNull(byId::get)
+            prefs[KEY_TABS] = encodeTabs(ordered + current.filterNot { it.id in ids })
+        }
+    }
+
     suspend fun renameTab(tabId: String, name: String) {
         context.velaStore.edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])

@@ -28,6 +28,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import app.vela.launcher.data.moveKeyTo
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -65,15 +82,42 @@ fun TabEditorScreen(
     onRename: (DrawerTab, String) -> Unit,
     onDelete: (DrawerTab) -> Unit,
     onToggleApp: (String, String) -> Unit,
+    /** The tabs in a new order, after one was dragged by its handle. */
+    onReorder: (List<String>) -> Unit = {},
+    /**
+     * A tab to open straight away, from the "+" at the end of that tab in the drawer. Backing out
+     * of it then goes straight back to the drawer rather than to the list of tabs.
+     */
+    startTabId: String? = null,
 ) {
-    var openTabId by remember { mutableStateOf<String?>(null) }
+    var openTabId by remember(startTabId) { mutableStateOf(startTabId) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<DrawerTab?>(null) }
     var query by remember { mutableStateOf("") }
 
     val openTab = tabs.firstOrNull { it.id == openTabId }
 
-    BackHandler(enabled = openTabId != null) { openTabId = null }
+    fun leaveTab() {
+        if (startTabId != null) onBack() else openTabId = null
+    }
+
+    BackHandler(enabled = openTabId != null) { leaveTab() }
+
+    // Dragging a tab by its handle: the order shown while dragging (and until the saved order
+    // catches up), which tab is held, and how far it has been pulled from its place.
+    var draft by remember { mutableStateOf<List<DrawerTab>?>(null) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(tabs) { if (draggingId == null) draft = null }
+    val shownTabs = draft?.let { order ->
+        val byId = tabs.associateBy { it.id }
+        order.mapNotNull { byId[it.id] } + tabs.filterNot { tab -> order.any { it.id == tab.id } }
+    } ?: tabs
+    val currentTabs by rememberUpdatedState(shownTabs)
+    val reorder by rememberUpdatedState(onReorder)
+    val listState = rememberLazyListState()
+    val handleZonePx = with(LocalDensity.current) { (PageGutter + 56.dp).toPx() }
+    val gapPx = with(LocalDensity.current) { SEGMENT_GAP.toPx() }
 
     Box(
         Modifier
@@ -83,12 +127,69 @@ fun TabEditorScreen(
         Column(Modifier.fillMaxSize()) {
             BackTopBar(
                 title = openTab?.name ?: stringResource(R.string.settings_tabs),
-                onBack = { if (openTab != null) openTabId = null else onBack() },
+                onBack = { if (openTab != null) leaveTab() else onBack() },
             )
 
             if (openTab == null) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // A press on a tab's handle (its leading icon) drags the tab. Watched from
+                        // the list itself, which doesn't move, in the Initial pass so the row
+                        // doesn't also take it as a tap.
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                if (down.position.x > handleZonePx) return@awaitEachGesture
+                                val info = listState.layoutInfo
+                                fun top(item: LazyListItemInfo) = (item.offset - info.viewportStartOffset).toFloat()
+                                val held = info.visibleItemsInfo.firstOrNull { item ->
+                                    currentTabs.any { it.id == item.key } &&
+                                        down.position.y in top(item)..(top(item) + item.size)
+                                } ?: return@awaitEachGesture
+                                val heldId = held.key as String
+                                down.consume()
+                                draft = currentTabs
+                                draggingId = heldId
+                                dragOffset = 0f
+                                var lastY = down.position.y
+                                while (true) {
+                                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                                        .firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    change.consume()
+                                    dragOffset += change.position.y - lastY
+                                    lastY = change.position.y
+                                    val order = draft ?: break
+                                    val index = order.indexOfFirst { it.id == heldId }
+                                    val items = listState.layoutInfo.visibleItemsInfo
+                                    val start = listState.layoutInfo.viewportStartOffset
+                                    val me = items.firstOrNull { it.key == heldId } ?: continue
+                                    val myTop = (me.offset - start).toFloat()
+                                    val center = myTop + me.size / 2f + dragOffset
+                                    val next = order.getOrNull(index + 1)?.let { tab -> items.firstOrNull { it.key == tab.id } }
+                                    val prev = order.getOrNull(index - 1)?.let { tab -> items.firstOrNull { it.key == tab.id } }
+                                    // Past the middle of a neighbour, the two swap; the held row's
+                                    // pull is shortened by the distance its place moved.
+                                    if (next != null && center > (next.offset - start) + next.size / 2f) {
+                                        draft = order.toMutableList().apply { add(index + 1, removeAt(index)) }
+                                        dragOffset -= next.size + gapPx
+                                    } else if (prev != null && center < (prev.offset - start) + prev.size / 2f) {
+                                        draft = order.toMutableList().apply { add(index - 1, removeAt(index)) }
+                                        dragOffset += prev.size + gapPx
+                                    }
+                                }
+                                val finalOrder = draft
+                                draggingId = null
+                                dragOffset = 0f
+                                if (finalOrder != null && finalOrder.map { it.id } != tabs.map { it.id }) {
+                                    reorder(finalOrder.map { it.id })
+                                } else {
+                                    draft = null
+                                }
+                            }
+                        },
                     contentPadding = PaddingValues(
                         start = PageGutter,
                         end = PageGutter,
@@ -116,11 +217,39 @@ fun TabEditorScreen(
                         }
                     }
 
-                    itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
+                    itemsIndexed(shownTabs, key = { _, tab -> tab.id }) { index, tab ->
+                        val held = tab.id == draggingId
+                        val ids = shownTabs.map { it.id }
+                        val moveUp = stringResource(R.string.move_up)
+                        val moveDown = stringResource(R.string.move_down)
                         ListRow(
-                            shape = segmentShape(index, tabs.size),
+                            // TalkBack can't drag a handle, so the same moves are offered as actions.
+                            modifier = Modifier.semantics {
+                                customActions = listOfNotNull(
+                                    CustomAccessibilityAction(moveUp) {
+                                        onReorder(moveKeyTo(ids, tab.id, index - 1))
+                                        true
+                                    }.takeIf { index > 0 },
+                                    CustomAccessibilityAction(moveDown) {
+                                        onReorder(moveKeyTo(ids, tab.id, index + 1))
+                                        true
+                                    }.takeIf { index < ids.lastIndex },
+                                )
+                            }.then(
+                                if (held) {
+                                    Modifier
+                                        .zIndex(1f)
+                                        .graphicsLayer {
+                                            translationY = dragOffset
+                                            shadowElevation = 6.dp.toPx()
+                                        }
+                                } else {
+                                    Modifier.animateItem()
+                                },
+                            ),
+                            shape = segmentShape(index, shownTabs.size),
                             title = tab.name,
-                            icon = Icons.Rounded.Folder,
+                            icon = Icons.Rounded.DragIndicator,
                             summary = pluralStringResource(R.plurals.app_count, tab.appKeys.size, tab.appKeys.size),
                             onClick = { openTabId = tab.id },
                             trailing = {

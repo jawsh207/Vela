@@ -162,6 +162,8 @@ private fun LauncherContent(vm: LauncherViewModel) {
     var drawerDragPos by remember { mutableStateOf(Offset.Zero) }
     // The Remove / Uninstall bar at the top, shared by every kind of drag.
     val dropBar = remember { DropBarState() }
+    // A tab to open the tab editor on, when it was opened from that tab's "+" in the drawer.
+    var tabsStartId by remember { mutableStateOf<String?>(null) }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
@@ -612,6 +614,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     onSetProfilePaused = vm::setProfilePaused,
                     onSelectTab = vm::selectTab,
                     onAddTab = { name -> vm.addTab(name, select = true) },
+                    onAddToTab = { tabId ->
+                        tabsStartId = tabId
+                        openOverlay(Overlay.TABS, fromSettings = false)
+                    },
                     onOpenSettings = { openOverlay(Overlay.SETTINGS, fromSettings = false) },
                     onLaunch = { entry -> launch(entry) },
                     onLongPressApp = { app ->
@@ -690,6 +696,8 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 onRename = { tab, name -> vm.renameTab(tab.id, name) },
                 onDelete = { tab -> vm.deleteTab(tab.id) },
                 onToggleApp = vm::toggleTab,
+                onReorder = vm::reorderTabs,
+                startTabId = tabsStartId,
             )
         }
 
@@ -725,7 +733,10 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 onOpenAccessibility = {
                     runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 },
-                onEditTabs = { openOverlay(Overlay.TABS, fromSettings = true) },
+                onEditTabs = {
+                    tabsStartId = null
+                    openOverlay(Overlay.TABS, fromSettings = true)
+                },
                 onManageFeeds = { openOverlay(Overlay.SOURCES, fromSettings = true) },
                 onImportBackup = { uri -> vm.importBackup(uri) { ids -> ids.forEach(binder::release) } },
                 onBack = { overlay = Overlay.NONE },
