@@ -199,4 +199,88 @@ class HomeLayoutTest {
         assertEquals(items, resolveHomeDrop(items, draggedId = "a", col = 1, row = 0, columns = 4, rows = 4))
         assertNull(dropAppOnHome(items, "x/.M", 0, 1, 0, 4, 4))
     }
+
+    private fun folder(id: String, col: Int, row: Int, vararg keys: String, page: Int = 0) = HomeItem(
+        id = id,
+        kind = HomeItemKind.FOLDER,
+        col = col,
+        row = row,
+        page = page,
+        folder = HomeFolder(name = "F", appKeys = keys.toList()),
+    )
+
+    @Test
+    fun movingAKeyInsideAFolderKeepsTheOthersInOrder() {
+        val keys = listOf("a", "b", "c", "d")
+        assertEquals(listOf("b", "c", "a", "d"), moveKeyTo(keys, "a", 2))
+        assertEquals(listOf("d", "a", "b", "c"), moveKeyTo(keys, "d", 0))
+        assertEquals(listOf("a", "c", "d", "b"), moveKeyTo(keys, "b", 99))
+        assertEquals(keys, moveKeyTo(keys, "x", 1))
+    }
+
+    @Test
+    fun anAppDraggedOutOfAFolderLeavesItAndLandsOnTheEmptyCell() {
+        val items = listOf(folder("f", 0, 0, "a", "b", "c"))
+        val next = moveFolderAppToHome(items, "f", "b", 0, 2, 3, 4, 5)
+        assertNotNull(next)
+        next!!
+        assertEquals(listOf("a", "c"), next.first { it.id == "f" }.folder!!.appKeys)
+        val placed = next.first { it.kind == HomeItemKind.APP }
+        assertEquals("b", placed.appKey)
+        assertEquals(2 to 3, placed.col to placed.row)
+        assertValid(next, GridConfig(columns = 4, rows = 5))
+    }
+
+    @Test
+    fun theLastAppOutOfAFolderCanLandWhereTheFolderWas() {
+        val items = listOf(folder("f", 1, 1, "a"))
+        val next = moveFolderAppToHome(items, "f", "a", 0, 1, 1, 4, 5)!!
+        assertEquals(1, next.size)
+        assertEquals("a", next.single().appKey)
+        assertEquals(HomeItemKind.APP, next.single().kind)
+    }
+
+    @Test
+    fun aDropOntoAWidgetLeavesTheFolderAlone() {
+        val items = listOf(folder("f", 0, 0, "a", "b"), widget("w", 2, 2, 2, 2))
+        assertNull(moveFolderAppToHome(items, "f", "a", 0, 3, 3, 4, 5))
+    }
+
+    @Test
+    fun anUninstalledAppLeavesTheDesktopFoldersAndDock() {
+        val items = listOf(
+            app("a", 0, 0),
+            app("b", 1, 0),
+            folder("f", 2, 0, "pkg.a/.Main", "pkg.b/.Main"),
+            folder("g", 3, 0, "pkg.a/.Main"),
+            app("w", 0, 1).copy(appKey = "pkg.a/.Main@11"),
+        )
+        val next = withoutPackage(items, "pkg.a", null)
+        assertEquals(listOf("b", "f", "w"), next.map { it.id })
+        assertEquals(listOf("pkg.b/.Main"), next.first { it.id == "f" }.folder!!.appKeys)
+        // The same app in a work profile is another app and stays.
+        assertEquals("pkg.a/.Main@11", next.first { it.id == "w" }.appKey)
+
+        val dock = listOf(
+            DockSlot("1", appKey = "pkg.a/.Main"),
+            DockSlot("2", folder = HomeFolder("D", listOf("pkg.a/.Main", "pkg.c/.Main"))),
+            DockSlot("3", appKey = "pkg.c/.Main"),
+        )
+        val dockNext = dockWithoutPackage(dock, "pkg.a", null)
+        assertEquals(listOf("2", "3"), dockNext.map { it.id })
+        assertEquals(listOf("pkg.c/.Main"), dockNext.first().folder!!.appKeys)
+    }
+
+    @Test
+    fun packageKeysMatchOnlyTheirOwnProfile() {
+        assertTrue(keyIsPackage("pkg.a/.Main", "pkg.a", null))
+        assertFalse(keyIsPackage("pkg.a/.Main@11", "pkg.a", null))
+        assertTrue(keyIsPackage("pkg.a/.Main@11", "pkg.a", 11))
+        assertFalse(keyIsPackage("pkg.ab/.Main", "pkg.a", null))
+    }
+
+    @Test
+    fun anOpenFolderIsOnlyAsWideAsItsApps() {
+        assertEquals(listOf(1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4), (1..12).map(::folderColumns))
+    }
 }

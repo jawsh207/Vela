@@ -296,6 +296,100 @@ fun removeFolderApp(items: List<HomeItem>, folderId: String, appKey: String): Li
         }
     }
 
+/** Whether the stored app key [key] belongs to [packageName] in the profile with [serial]. */
+fun keyIsPackage(key: String, packageName: String, serial: Long?): Boolean {
+    if (key.substringBefore('@').substringBefore('/') != packageName) return false
+    val profile = key.substringAfter('@', missingDelimiterValue = "")
+    return if (serial == null) profile.isEmpty() else profile == serial.toString()
+}
+
+/**
+ * The desktop with an uninstalled app gone: its icons, its pinned shortcuts, and its place in
+ * folders. A folder it leaves empty goes too; one left with a single app stays, as with
+ * [removeFolderApp]. Called only when Android reports the app removed, never for an app that is
+ * merely unavailable (a paused work profile or a locked Private Space), whose icons must come back.
+ */
+fun withoutPackage(items: List<HomeItem>, packageName: String, serial: Long?): List<HomeItem> =
+    items.mapNotNull { item ->
+        val folder = item.folder
+        val shortcut = item.shortcut
+        when {
+            item.appKey != null && keyIsPackage(item.appKey, packageName, serial) -> null
+            shortcut != null && shortcut.packageName == packageName && shortcut.profileSerial == serial -> null
+            folder != null -> {
+                val remaining = folder.appKeys.filterNot { keyIsPackage(it, packageName, serial) }
+                when {
+                    remaining.size == folder.appKeys.size -> item
+                    remaining.isEmpty() -> null
+                    else -> item.copy(folder = folder.copy(appKeys = remaining))
+                }
+            }
+            else -> item
+        }
+    }
+
+/** The dock with an uninstalled app gone, by the same rules as [withoutPackage]. */
+fun dockWithoutPackage(slots: List<DockSlot>, packageName: String, serial: Long?): List<DockSlot> =
+    slots.mapNotNull { slot ->
+        val folder = slot.folder
+        when {
+            slot.appKey != null && keyIsPackage(slot.appKey, packageName, serial) -> null
+            folder != null -> {
+                val remaining = folder.appKeys.filterNot { keyIsPackage(it, packageName, serial) }
+                when {
+                    remaining.size == folder.appKeys.size -> slot
+                    remaining.isEmpty() -> null
+                    else -> slot.copy(folder = folder.copy(appKeys = remaining))
+                }
+            }
+            else -> slot
+        }
+    }
+
+/**
+ * How many columns an open folder lays its [count] apps out in, so the folder is only as big as
+ * its contents, as in Launcher3: one app on its own, up to four in two columns, up to nine in
+ * three, and more in four.
+ */
+fun folderColumns(count: Int): Int = when {
+    count <= 1 -> 1
+    count <= 4 -> 2
+    count <= 9 -> 3
+    else -> 4
+}
+
+/**
+ * [keys] with [key] moved to [toIndex] (clamped to the list), the others keeping their order. Used
+ * while an app is dragged around inside an open folder. Unchanged when [key] isn't in the list.
+ */
+fun moveKeyTo(keys: List<String>, key: String, toIndex: Int): List<String> {
+    val from = keys.indexOf(key)
+    if (from < 0) return keys
+    val rest = keys.toMutableList().apply { removeAt(from) }
+    rest.add(toIndex.coerceIn(0, rest.size), key)
+    return rest
+}
+
+/**
+ * Takes an app out of the home folder [folderId] and drops it on (col, row) of [page], in one step
+ * so the app is never in both places or neither. The drop follows [dropAppOnHome]; null when it
+ * can't land there, and then the folder keeps the app.
+ */
+fun moveFolderAppToHome(
+    items: List<HomeItem>,
+    folderId: String,
+    appKey: String,
+    page: Int,
+    col: Int,
+    row: Int,
+    columns: Int,
+    rows: Int,
+): List<HomeItem>? {
+    val folder = items.firstOrNull { it.id == folderId }?.folder ?: return null
+    if (appKey !in folder.appKeys) return null
+    return dropAppOnHome(removeFolderApp(items, folderId, appKey), appKey, page, col, row, columns, rows)
+}
+
 /**
  * The desktop after [migrateLayout]: every item with its new place, and how many pages the
  * layout now needs (more than before when something had to go onto a new page).

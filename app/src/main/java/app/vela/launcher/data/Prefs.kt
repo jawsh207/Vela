@@ -426,6 +426,58 @@ class Prefs(private val context: Context) {
     }
 
     /**
+     * Takes an uninstalled app off the desktop and the dock in one step; see [withoutPackage].
+     */
+    suspend fun forgetPackage(packageName: String, serial: Long?) {
+        context.velaStore.edit { prefs ->
+            prefs[KEY_HOME] = encodeHome(withoutPackage(decodeHome(prefs[KEY_HOME]), packageName, serial))
+            prefs[KEY_DOCK] = encodeDock(dockWithoutPackage(decodeDock(prefs[KEY_DOCK]), packageName, serial))
+        }
+    }
+
+    /**
+     * Moves an app dragged out of a folder onto (col, row) of [page], taking it out of the folder in
+     * the same transaction (see [moveFolderAppToHome]). The folder is a desktop tile, or a dock slot
+     * when [fromDock]. False, with nothing changed, when the app can't land there.
+     */
+    suspend fun moveFolderAppToHome(
+        folderId: String,
+        fromDock: Boolean,
+        appKey: String,
+        page: Int,
+        col: Int,
+        row: Int,
+    ): Boolean {
+        var moved = false
+        context.velaStore.edit { prefs ->
+            val home = decodeHome(prefs[KEY_HOME])
+            val grid = decodeGrid(prefs)
+            if (fromDock) {
+                val slots = decodeDock(prefs[KEY_DOCK])
+                val slot = slots.firstOrNull { it.id == folderId } ?: return@edit
+                val folder = slot.folder ?: return@edit
+                if (appKey !in folder.appKeys) return@edit
+                val next = dropAppOnHome(home, appKey, page, col, row, grid.columns, grid.rows) ?: return@edit
+                val remaining = folder.appKeys.filterNot { it == appKey }
+                prefs[KEY_DOCK] = encodeDock(
+                    if (remaining.isEmpty()) {
+                        slots.filterNot { it.id == folderId }
+                    } else {
+                        slots.map { if (it.id == folderId) it.copy(folder = folder.copy(appKeys = remaining)) else it }
+                    },
+                )
+                prefs[KEY_HOME] = encodeHome(next)
+            } else {
+                val next = moveFolderAppToHome(home, folderId, appKey, page, col, row, grid.columns, grid.rows)
+                    ?: return@edit
+                prefs[KEY_HOME] = encodeHome(next)
+            }
+            moved = true
+        }
+        return moved
+    }
+
+    /**
      * Adds an app to an exact cell of [page], used when a shortcut is dragged out of the drawer onto
      * the desktop. Dropped on an app or a folder the two fold into a folder there (see
      * [dropAppOnHome]). False when the cell holds a widget or lies outside the grid.
@@ -499,6 +551,19 @@ class Prefs(private val context: Context) {
             prefs[KEY_TABS] = encodeTabs(current + DrawerTab(id = id, name = name, appKeys = emptySet()))
         }
         return id
+    }
+
+    /**
+     * Puts the drawer tabs in the order of [ids]. Tabs not named keep their place after the named
+     * ones, so a tab added meanwhile is never lost.
+     */
+    suspend fun reorderTabs(ids: List<String>) {
+        context.velaStore.edit { prefs ->
+            val current = decodeTabs(prefs[KEY_TABS])
+            val byId = current.associateBy { it.id }
+            val ordered = ids.mapNotNull(byId::get)
+            prefs[KEY_TABS] = encodeTabs(ordered + current.filterNot { it.id in ids })
+        }
     }
 
     suspend fun renameTab(tabId: String, name: String) {

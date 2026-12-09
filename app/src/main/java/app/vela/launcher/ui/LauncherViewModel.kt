@@ -177,7 +177,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             IconShapes.select(settings.value.iconShape)
             IconShapes.current.collect { reloadApps(newPackage = null) }
         }
-        appWatcher = graph.apps.watchChanges { newPackage ->
+        appWatcher = graph.apps.watchChanges(
+            // An uninstalled app's icons go with it, as in Loom, instead of lingering as
+            // "Unavailable app". This is upkeep, not an edit, so a locked home screen allows it.
+            onRemoved = { packageName, user ->
+                val serial = graph.apps.serialFor(user)
+                edit { forgetPackage(packageName, serial) }
+            },
+        ) { newPackage ->
             _packagesRevision.value++
             reloadApps(newPackage)
         }
@@ -409,6 +416,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         edit { updateHomeFolder(id) { it.copy(name = name) } }
     }
 
+    /**
+     * Saves a folder's apps in a new order, after one was dragged to another place inside it. A
+     * folder on the desktop, or in the dock when [inDock]; only apps it already holds are kept.
+     */
+    fun reorderFolder(id: String, inDock: Boolean, appKeys: List<String>) {
+        if (!inDock && refuseWhenLocked()) return
+        val reorder: (HomeFolder) -> HomeFolder = { folder ->
+            val ordered = appKeys.filter { it in folder.appKeys }
+            folder.copy(appKeys = ordered + folder.appKeys.filterNot { it in ordered })
+        }
+        edit { if (inDock) updateDockFolder(id, reorder) else updateHomeFolder(id, reorder) }
+    }
+
+    /** Moves an app dragged out of an open folder onto a desktop cell; see [Prefs.moveFolderAppToHome]. */
+    fun moveFolderAppToHome(folderId: String, fromDock: Boolean, app: AppEntry, page: Int, col: Int, row: Int) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (!prefs.moveFolderAppToHome(folderId, fromDock, app.key, page, col, row)) say(R.string.msg_space_taken)
+        }
+    }
+
     fun removeAppFromHomeFolder(id: String, appKey: String) {
         if (refuseWhenLocked()) return
         edit { updateHome { list -> removeFolderApp(list, id, appKey) } }
@@ -493,6 +521,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val id = prefs.addTab(name)
             if (select) prefs.setActiveTabId(id)
         }
+    }
+
+    /** Saves the drawer tabs in a new order, from the tab settings screen. */
+    fun reorderTabs(ids: List<String>) {
+        edit { reorderTabs(ids) }
     }
 
     fun renameTab(id: String, name: String) {
