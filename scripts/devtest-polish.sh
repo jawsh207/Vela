@@ -74,6 +74,18 @@ dump h3; s=$(at h3 "Settings"); f=$(at h3 "Files"); echo "Settings $s Files $f"
 dump h4; echo "== home: $(texts h4)"
 F=$(at h4 "Folder"); [ -n "$F" ] && { adb shell input tap $F; sleep 3; shot 04-folder-two-apps; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 
+# 3b. Uninstall: Vela is the one app here that isn't built in. Drag it from the drawer onto the
+# bar's Uninstall (the right half), screenshot Android's prompt, and cancel it.
+open_drawer; dump dv; v=$(at dv "Vela"); echo "Vela at $v"
+if [ -n "$v" ]; then
+  drag_shot $v 800 120 4.4 04b-bar-drawer
+  echo "== bar while dragging Vela from the drawer: $(texts 04b-bar-drawer)"
+  sleep 2; shot 04c-uninstall-prompt; dump up; echo "== after drop on Uninstall: $(texts up)"
+  p=$(at up "Cancel" 0); [ -n "$p" ] && adb shell input tap $p || adb shell input keyevent KEYCODE_BACK
+  sleep 2; adb shell pm list packages | grep -c app.vela.launcher
+fi
+adb shell input keyevent KEYCODE_HOME; sleep 2
+
 # 4. Drawer tabs: make "Alpha" and "Beta" from the drawer's + .
 make_tab() {
   open_drawer; dump t; p=$(at t "New tab" 0)
