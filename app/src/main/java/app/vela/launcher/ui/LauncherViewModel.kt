@@ -409,6 +409,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         edit { updateHomeFolder(id) { it.copy(name = name) } }
     }
 
+    /**
+     * Saves a folder's apps in a new order, after one was dragged to another place inside it. A
+     * folder on the desktop, or in the dock when [inDock]; only apps it already holds are kept.
+     */
+    fun reorderFolder(id: String, inDock: Boolean, appKeys: List<String>) {
+        if (!inDock && refuseWhenLocked()) return
+        val reorder: (HomeFolder) -> HomeFolder = { folder ->
+            val ordered = appKeys.filter { it in folder.appKeys }
+            folder.copy(appKeys = ordered + folder.appKeys.filterNot { it in ordered })
+        }
+        edit { if (inDock) updateDockFolder(id, reorder) else updateHomeFolder(id, reorder) }
+    }
+
+    /** Moves an app dragged out of an open folder onto a desktop cell; see [Prefs.moveFolderAppToHome]. */
+    fun moveFolderAppToHome(folderId: String, fromDock: Boolean, app: AppEntry, page: Int, col: Int, row: Int) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (!prefs.moveFolderAppToHome(folderId, fromDock, app.key, page, col, row)) say(R.string.msg_space_taken)
+        }
+    }
+
     fun removeAppFromHomeFolder(id: String, appKey: String) {
         if (refuseWhenLocked()) return
         edit { updateHome { list -> removeFolderApp(list, id, appKey) } }

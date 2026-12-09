@@ -199,4 +199,50 @@ class HomeLayoutTest {
         assertEquals(items, resolveHomeDrop(items, draggedId = "a", col = 1, row = 0, columns = 4, rows = 4))
         assertNull(dropAppOnHome(items, "x/.M", 0, 1, 0, 4, 4))
     }
+
+    private fun folder(id: String, col: Int, row: Int, vararg keys: String, page: Int = 0) = HomeItem(
+        id = id,
+        kind = HomeItemKind.FOLDER,
+        col = col,
+        row = row,
+        page = page,
+        folder = HomeFolder(name = "F", appKeys = keys.toList()),
+    )
+
+    @Test
+    fun movingAKeyInsideAFolderKeepsTheOthersInOrder() {
+        val keys = listOf("a", "b", "c", "d")
+        assertEquals(listOf("b", "c", "a", "d"), moveKeyTo(keys, "a", 2))
+        assertEquals(listOf("d", "a", "b", "c"), moveKeyTo(keys, "d", 0))
+        assertEquals(listOf("a", "c", "d", "b"), moveKeyTo(keys, "b", 99))
+        assertEquals(keys, moveKeyTo(keys, "x", 1))
+    }
+
+    @Test
+    fun anAppDraggedOutOfAFolderLeavesItAndLandsOnTheEmptyCell() {
+        val items = listOf(folder("f", 0, 0, "a", "b", "c"))
+        val next = moveFolderAppToHome(items, "f", "b", 0, 2, 3, 4, 5)
+        assertNotNull(next)
+        next!!
+        assertEquals(listOf("a", "c"), next.first { it.id == "f" }.folder!!.appKeys)
+        val placed = next.first { it.kind == HomeItemKind.APP }
+        assertEquals("b", placed.appKey)
+        assertEquals(2 to 3, placed.col to placed.row)
+        assertValid(next, GridConfig(columns = 4, rows = 5))
+    }
+
+    @Test
+    fun theLastAppOutOfAFolderCanLandWhereTheFolderWas() {
+        val items = listOf(folder("f", 1, 1, "a"))
+        val next = moveFolderAppToHome(items, "f", "a", 0, 1, 1, 4, 5)!!
+        assertEquals(1, next.size)
+        assertEquals("a", next.single().appKey)
+        assertEquals(HomeItemKind.APP, next.single().kind)
+    }
+
+    @Test
+    fun aDropOntoAWidgetLeavesTheFolderAlone() {
+        val items = listOf(folder("f", 0, 0, "a", "b"), widget("w", 2, 2, 2, 2))
+        assertNull(moveFolderAppToHome(items, "f", "a", 0, 3, 3, 4, 5))
+    }
 }

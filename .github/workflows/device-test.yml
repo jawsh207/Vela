@@ -85,7 +85,7 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p out
-          bash scripts/devtest-home-prompt.sh out 2>&1 | tee out/devtest.log
+          bash scripts/devtest-folders.sh out 2>&1 | tee out/devtest.log
 
       - name: Publish results to ci-devtest branch
         if: always()

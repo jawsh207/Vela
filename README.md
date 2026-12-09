@@ -20,8 +20,10 @@ gesture away.
   note*), then its actions. Picking the icon up to move it closes the menu.
 - **Folders.** A folder opens as a card of its apps over the home screen. Its ⋮ menu renames it,
   makes it a cover folder (it then shows its first app's icon and launches it on tap, with a swipe
-  up for the contents), or removes it; holding an app inside offers *Remove from folder*. A folder
-  keeps its last app rather than disbanding, and an empty one disappears.
+  up for the contents), or removes it; holding an app inside offers *Remove from folder*. Keep
+  holding and move to drag the app to a new place in the folder, or past the folder's edge to drop
+  it on the home screen. A folder keeps its last app rather than disbanding, and an empty one
+  disappears.
 - **A dock you arrange.** Three to eight slots, each an app or a folder, sitting on the wallpaper
   at home screen size. Reorder by dragging, drop an icon on another to fold them, or move icons
   between the dock and the desktop.

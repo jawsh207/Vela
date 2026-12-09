@@ -297,6 +297,38 @@ fun removeFolderApp(items: List<HomeItem>, folderId: String, appKey: String): Li
     }
 
 /**
+ * [keys] with [key] moved to [toIndex] (clamped to the list), the others keeping their order. Used
+ * while an app is dragged around inside an open folder. Unchanged when [key] isn't in the list.
+ */
+fun moveKeyTo(keys: List<String>, key: String, toIndex: Int): List<String> {
+    val from = keys.indexOf(key)
+    if (from < 0) return keys
+    val rest = keys.toMutableList().apply { removeAt(from) }
+    rest.add(toIndex.coerceIn(0, rest.size), key)
+    return rest
+}
+
+/**
+ * Takes an app out of the home folder [folderId] and drops it on (col, row) of [page], in one step
+ * so the app is never in both places or neither. The drop follows [dropAppOnHome]; null when it
+ * can't land there, and then the folder keeps the app.
+ */
+fun moveFolderAppToHome(
+    items: List<HomeItem>,
+    folderId: String,
+    appKey: String,
+    page: Int,
+    col: Int,
+    row: Int,
+    columns: Int,
+    rows: Int,
+): List<HomeItem>? {
+    val folder = items.firstOrNull { it.id == folderId }?.folder ?: return null
+    if (appKey !in folder.appKeys) return null
+    return dropAppOnHome(removeFolderApp(items, folderId, appKey), appKey, page, col, row, columns, rows)
+}
+
+/**
  * The desktop after [migrateLayout]: every item with its new place, and how many pages the
  * layout now needs (more than before when something had to go onto a new page).
  */
