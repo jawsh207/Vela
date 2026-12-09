@@ -380,6 +380,7 @@ fun HomeGrid(
                                 uninstallable = uninstallable(item),
                             ),
                         )
+                        Unit
                     }
                     val moveBy: (Offset, Offset) -> Unit = { position, delta ->
                         dragPointer = position
