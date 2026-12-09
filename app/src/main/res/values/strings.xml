@@ -106,10 +106,6 @@
     <string name="msg_widget_provider_gone">The app that made this widget isn\'t installed.</string>
     <string name="msg_no_wallpaper_picker">This phone has no wallpaper picker.</string>
     <string name="share_article">Share article</string>
-    <string name="home_prompt_title">Make Vela your home app</string>
-    <string name="home_prompt_body">Vela only appears when you press Home once Android treats it as the home app. You can change this later in system settings.</string>
-    <string name="home_prompt_set">Set as home</string>
-    <string name="not_now">Not now</string>
     <string name="widget_picker_feed">It will sit at the top of the feed.</string>
     <string name="widget_picker_home">It will take the first free space on the home screen that fits its size.</string>
     <string name="off">Off</string>

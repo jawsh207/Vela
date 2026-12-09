@@ -1,14 +1,20 @@
 /**
+<<<<<<< HEAD
  * Checking whether Vela is the home app, and asking Android to make it one.
  *
  * Android's "set as default home app" dialog only works when it can answer the app that asked,
  * which means opening it with an activity result. Opened any other way it closes at once without
  * showing anything. Android also stops showing it after it has been turned down a few times, and
  * then answers "no" immediately; Vela opens the system's Default apps page instead, as Loom does.
+=======
+ * Checking whether Vela is the home app, and opening the system's page for choosing one.
+ *
+ * Asking Android to make Vela the home app happens in [app.vela.launcher.SetDefaultHomeActivity],
+ * the icon Vela shows in app lists, the way Loom asks.
+>>>>>>> ask-home-like-loom
  */
 package app.vela.launcher.util
 
-import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -23,12 +29,16 @@ import androidx.compose.ui.platform.LocalContext
 /** A "no" faster than this means Android answered without showing its dialog. */
 private const val NO_DIALOG_MS = 400L
 
+<<<<<<< HEAD
 /**
  * Whether Android treats Vela as the home app.
  *
  * Without the role, pressing HOME never shows Vela, which is the single most confusing thing about
  * a freshly installed launcher, so Vela asks once and remembers the answer.
  */
+=======
+/** Whether Android treats Vela as the home app. */
+>>>>>>> ask-home-like-loom
 fun isDefaultHome(context: Context): Boolean {
     val manager = context.getSystemService(RoleManager::class.java) ?: return false
     return manager.isRoleHeld(RoleManager.ROLE_HOME)
@@ -38,6 +48,7 @@ fun isDefaultHome(context: Context): Boolean {
 fun openHomeSettings(context: Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+<<<<<<< HEAD
     }
 }
 
@@ -66,5 +77,7 @@ fun rememberRequestDefaultHome(): () -> Unit {
                     .onFailure { openHomeSettings(context) }
             }
         }
+=======
+>>>>>>> ask-home-like-loom
     }
 }
