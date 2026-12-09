@@ -60,27 +60,32 @@ from_drawer "Files" "$C1"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 shot 02-folder-made; dump h; echo "== home: $(order h 0 2100)"
 
-# Open the folder.
-adb shell input tap ${C1}; sleep 3
+# Open the folder, found by its label.
+F=$(at h "Folder"); echo "Folder at $F"
+adb shell input tap $F; sleep 3
 shot 03-folder-open; dump f1
 echo "== folder before: $(order f1 300 2000)"
-a=$(at f1 "Settings"); c=$(at f1 "Files")
-echo "Settings at $a, Files at $c"
+first=$(order f1 300 2000 | awk -F' [|] ' '{print $2}')
+third=$(order f1 300 2000 | awk -F' [|] ' '{print $4}')
+a=$(at f1 "$first"); c=$(at f1 "$third")
+echo "moving $first ($a) onto $third ($c)"
 [ -n "$a" ] && [ -n "$c" ] && dnd $a $c 2500
 shot 04-after-reorder; dump f2
 echo "== folder after drag inside: $(order f2 300 2000)"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-adb shell input tap ${C1}; sleep 3
+adb shell input tap $F; sleep 3
 dump f3; echo "== folder reopened: $(order f3 300 2000)"
 shot 05-reopened
 
-# Drag one out onto a free cell.
-b=$(at f3 "Clock"); echo "Clock at $b"
-[ -n "$b" ] && dnd $b $FREE 3000
+# Drag one out onto a free cell, two rows under the folder.
+out=$(order f3 300 2000 | awk -F' [|] ' '{print $2}')
+b=$(at f3 "$out"); fx=${F% *}; fy=${F#* }
+echo "dragging $out ($b) out to $((fx + 400)) $((fy + 500))"
+[ -n "$b" ] && dnd $b $((fx + 400)) $((fy + 500)) 3000
 sleep 2
 shot 06-after-drag-out; dump h2
 echo "== home after drag out: $(order h2 0 2100)"
-adb shell input tap ${C1}; sleep 3
+F2=$(at h2 "Folder"); adb shell input tap $F2; sleep 3
 dump f4; echo "== folder after drag out: $(order f4 300 2000)"; shot 07-folder-after-out
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
