@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Apps inside an open folder can be dragged to a new place: hold an app, then move it. The other
+  apps slide aside as it passes. Dragging it past the folder's edge drops it on the home screen.
+  This works for folders on the home screen and in the dock.
+
 ## 0.2.7
 
 - Opening Vela from an app list while it isn't the home app now asks to make it the home app

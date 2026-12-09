@@ -28,8 +28,12 @@ the bottom.
   it. A touch anywhere outside the menu closes it too.
 - **Folders.** A folder opens as a card of its apps over the home screen, with its name at the top
   and a ⋮ menu to rename it, make it a cover folder or remove it. Holding an app inside offers
-  *Remove from folder*. A cover folder shows its first app's icon instead of a little grid: a tap
-  opens that app and a swipe up opens the folder.
+  *Remove from folder*. Moving on from that long press picks the app up: the menu closes, the
+  other apps slide aside as it passes, and letting go keeps the new order (the first app is a cover
+  folder's cover). Dragged past the card's edge, the folder fades and the app can be dropped on the
+  home screen like one from the drawer; it leaves the folder only if it lands. A locked home screen
+  keeps folders as they are. A cover folder shows its first app's icon instead of a little grid: a
+  tap opens that app and a swipe up opens the folder.
 - **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them.
 - **Widgets.** A widget takes as many cells as its size needs. Its menu changes its width and
   height in cells. Widgets that have their own setup screen (a weather place, a notes widget's
@@ -158,6 +162,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | One page's grid: tiles, dragging, dropping, folding | `ui/HomeGrid.kt`, `ui/TileGestures.kt` |
 | Where things go on the grid, grid changes, folders | `data/HomeLayout.kt` |
 | Long-press menus, the open folder, page and size dialogs, widget placeholders | `ui/HomeMenus.kt`, `ui/Popups.kt` |
+| Dragging apps inside an open folder and out of it | `ui/FolderGrid.kt` |
 | Naming dialogs (apps, folders, tabs) | `ui/AppDialogs.kt` |
 | The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
 | Drawer tabs screen | `ui/TabEditor.kt` |

@@ -10,10 +10,8 @@
  */
 package app.vela.launcher.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +69,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -278,10 +280,11 @@ fun HomeMenu(
 
 /**
  * An open folder, as a classic launcher shows it: a card of its apps over the dimmed home screen,
- * its name at the top. A tap opens an app; a long press opens that app's menu ([onLongPressApp]).
- * The ⋮ menu renames the folder, switches cover mode, moves a dock folder along, or removes it.
+ * its name at the top. A tap opens an app; a long press opens that app's menu ([onLongPressApp]),
+ * and moving on from the long press drags the app to a new place in the folder ([onReorder]) or
+ * out of it onto the home screen (the onCarry callbacks; see [FolderGrid]). The ⋮ menu renames the
+ * folder, switches cover mode, moves a dock folder along, or removes it.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderCard(
     folderId: String,
@@ -295,14 +298,26 @@ fun FolderCard(
     onDismiss: () -> Unit,
     onMoveLeft: (() -> Unit)? = null,
     onMoveRight: (() -> Unit)? = null,
+    canDrag: Boolean = true,
+    onPickedUp: () -> Unit = {},
+    onReorder: (List<String>) -> Unit = {},
+    onCarryOut: (AppEntry, Offset) -> Unit = { _, _ -> },
+    onCarryMove: (Offset) -> Unit = {},
+    onCarryEnd: (AppEntry) -> Unit = {},
+    onCarryCancel: () -> Unit = {},
 ) {
     val apps = folder.appKeys.mapNotNull(appsByKey::get)
     var renaming by remember(folderId) { mutableStateOf(false) }
     var menuOpen by remember(folderId) { mutableStateOf(false) }
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    // An app dragged out of the folder: the folder fades so the home screen under it shows, but
+    // stays in place, since the finger's gesture belongs to it until it lifts.
+    var carryingOut by remember(folderId) { mutableStateOf(false) }
 
     Box(
         Modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = if (carryingOut) 0f else 1f }
             .background(Color.Black.copy(alpha = 0.32f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -320,6 +335,7 @@ fun FolderCard(
                 .padding(24.dp)
                 .widthIn(max = 380.dp)
                 .fillMaxWidth()
+                .onGloballyPositioned { cardBounds = it.boundsInRoot() }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -398,36 +414,29 @@ fun FolderCard(
                     Modifier
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    apps.chunked(4).forEach { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            row.forEach { app ->
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .combinedClickable(
-                                            onClick = { onLaunch(app) },
-                                            onLongClick = { onLongPressApp(app) },
-                                        )
-                                        .padding(vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    AppIcon(app, Modifier.size(52.dp))
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 4.dp),
-                                    )
-                                }
-                            }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+                    FolderGrid(
+                        apps = apps,
+                        canDrag = canDrag,
+                        insideFolder = { point -> cardBounds?.contains(point) ?: true },
+                        onLaunch = onLaunch,
+                        onLongPressApp = onLongPressApp,
+                        onPickedUp = onPickedUp,
+                        onReorder = onReorder,
+                        onCarryOut = { app, point ->
+                            carryingOut = true
+                            onCarryOut(app, point)
+                        },
+                        onCarryMove = onCarryMove,
+                        onCarryEnd = { app ->
+                            carryingOut = false
+                            onCarryEnd(app)
+                        },
+                        onCarryCancel = {
+                            carryingOut = false
+                            onCarryCancel()
+                        },
+                    )
                 }
             }
         }

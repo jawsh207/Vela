@@ -426,6 +426,48 @@ class Prefs(private val context: Context) {
     }
 
     /**
+     * Moves an app dragged out of a folder onto (col, row) of [page], taking it out of the folder in
+     * the same transaction (see [moveFolderAppToHome]). The folder is a desktop tile, or a dock slot
+     * when [fromDock]. False, with nothing changed, when the app can't land there.
+     */
+    suspend fun moveFolderAppToHome(
+        folderId: String,
+        fromDock: Boolean,
+        appKey: String,
+        page: Int,
+        col: Int,
+        row: Int,
+    ): Boolean {
+        var moved = false
+        context.velaStore.edit { prefs ->
+            val home = decodeHome(prefs[KEY_HOME])
+            val grid = decodeGrid(prefs)
+            if (fromDock) {
+                val slots = decodeDock(prefs[KEY_DOCK])
+                val slot = slots.firstOrNull { it.id == folderId } ?: return@edit
+                val folder = slot.folder ?: return@edit
+                if (appKey !in folder.appKeys) return@edit
+                val next = dropAppOnHome(home, appKey, page, col, row, grid.columns, grid.rows) ?: return@edit
+                val remaining = folder.appKeys.filterNot { it == appKey }
+                prefs[KEY_DOCK] = encodeDock(
+                    if (remaining.isEmpty()) {
+                        slots.filterNot { it.id == folderId }
+                    } else {
+                        slots.map { if (it.id == folderId) it.copy(folder = folder.copy(appKeys = remaining)) else it }
+                    },
+                )
+                prefs[KEY_HOME] = encodeHome(next)
+            } else {
+                val next = moveFolderAppToHome(home, folderId, appKey, page, col, row, grid.columns, grid.rows)
+                    ?: return@edit
+                prefs[KEY_HOME] = encodeHome(next)
+            }
+            moved = true
+        }
+        return moved
+    }
+
+    /**
      * Adds an app to an exact cell of [page], used when a shortcut is dragged out of the drawer onto
      * the desktop. Dropped on an app or a folder the two fold into a folder there (see
      * [dropAppOnHome]). False when the cell holds a widget or lies outside the grid.

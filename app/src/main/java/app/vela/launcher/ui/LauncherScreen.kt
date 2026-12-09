@@ -290,6 +290,20 @@ private fun LauncherContent(vm: LauncherViewModel) {
         drawer.open()
     }
 
+    // An app dragged out of an open folder travels over the home screen the way one from the
+    // drawer does: the same floating icon, and the home grid shows where it would land.
+    fun startFolderCarry(app: AppEntry, point: Offset) {
+        folderAppMenu = null
+        drawerDragPos = point
+        drawerDragApp = app
+    }
+
+    fun dropFolderCarry(move: (page: Int, col: Int, row: Int) -> Unit) {
+        val cell = externalDropCell
+        drawerDragApp = null
+        if (cell != null) move(currentPage, cell.first, cell.second)
+    }
+
     fun openOverlay(target: Overlay, fromSettings: Boolean) {
         overlayReturnsToSettings = fromSettings
         overlay = target
@@ -694,6 +708,16 @@ private fun LauncherContent(vm: LauncherViewModel) {
                         vm.removeHomeItem(id)
                     },
                     onDismiss = { folderTargetId = null },
+                    canDrag = !homeLocked,
+                    onPickedUp = { folderAppMenu = null },
+                    onReorder = { keys -> vm.reorderFolder(id, inDock = false, appKeys = keys) },
+                    onCarryOut = { app, point -> startFolderCarry(app, point) },
+                    onCarryMove = { point -> drawerDragPos = point },
+                    onCarryEnd = { app ->
+                        dropFolderCarry { page, col, row -> vm.moveFolderAppToHome(id, false, app, page, col, row) }
+                        folderTargetId = null
+                    },
+                    onCarryCancel = { drawerDragApp = null },
                 )
             }
         }
@@ -736,6 +760,16 @@ private fun LauncherContent(vm: LauncherViewModel) {
                         null
                     },
                     onDismiss = { dockFolderId = null },
+                    canDrag = !homeLocked,
+                    onPickedUp = { folderAppMenu = null },
+                    onReorder = { keys -> vm.reorderFolder(id, inDock = true, appKeys = keys) },
+                    onCarryOut = { app, point -> startFolderCarry(app, point) },
+                    onCarryMove = { point -> drawerDragPos = point },
+                    onCarryEnd = { app ->
+                        dropFolderCarry { page, col, row -> vm.moveFolderAppToHome(id, true, app, page, col, row) }
+                        dockFolderId = null
+                    },
+                    onCarryCancel = { drawerDragApp = null },
                 )
             }
         }
