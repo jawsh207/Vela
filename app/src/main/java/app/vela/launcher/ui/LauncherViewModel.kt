@@ -177,7 +177,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             IconShapes.select(settings.value.iconShape)
             IconShapes.current.collect { reloadApps(newPackage = null) }
         }
-        appWatcher = graph.apps.watchChanges { newPackage ->
+        appWatcher = graph.apps.watchChanges(
+            // An uninstalled app's icons go with it, as in Loom, instead of lingering as
+            // "Unavailable app". This is upkeep, not an edit, so a locked home screen allows it.
+            onRemoved = { packageName, user ->
+                val serial = graph.apps.serialFor(user)
+                edit { forgetPackage(packageName, serial) }
+            },
+        ) { newPackage ->
             _packagesRevision.value++
             reloadApps(newPackage)
         }

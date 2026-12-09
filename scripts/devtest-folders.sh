@@ -89,5 +89,13 @@ F2=$(at h2 "Folder"); adb shell input tap $F2; sleep 3
 dump f4; echo "== folder after drag out: $(order f4 300 2000)"; shot 07-folder-after-out
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
+# Uninstall Clock (it was put in the folder above): its icon should leave the folder.
+CLOCK=$(adb shell pm list packages | grep -oE "com\.(google\.)?android\.deskclock" | head -1)
+echo "== uninstalling $CLOCK for this user"; adb shell pm uninstall -k --user 0 "$CLOCK"
+sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 2
+dump h3; echo "== home after uninstall: $(order h3 0 2100)"; shot 08-after-uninstall
+F3=$(at h3 "Folder"); [ -n "$F3" ] && { adb shell input tap $F3; sleep 3; dump f5; echo "== folder after uninstall: $(order f5 300 2000)"; shot 09-folder-after-uninstall; adb shell input keyevent KEYCODE_BACK; }
+grep -c "Unavailable app" "$OUT/ui-h3.xml" "$OUT/ui-f5.xml" 2>/dev/null
+
 echo "== crashes"; adb logcat -d | grep -A20 "FATAL EXCEPTION" | head -60
 adb logcat -d | grep -iE "vela|AndroidRuntime" | tail -200 > "$OUT/logcat-filtered.txt"

@@ -426,6 +426,16 @@ class Prefs(private val context: Context) {
     }
 
     /**
+     * Takes an uninstalled app off the desktop and the dock in one step; see [withoutPackage].
+     */
+    suspend fun forgetPackage(packageName: String, serial: Long?) {
+        context.velaStore.edit { prefs ->
+            prefs[KEY_HOME] = encodeHome(withoutPackage(decodeHome(prefs[KEY_HOME]), packageName, serial))
+            prefs[KEY_DOCK] = encodeDock(dockWithoutPackage(decodeDock(prefs[KEY_DOCK]), packageName, serial))
+        }
+    }
+
+    /**
      * Moves an app dragged out of a folder onto (col, row) of [page], taking it out of the folder in
      * the same transaction (see [moveFolderAppToHome]). The folder is a desktop tile, or a dock slot
      * when [fromDock]. False, with nothing changed, when the app can't land there.

@@ -296,6 +296,56 @@ fun removeFolderApp(items: List<HomeItem>, folderId: String, appKey: String): Li
         }
     }
 
+/** Whether the stored app key [key] belongs to [packageName] in the profile with [serial]. */
+fun keyIsPackage(key: String, packageName: String, serial: Long?): Boolean {
+    if (key.substringBefore('@').substringBefore('/') != packageName) return false
+    val profile = key.substringAfter('@', missingDelimiterValue = "")
+    return if (serial == null) profile.isEmpty() else profile == serial.toString()
+}
+
+/**
+ * The desktop with an uninstalled app gone: its icons, its pinned shortcuts, and its place in
+ * folders. A folder it leaves empty goes too; one left with a single app stays, as with
+ * [removeFolderApp]. Called only when Android reports the app removed, never for an app that is
+ * merely unavailable (a paused work profile or a locked Private Space), whose icons must come back.
+ */
+fun withoutPackage(items: List<HomeItem>, packageName: String, serial: Long?): List<HomeItem> =
+    items.mapNotNull { item ->
+        val folder = item.folder
+        val shortcut = item.shortcut
+        when {
+            item.appKey != null && keyIsPackage(item.appKey, packageName, serial) -> null
+            shortcut != null && shortcut.packageName == packageName && shortcut.profileSerial == serial -> null
+            folder != null -> {
+                val remaining = folder.appKeys.filterNot { keyIsPackage(it, packageName, serial) }
+                when {
+                    remaining.size == folder.appKeys.size -> item
+                    remaining.isEmpty() -> null
+                    else -> item.copy(folder = folder.copy(appKeys = remaining))
+                }
+            }
+            else -> item
+        }
+    }
+
+/** The dock with an uninstalled app gone, by the same rules as [withoutPackage]. */
+fun dockWithoutPackage(slots: List<DockSlot>, packageName: String, serial: Long?): List<DockSlot> =
+    slots.mapNotNull { slot ->
+        val folder = slot.folder
+        when {
+            slot.appKey != null && keyIsPackage(slot.appKey, packageName, serial) -> null
+            folder != null -> {
+                val remaining = folder.appKeys.filterNot { keyIsPackage(it, packageName, serial) }
+                when {
+                    remaining.size == folder.appKeys.size -> slot
+                    remaining.isEmpty() -> null
+                    else -> slot.copy(folder = folder.copy(appKeys = remaining))
+                }
+            }
+            else -> slot
+        }
+    }
+
 /**
  * [keys] with [key] moved to [toIndex] (clamped to the list), the others keeping their order. Used
  * while an app is dragged around inside an open folder. Unchanged when [key] isn't in the list.
