@@ -1,0 +1,25 @@
+# The Zapstore listing (zapstore.dev). New releases come from this repository's GitHub releases:
+# Zapstore reads each release's notes and its signed vela-vX.Y.Z.apk. The icon and name come from
+# the APK. See README › Zapstore.
+repository: https://github.com/jawsh207/Vela
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^vela-v[0-9]+\.[0-9]+\.[0-9]+\.apk$'
+
+summary: A quiet home-screen launcher with drawer tabs, cover folders, widgets and a feed reader
+description: |
+  A home-screen launcher for Android 16 and up, in your wallpaper's colours:
+  pages of apps, a dock, and everything else one gesture away.
+
+  - **Drawer tabs**: sort the app drawer into tabs of your own and swipe between them.
+  - **Drag and drop** between pages, folders and the dock, with *Remove* and *Uninstall* on top.
+  - **Cover folders**: a tap opens the first app, a swipe up opens the folder.
+  - **Widgets** you drag onto any page and resize by their edges.
+  - **Feed page**: swipe right to read RSS, Atom and JSON feeds, or have articles read aloud,
+    with your next alarm and calendar events on top.
+  - **Rename and hide apps**, and pick the grid size for the home screen, dock and drawer.
+  - **Work profile and Private Space** in the drawer, and icons in the shape you chose.
+  - **Backup & restore** of your whole setup, and **Lock home screen**.
+  - No account, no ads and no Google services.
+license: Apache-2.0
+website: https://github.com/jawsh207/Vela
+tags: [launcher, home-screen, widgets, rss, material-you]

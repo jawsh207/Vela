@@ -260,3 +260,18 @@ icons land on the home screen, drops make folders the right way, tabs remember a
 get Loom's sizes, and the feed keeps and drops the right stories and never gets stuck refreshing.
 Widgets, pinned shortcuts, work profiles, Private Space,
 gestures and the look can only be checked on a phone.
+
+## Publishing on Zapstore
+
+Releases also go to Zapstore, the Nostr app store, by hand from the Actions tab.
+`zapstore.yaml` is the store listing. `.github/workflows/zapstore-publish.yml` builds Zapstore's
+publishing tool with one added file, `.github/zapstore/ci_proof_signer.go`, which signs the app's
+claim with the release key from the repository's secrets, and publishes the newest release
+signed through a bunker (the `SIGN_WITH` secret). `.github/workflows/zapstore-claim.yml` signs
+a claim message from zapstore.dev on its own. See the README's Zapstore section.
+
+The store pictures are taken by the Screenshots workflow (`.github/workflows/screenshots.yml`),
+run by hand: it walks through the app on an emulator (`scripts/screenshots.py`, on an Android image
+with no Google apps, with a made-up feed from `scripts/screenshots-feed/`) and pushes the pictures to
+the `screenshots` branch. Those in `fastlane/metadata/android/en-US/images/`, used by the README and
+the Zapstore listing, can come from there or from a phone.

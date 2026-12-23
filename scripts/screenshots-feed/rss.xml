@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A made-up feed for Vela's store screenshots (scripts/screenshots.py), served from the
+     runner at 10.0.2.2:8000 while the emulator runs. The script fills in the dates. Pictures are painted, not photos. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Field Notes</title>
+    <link>http://10.0.2.2:8000/</link>
+    <description>Small stories about the outdoors, food and the night sky</description>
+    <item>
+      <title>A beginner's guide to tide pools</title>
+      <link>http://10.0.2.2:8000/tide-pools.html</link>
+      <guid>tide-pools</guid>
+      <pubDate>{HOURS_AGO_2}</pubDate>
+      <dc:creator>Ada Marlow</dc:creator>
+      <description>Low tide opens a small world of anemones, crabs and sea stars. Here's how to look without harming it.</description>
+      <enclosure url="http://10.0.2.2:8000/coast.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Five quiet trails for a winter walk</title>
+      <link>http://10.0.2.2:8000/trails.html</link>
+      <guid>trails</guid>
+      <pubDate>{HOURS_AGO_5}</pubDate>
+      <dc:creator>Theo Brooks</dc:creator>
+      <description>Short loops with gentle climbs, frosted views and somewhere warm at the end.</description>
+      <enclosure url="http://10.0.2.2:8000/trail.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Where to look for tonight's shooting stars</title>
+      <link>http://10.0.2.2:8000/trails.html#geminids</link>
+      <guid>geminids</guid>
+      <pubDate>{HOURS_AGO_26}</pubDate>
+      <dc:creator>Nina Alvarez</dc:creator>
+      <description>Find a dark spot, give your eyes twenty minutes, and look up after ten.</description>
+      <enclosure url="http://10.0.2.2:8000/night.jpg" type="image/jpeg" length="0"/>
+    </item>
+    <item>
+      <title>Keeping a sourdough starter through the holidays</title>
+      <link>http://10.0.2.2:8000/trails.html#starter</link>
+      <guid>starter</guid>
+      <pubDate>{HOURS_AGO_50}</pubDate>
+      <dc:creator>Elena Rossi</dc:creator>
+      <description>A fridge, a jar and one feed a week is all it takes.</description>
+      <enclosure url="http://10.0.2.2:8000/kitchen.jpg" type="image/jpeg" length="0"/>
+    </item>
+  </channel>
+</rss>
