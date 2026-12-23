@@ -111,8 +111,8 @@ class Graph private constructor(context: Context) {
         }
     }
 
-    /** Emitted when HOME is pressed while Vela already is the home app. */
-    val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    /** Emitted when Home is pressed: true on the home screen itself, false coming back from an app. */
+    val homePresses = MutableSharedFlow<Boolean>(extraBufferCapacity = 8)
 
     /**
      * Asks the home screen to show its settings, passed on by [MainActivity] from Vela's app-list icon. Kept until the

@@ -385,13 +385,11 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         overlayReturnsToSettings = false
     }
 
-    fun closeEverything() {
+    /** Back: closes the one thing on top. Says whether there was anything to close. */
+    fun closeTopmost(): Boolean {
         when {
             readerArticle != null -> readerArticle = null
-            overlay != Overlay.NONE -> {
-                overlay = Overlay.NONE
-                overlayReturnsToSettings = false
-            }
+            overlay != Overlay.NONE -> closeOverlay()
             renamingApp != null -> renamingApp = null
             tabsFor != null -> tabsFor = null
             movePageFor != null -> movePageFor = null
@@ -402,13 +400,25 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             dockFolderId != null -> dockFolderId = null
             itemMenuId != null -> itemMenuId = null
             homeMenuOpen -> homeMenuOpen = false
-            drawerDragApp != null -> drawerDragApp = null
             appSheetTarget != null -> appSheetTarget = null
             dockSheetTarget != null -> dockSheetTarget = null
             widgetPickerTarget != null -> widgetPickerTarget = null
             drawer.isOpen -> drawer.close()
             feedOpen -> closeFeed()
+            else -> return false
         }
+        return true
+    }
+
+    /** Home: closes everything, however much is open. Says whether anything was. */
+    fun closeEverything(): Boolean {
+        if (drawerDragApp != null) {
+            drawerDragApp = null
+            dropBar.finish(null)
+        }
+        var any = false
+        while (closeTopmost()) any = true
+        return any
     }
 
     fun launch(entry: AppEntry) {
@@ -426,7 +436,14 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     LaunchedEffect(feedOpen) { if (feedOpen) vm.onFeedOpened() }
     // Turned off while it is open behind Home settings, it must not still be there afterwards.
     LaunchedEffect(settings.feedEnabled) { if (!settings.feedEnabled) closeFeed() }
-    LaunchedEffect(vm) { vm.homePresses.collect { closeEverything() } }
+    LaunchedEffect(vm) {
+        vm.homePresses.collect { onHome ->
+            // As in Loom: Home closes what is open, and with nothing open goes to the first page.
+            if (!closeEverything() && onHome) {
+                scope.launch { pagerState.animateScrollToPage(0, animationSpec = PageSpring) }
+            }
+        }
+    }
     // Opening Vela's icon in an app list while Vela already is the home app shows its settings.
     LaunchedEffect(vm) {
         vm.settingsRequests.collect {
@@ -442,7 +459,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             folderAppMenu != null ||
             renamingApp != null || widgetPickerTarget != null || drawer.isOpen || feedOpen || resizeFor != null ||
             readerArticle != null,
-    ) { closeEverything() }
+    ) { closeTopmost() }
 
     // ---- layout ------------------------------------------------------------------------------
     // Read only while drawing (see FeedPanel), so the feed sliding never recomposes this screen.

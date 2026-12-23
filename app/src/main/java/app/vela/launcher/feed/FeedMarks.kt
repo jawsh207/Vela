@@ -10,8 +10,10 @@ package app.vela.launcher.feed
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.vela.launcher.data.FeedMarkSets
@@ -20,7 +22,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.feedMarksStore: DataStore<Preferences> by preferencesDataStore(name = "vela_feed_marks")
+private val Context.feedMarksStore: DataStore<Preferences> by preferencesDataStore(
+    name = "vela_feed_marks",
+    // Marks that can't be read are started over, rather than stopping the home screen.
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /** The feed's read and starred marks; see the file description. */
 class FeedMarks(context: Context) {

@@ -645,7 +645,8 @@ private fun Dock(
         color = Color.Transparent,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (shown.isEmpty()) {
+            // An emptied dock stays empty: only the wait for the apps themselves is worth a word.
+            if (appsByKey.isEmpty()) {
                 Text(
                     text = stringResource(R.string.loading_apps),
                     modifier = Modifier

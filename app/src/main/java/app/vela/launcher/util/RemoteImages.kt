@@ -3,8 +3,6 @@
  */
 package app.vela.launcher.util
 
-import java.io.InputStream
-import java.io.ByteArrayOutputStream
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -24,7 +22,7 @@ object RemoteImages {
     /** A download larger than this is a full photo nobody asked for; it is left alone. */
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** Pictures are decoded no wider than a phone screen needs. */
+    /** About as wide as a phone screen needs; see [decodeScaled]. */
     private const val MAX_SIDE_PX = 1440
 
     // Sized by memory rather than count: a few large article pictures or many thumbnails.
@@ -43,30 +41,18 @@ object RemoteImages {
                 connection = Http.open(url) {
                     connectTimeout = 8_000
                     readTimeout = 10_000
-                    setRequestProperty("User-Agent", "Vela (Android launcher)")
+                    setRequestProperty("User-Agent", Http.USER_AGENT)
                 }
-                val bytes = connection!!.inputStream.use { stream -> readLimited(stream) } ?: return@runCatching null
+                val bytes = connection!!.inputStream.use { it.readAtMost(MAX_BYTES + 1) }
+                if (bytes.size > MAX_BYTES) return@runCatching null
                 decodeScaled(bytes)?.asImageBitmap()?.also { cache.put(url, it) }
             }.getOrNull().also { connection?.disconnect() }
         }
     }
 
-    /** Reads at most [MAX_BYTES], or null when the picture is bigger than that. */
-    private fun readLimited(stream: InputStream): ByteArray? {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        while (true) {
-            val read = stream.read(buffer)
-            if (read < 0) break
-            out.write(buffer, 0, read)
-            if (out.size() > MAX_BYTES) return null
-        }
-        return out.toByteArray()
-    }
-
     /**
-     * Decodes at a size no bigger than the screen needs, by halving while it's still more than
-     * twice that: a 4000-pixel photo becomes a 1000-pixel one, a quarter of the memory per side.
+     * Decodes at about the size the screen needs, by halving for as long as that leaves at least
+     * [MAX_SIDE_PX]: a 4000-pixel photo becomes a 2000-pixel one, a quarter of the memory.
      */
     private fun decodeScaled(bytes: ByteArray): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

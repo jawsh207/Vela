@@ -8,10 +8,12 @@ package app.vela.launcher.data
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -24,7 +26,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private val Context.velaStore: DataStore<Preferences> by preferencesDataStore(name = "vela")
+/**
+ * A file damaged beyond reading starts over empty. Losing the layout is bad, but a home app that
+ * stops every time it opens is worse, and a backup can still be restored.
+ */
+private val Context.velaStore: DataStore<Preferences> by preferencesDataStore(
+    name = "vela",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * The saved layout and settings; see the file description. Lists (the desktop, dock, tabs,
@@ -254,7 +263,7 @@ class Prefs(private val context: Context) {
             prefs.remove(KEY_PAGE_IDS)
             prefs.saveHome(restoredHome)
             root.optJSONArray("dock")?.let { array ->
-                prefs[KEY_DOCK] = encodeDock(dockFromJson(array))
+                prefs[KEY_DOCK] = encodeDock(dockWithInstalled(dockFromJson(array), installedKeys))
             }
             relayout(prefs)
             prefs[KEY_TABS] = root.optString("tabs", "[]")

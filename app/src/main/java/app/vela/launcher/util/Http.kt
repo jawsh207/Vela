@@ -3,7 +3,9 @@
  */
 package app.vela.launcher.util
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -15,6 +17,9 @@ import java.net.URL
 object Http {
 
     private const val MAX_REDIRECTS = 6
+
+    /** What Vela calls itself to the websites it asks. */
+    const val USER_AGENT = "Vela (Android launcher feed reader)"
 
     /**
      * The address meant by what someone typed: `https` when they gave no kind, and for `feed://`,
@@ -64,4 +69,21 @@ object Http {
         }
         throw IOException("Too many redirects")
     }
+}
+
+/**
+ * Up to [limit] bytes of an answer; the rest is left unread. A read timeout starts over with every
+ * byte, so a server that only trickles is given [maxNanos] for all of it.
+ */
+fun InputStream.readAtMost(limit: Int, maxNanos: Long = 30_000_000_000L): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    val deadline = System.nanoTime() + maxNanos
+    while (out.size() < limit) {
+        if (System.nanoTime() > deadline) throw IOException("Timed out")
+        val read = read(buffer)
+        if (read < 0) break
+        out.write(buffer, 0, minOf(read, limit - out.size()))
+    }
+    return out.toByteArray()
 }

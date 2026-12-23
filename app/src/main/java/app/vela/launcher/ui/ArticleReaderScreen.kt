@@ -60,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,8 +68,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -87,6 +91,8 @@ import app.vela.launcher.util.Passage
 import app.vela.launcher.util.RemoteImages
 import app.vela.launcher.util.Speaker
 import app.vela.launcher.util.formatRelative
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private sealed interface ReaderState {
@@ -135,16 +141,19 @@ fun ArticleReaderScreen(
     // The article's HTML is turned into blocks once, the same way Loom's reader does it: headings,
     // paragraphs and pictures, and also the links, lists, captions, code, tables and dividers that
     // a plain-text extraction would throw away.
-    val blocks = remember(reading, linkColor, item.id) {
-        reading?.let { ready ->
-            ArticleHtml(linkColor).parse(
-                html = ready.article.html,
-                baseUrl = ready.article.baseUrl,
-                skipImage = null,
-                title = item.title,
-            )
-        }.orEmpty()
+    // Away from the screen's own thread, since a long article takes a while; null until it's done.
+    val parsed by produceState<List<ReaderBlock>?>(null, reading, linkColor, item.id) {
+        value = reading?.let { ready ->
+            withContext(Dispatchers.Default) {
+                ArticleHtml(linkColor).parse(
+                    html = ready.article.html,
+                    baseUrl = ready.article.baseUrl,
+                    title = item.title,
+                )
+            }
+        }
     }
+    val blocks = parsed.orEmpty()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -156,7 +165,7 @@ fun ArticleReaderScreen(
                 title = item.sourceName,
                 onBack = onClose,
                 actions = {
-                    if (reading != null) {
+                    if (reading != null && parsed != null) {
                         IconButton(
                             onClick = {
                                 when {
@@ -228,7 +237,7 @@ fun ArticleReaderScreen(
                 },
             )
 
-            when (val current = state) {
+            when (val current = if (reading != null && parsed == null) ReaderState.Loading else state) {
                 ReaderState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     LoadingIndicator()
                 }
@@ -466,11 +475,24 @@ private fun ReaderImage(
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(RemoteImages.cached(url)) }
     // A picture that arrives while reading fades in rather than appearing in one frame.
     val appear = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
-    LaunchedEffect(url) {
+    // Fetched once it is within a screen or so of being seen, not all of them as the article opens.
+    var near by remember(url) { mutableStateOf(bitmap != null) }
+    LaunchedEffect(url, near) {
+        if (!near) return@LaunchedEffect
         if (bitmap == null) bitmap = RemoteImages.load(url)
         if (bitmap != null) appear.animateTo(1f, tween(220))
     }
-    val image = bitmap ?: return
+    val image = bitmap
+    if (image == null) {
+        Spacer(
+            modifier
+                .height(1.dp)
+                .onGloballyPositioned { at ->
+                    if (!near && at.positionInRoot().y < at.findRootCoordinates().size.height * 2) near = true
+                },
+        )
+        return
+    }
     Column(
         modifier
             .padding(top = 12.dp)

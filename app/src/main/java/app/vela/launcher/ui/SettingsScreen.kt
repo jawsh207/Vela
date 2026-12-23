@@ -399,7 +399,7 @@ fun SettingsScreen(
                             stringResource(R.string.settings_backup_restore_summary),
                             it,
                         ) {
-                            importLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream"))
+                            importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
                         }
                     }
                 }

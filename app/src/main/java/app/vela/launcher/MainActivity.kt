@@ -152,8 +152,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         takeSettingsRequest(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
-            // Pressing HOME while already home should collapse whatever is open.
-            graph.homePresses.tryEmit(Unit)
+            // Told apart the way Loom does: coming back from an app closes what was left open, and
+            // only pressing Home on the home screen itself goes to the first page.
+            val broughtBack = intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0
+            graph.homePresses.tryEmit(hasWindowFocus() && !broughtBack)
         }
     }
 

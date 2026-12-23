@@ -11,6 +11,7 @@ package app.vela.launcher.ui
 
 import android.app.AlarmManager
 import android.app.Application
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -39,14 +40,17 @@ import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeFolder
 import app.vela.launcher.data.LauncherSettings
 import app.vela.launcher.data.LayoutData
+import app.vela.launcher.data.PinnedShortcut
 import app.vela.launcher.data.Prefs
 import app.vela.launcher.data.ProfileInfo
 import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.data.dockAppKeys
 import app.vela.launcher.data.dockDefaults
+import app.vela.launcher.data.inNameOrder
 import app.vela.launcher.data.overfillsFolder
 import app.vela.launcher.data.removeFolderApp
 import app.vela.launcher.data.resolveHomeDrop
+import app.vela.launcher.data.shortcutsToRepin
 import app.vela.launcher.feed.FeedDiscovery
 import app.vela.launcher.feed.FeedRefreshScheduler
 import app.vela.launcher.feed.Opml
@@ -55,6 +59,7 @@ import app.vela.launcher.util.LaunchSource
 import app.vela.launcher.util.TextFiles
 import app.vela.launcher.util.startShortcut
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -66,9 +71,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The home screen's state and actions; see the file description. */
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -87,11 +94,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val installedApps = MutableStateFlow<List<AppEntry>>(emptyList())
 
-    /** Every launchable app with the user's own names applied, Private Space included. */
+    /** Every launchable app by name, with the user's own names applied, Private Space included. */
     val apps: StateFlow<List<AppEntry>> = combine(installedApps, layout.map { it.labels }.distinctUntilChanged()) {
             list, labels ->
-        list.map { app -> labels[app.key]?.let { app.copy(label = it) } ?: app }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        if (labels.isEmpty()) return@combine list
+        inNameOrder(list.map { app -> labels[app.key]?.let { app.copy(label = it) } ?: app })
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Apps by key, for the desktop and dock to look their tiles up. */
     val appsByKey: StateFlow<Map<String, AppEntry>> =
@@ -145,8 +153,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Short messages for a toast: why a drop was refused, that a backup was saved. */
     val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
-    /** Emitted when HOME is pressed while Vela is already showing. */
-    val homePresses: SharedFlow<Unit> = graph.homePresses
+    /** Emitted when Home is pressed: true on the home screen itself, false coming back from an app. */
+    val homePresses: SharedFlow<Boolean> = graph.homePresses
 
     /** Emitted when Vela's icon in an app list is opened while Vela already is the home app. */
     val settingsRequests: SharedFlow<Unit> = graph.settingsRequests
@@ -234,6 +242,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     item.id to item.shortcut?.let { graph.apps.pinnedShortcutIcon(it) }
                 }
             }
+        }
+
+        // A shortcut taken off the home screen is unpinned, so its app knows and can offer it again.
+        viewModelScope.launch {
+            var before: List<PinnedShortcut>? = null
+            layout.filter { it.loaded }
+                .map { data -> data.homeItems.mapNotNull { it.shortcut } }
+                .distinctUntilChanged()
+                .collect { now ->
+                    before?.let { graph.apps.unpin(shortcutsToRepin(it, now)) }
+                    before = now
+                }
         }
 
         // The background refresh follows the feed switch, the interval and the Wi-Fi setting.
@@ -645,7 +665,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun importOpml(uri: Uri) {
         viewModelScope.launch {
             // Any file can be picked, and one that isn't a feed list can't be read as one.
-            val imported = TextFiles.read(context, uri).mapCatching(Opml::read).getOrDefault(emptyList())
+            val imported = TextFiles.read(context, uri).mapCatching { withContext(Dispatchers.Default) { Opml.read(it) } }.getOrDefault(emptyList())
             if (imported.isEmpty()) {
                 say(R.string.msg_opml_empty)
             } else {
@@ -701,6 +721,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** A placeholder widget from a backup has been set up again with a fresh [appWidgetId]. */
     fun fillWidgetPlaceholder(itemId: String, appWidgetId: Int) {
         edit { updateHome { list -> list.map { if (it.id == itemId) it.copy(appWidgetId = appWidgetId) else it } } }
+    }
+
+    /** Makes placeholders of the widgets with these item [ids], which no longer exist on this phone. */
+    fun unsetWidgets(ids: Set<String>) {
+        edit {
+            updateHome { list ->
+                list.map { if (it.id in ids) it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID) else it }
+            }
+        }
     }
 
     /** Puts a widget on the desktop; see [Prefs.placeHomeWidget]. */

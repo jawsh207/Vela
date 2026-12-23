@@ -6,6 +6,7 @@ package app.vela.launcher.feed
 import android.util.Xml
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
+import org.jsoup.parser.Parser
 import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -29,7 +30,14 @@ object FeedParser {
     private val SCRIPT_OR_STYLE = Regex("(?is)<(script|style)[^>]*>.*?</\\1>")
     private val BREAKS = Regex("(?is)<br\\s*/?>|</p>")
     private val TAGS = Regex("(?s)<[^>]+>")
-    private val SPACES = Regex("\\s+")
+    private val SPACES = Regex("[\\s\u00A0]+")
+
+    /** The tags a title is sometimes given. Only these go: a title can be about "List<String>" too. */
+    private val TITLE_TAGS = Regex("(?i)</?(a|abbr|b|br|cite|code|em|i|mark|q|s|small|span|strong|sub|sup|u)(\\s[^>]*)?/?>")
+
+    /** Media RSS, which many feeds give their pictures in. */
+    private const val MEDIA = "http://search.yahoo.com/mrss"
+    private val NOT_A_PICTURE = Regex("(?i)\\.(mp4|m4v|webm|mov|mp3|m4a|ogg)(\\?|$)")
 
     /** Enough of any one field to show in the list. */
     private const val MAX_TEXT = 6_000
@@ -45,8 +53,10 @@ object FeedParser {
         "EEE, dd MMM yy HH:mm:ss Z",
     )
 
-    fun parse(source: FeedSource, input: InputStream): List<FeedItem> {
-        val parser = Xml.newPullParser()
+    fun parse(source: FeedSource, input: InputStream): List<FeedItem> = parse(source, input, Xml.newPullParser())
+
+    /** The same with a [parser] given, so that tests can run without Android's. */
+    internal fun parse(source: FeedSource, input: InputStream, parser: XmlPullParser): List<FeedItem> {
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
         parser.setInput(input, null)
 
@@ -72,7 +82,7 @@ object FeedParser {
         val out = ArrayList<FeedItem>(minOf(items.length(), 80))
         for (index in 0 until minOf(items.length(), 80)) {
             val obj = items.optJSONObject(index) ?: continue
-            val title = obj.optString("title").trim()
+            val title = plainTitle(obj.optString("title"))
             val link = obj.optString("url").takeIf { it.isNotBlank() }
                 ?: obj.optString("external_url").takeIf { it.isNotBlank() }
             val content = obj.optString("content_html")
@@ -110,6 +120,7 @@ object FeedParser {
         var publishedRaw: String? = null
         var imageUrl: String? = null
         var guid: String? = null
+        var mediaText: String? = null
         val alternateLinks = ArrayList<String>(2)
 
         while (true) {
@@ -117,6 +128,19 @@ object FeedParser {
             if (event == XmlPullParser.END_DOCUMENT) break
             if (event == XmlPullParser.END_TAG && parser.depth == itemDepth && parser.name == itemTag) break
             if (event != XmlPullParser.START_TAG) continue
+
+            // Media RSS has a "content", "title" and "description" of its own, which are about the
+            // picture and not the story.
+            if (parser.namespace.orEmpty().startsWith(MEDIA)) {
+                when (parser.name) {
+                    // What is inside these is looked at too.
+                    "group" -> Unit
+                    "content", "thumbnail" -> if (imageUrl == null) imageUrl = mediaPicture(parser)
+                    "description" -> mediaText = mediaText ?: readText(parser)
+                    else -> skipElement(parser)
+                }
+                continue
+            }
 
             when (parser.name) {
                 "title" -> if (title.isEmpty()) title = readText(parser)
@@ -165,9 +189,9 @@ object FeedParser {
             }
         }
 
-        val cleanSummary = summary?.let(::stripHtml)?.takeIf { it.isNotBlank() }
+        val cleanSummary = (summary?.takeIf { it.isNotBlank() } ?: mediaText)?.let(::stripHtml)?.takeIf { it.isNotBlank() }
         val finalLink = link ?: alternateLinks.firstOrNull()
-        val finalTitle = title.trim().ifBlank { cleanSummary?.take(90) ?: "Untitled" }
+        val finalTitle = plainTitle(title).ifBlank { cleanSummary?.take(90) ?: "Untitled" }
         val publishedAt = parseDate(publishedRaw)
 
         return FeedItem(
@@ -183,6 +207,15 @@ object FeedParser {
         )
     }
 
+    /** The address of a Media RSS element's picture; null when it is a video or a sound. */
+    private fun mediaPicture(parser: XmlPullParser): String? {
+        val url = parser.getAttributeValue(null, "url")?.takeIf { it.isNotBlank() } ?: return null
+        if (parser.name == "thumbnail") return url
+        val kind = parser.getAttributeValue(null, "medium") ?: parser.getAttributeValue(null, "type")?.substringBefore('/')
+        val picture = if (kind == null) !NOT_A_PICTURE.containsMatchIn(url) else kind == "image"
+        return url.takeIf { picture }
+    }
+
     /** Reads a text-only element, up to [limit] characters, and leaves the parser on its end tag. */
     private fun readText(parser: XmlPullParser, limit: Int = MAX_TEXT): String {
         val depth = parser.depth
@@ -192,8 +225,8 @@ object FeedParser {
             if (event == XmlPullParser.END_DOCUMENT) break
             if (event == XmlPullParser.END_TAG && parser.depth == depth) break
             if (event == XmlPullParser.TEXT) {
-                builder.append(parser.text)
-                if (builder.length > limit) break
+                // The rest is passed over, not left for the caller to trip on.
+                if (builder.length <= limit) builder.append(parser.text)
             }
         }
         return builder.toString().trim()
@@ -209,20 +242,15 @@ object FeedParser {
         }
     }
 
-    private fun stripHtml(raw: String): String = raw
-        .replace(SCRIPT_OR_STYLE, " ")
-        .replace(BREAKS, " ")
-        .replace(TAGS, " ")
-        .replace("&nbsp;", " ")
-        .replace("&#160;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&apos;", "'")
-        .replace(SPACES, " ")
-        .trim()
+    /** The words of some HTML, on one line, with codes like `&#8217;` turned into what they stand for. */
+    internal fun stripHtml(raw: String): String =
+        Parser.unescapeEntities(raw.replace(SCRIPT_OR_STYLE, " ").replace(BREAKS, " ").replace(TAGS, " "), false)
+            .replace(SPACES, " ")
+            .trim()
+
+    /** A title without the codes and the bold or italic marks some feeds leave in it. */
+    internal fun plainTitle(raw: String): String =
+        Parser.unescapeEntities(raw.replace(TITLE_TAGS, ""), false).replace(SPACES, " ").trim()
 
     private fun parseDate(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null

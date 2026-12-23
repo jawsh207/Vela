@@ -102,10 +102,7 @@ class AppRepository(private val context: Context) {
             }
         }
 
-        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
-        val sorted = out
-            .distinctBy { it.key }
-            .sortedWith(compareBy<AppEntry, String>(collator) { it.label.lowercase() })
+        val sorted = inNameOrder(out.distinctBy { it.key })
 
         cached = sorted
         sorted
@@ -145,6 +142,15 @@ class AppRepository(private val context: Context) {
                 ?.let { IconRenderer.render(it, px, IconShapes.currentPath()) }
                 ?.asImageBitmap()
         }.getOrNull()
+    }
+
+    /** Tells Android which shortcuts each of [apps] still has pinned here; the others are let go. */
+    suspend fun unpin(apps: List<PinnedIds>) = withContext(Dispatchers.IO) {
+        apps.forEach { app ->
+            // Refused while the profile is locked, or when the app itself is gone.
+            val user = userForSerial(app.profileSerial) ?: return@forEach
+            runCatching { launcherApps?.pinShortcuts(app.packageName, app.ids, user) }
+        }
     }
 
     /** Drops the drawn icons of [packageName] in every profile, so its new icon is drawn. */
@@ -294,6 +300,12 @@ class AppRepository(private val context: Context) {
                     .toList()
             }.getOrDefault(emptyList())
         }
+}
+
+/** [apps] by the name shown, the way the phone's language sorts names. */
+fun inNameOrder(apps: List<AppEntry>): List<AppEntry> {
+    val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+    return apps.sortedWith(compareBy<AppEntry, String>(collator) { it.label.lowercase() })
 }
 
 /**

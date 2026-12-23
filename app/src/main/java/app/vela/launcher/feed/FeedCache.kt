@@ -66,6 +66,7 @@ class FeedCache(context: Context) : FeedStorage {
     }.getOrDefault(false)
 
     override fun readFetches(): Map<String, FeedFetch> = runCatching {
+        OLD_FETCHES.forEach { name -> File(file.parentFile, name).delete() }
         if (!fetchesFile.exists()) return emptyMap()
         val root = JSONObject(fetchesFile.readText())
         buildMap {
@@ -118,6 +119,12 @@ class FeedCache(context: Context) : FeedStorage {
 
     private companion object {
         const val FILE_NAME = "feed-cache.json"
-        const val FETCHES_FILE_NAME = "feed-fetches.json"
+
+        /**
+         * Given a new name when feeds are read in a new way. Without its records every feed is then
+         * fetched whole once more, so stories already kept are read again too.
+         */
+        const val FETCHES_FILE_NAME = "feed-fetches-2.json"
+        val OLD_FETCHES = listOf("feed-fetches.json")
     }
 }

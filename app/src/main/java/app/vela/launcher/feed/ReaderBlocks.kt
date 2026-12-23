@@ -48,10 +48,8 @@ class ArticleHtml(private val linkColor: Color) {
     fun parse(
         html: String,
         baseUrl: String?,
-        skipImage: String?,
         title: String? = null,
     ): List<ReaderBlock> {
-        skipImage?.let { seenImages += it }
         val body = Jsoup.parse(html, baseUrl ?: "").body()
         blocks(body)
         flushParagraph()

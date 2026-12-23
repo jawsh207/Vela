@@ -4,8 +4,7 @@
 package app.vela.launcher.feed
 
 import app.vela.launcher.util.Http
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
+import app.vela.launcher.util.readAtMost
 import java.net.URL
 import java.nio.charset.Charset
 import kotlinx.coroutines.Dispatchers
@@ -158,7 +157,7 @@ object ReaderExtractor {
         val connection = Http.open(url) {
             connectTimeout = 15_000
             readTimeout = 20_000
-            setRequestProperty("User-Agent", "Vela (Android launcher feed reader)")
+            setRequestProperty("User-Agent", Http.USER_AGENT)
             setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
         }
         try {
@@ -168,7 +167,7 @@ object ReaderExtractor {
                 ?.groupValues?.getOrNull(1)
                 ?.let { name -> runCatching { Charset.forName(name) }.getOrNull() }
             Page(
-                body = connection.inputStream.use { it.readLimited(MAX_PAGE_BYTES) },
+                body = connection.inputStream.use { it.readAtMost(MAX_PAGE_BYTES) },
                 charset = charset,
                 url = connection.url.toString(),
             )
@@ -176,17 +175,6 @@ object ReaderExtractor {
             connection.disconnect()
         }
     }.getOrNull()
-
-    private fun InputStream.readLimited(limit: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        while (out.size() < limit) {
-            val read = read(buffer)
-            if (read <= 0) break
-            out.write(buffer, 0, minOf(read, limit - out.size()))
-        }
-        return out.toByteArray()
-    }
 
     private val CHARSET = Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE)
 }

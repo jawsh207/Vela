@@ -114,6 +114,8 @@ fun TabEditorScreen(
         order.mapNotNull { byId[it.id] } + tabs.filterNot { tab -> order.any { it.id == tab.id } }
     } ?: tabs
     val currentTabs by rememberUpdatedState(shownTabs)
+    // The order saved now, not the one there was when the list first took a touch.
+    val savedTabs by rememberUpdatedState(tabs)
     val reorder by rememberUpdatedState(onReorder)
     val listState = rememberLazyListState()
     val handleZonePx = with(LocalDensity.current) { (PageGutter + 56.dp).toPx() }
@@ -183,7 +185,7 @@ fun TabEditorScreen(
                                 val finalOrder = draft
                                 draggingId = null
                                 dragOffset = 0f
-                                if (finalOrder != null && finalOrder.map { it.id } != tabs.map { it.id }) {
+                                if (finalOrder != null && finalOrder.map { it.id } != savedTabs.map { it.id }) {
                                     reorder(finalOrder.map { it.id })
                                 } else {
                                     draft = null

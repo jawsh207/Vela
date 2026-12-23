@@ -438,7 +438,7 @@ fun keyIsPackage(key: String, packageName: String, serial: Long?): Boolean {
 }
 
 /**
- * The desktop with an uninstalled app gone: its icons, its pinned shortcuts, and its place in
+ * The desktop with an uninstalled app gone: its icons, widgets and pinned shortcuts, and its place in
  * folders. A folder it leaves empty goes too; one left with a single app stays, as with
  * [removeFolderApp]. Called only when Android reports the app removed, never for an app that is
  * merely unavailable (a paused work profile or a locked Private Space), whose icons must come back.
@@ -449,6 +449,9 @@ fun withoutPackage(items: List<HomeItem>, packageName: String, serial: Long?): L
         val shortcut = item.shortcut
         when {
             item.appKey != null && keyIsPackage(item.appKey, packageName, serial) -> null
+            // Widgets are only offered from the phone's own user.
+            serial == null && item.kind == HomeItemKind.WIDGET &&
+                item.widgetProvider?.substringBefore('/') == packageName -> null
             shortcut != null && shortcut.packageName == packageName && shortcut.profileSerial == serial -> null
             folder != null -> {
                 val remaining = folder.appKeys.filterNot { keyIsPackage(it, packageName, serial) }
@@ -479,6 +482,42 @@ fun dockWithoutPackage(slots: List<DockSlot>, packageName: String, serial: Long?
             else -> slot
         }
     }
+
+/**
+ * The dock from a backup without the apps that aren't among [installed], so that nothing unseen takes
+ * up a place. A folder left empty goes too. With nothing known to be installed, everything is kept.
+ */
+fun dockWithInstalled(slots: List<DockSlot>, installed: Set<String>): List<DockSlot> =
+    if (installed.isEmpty()) {
+        slots
+    } else {
+        slots.mapNotNull { slot ->
+            val folder = slot.folder
+            if (folder == null) {
+                slot.takeIf { it.appKey in installed }
+            } else {
+                val kept = folder.appKeys.filter { it in installed }
+                if (kept.isEmpty()) null else slot.copy(folder = folder.copy(appKeys = kept))
+            }
+        }
+    }
+
+/** An app in one profile, and the ids of its shortcuts that should stay pinned. */
+data class PinnedIds(val packageName: String, val profileSerial: Long?, val ids: List<String>)
+
+/**
+ * The apps that lost a pinned shortcut between [before] and [now], each with those it still has:
+ * Android is told which to keep, not which one went.
+ */
+fun shortcutsToRepin(before: List<PinnedShortcut>, now: List<PinnedShortcut>): List<PinnedIds> {
+    fun idsByApp(list: List<PinnedShortcut>) =
+        list.groupBy { it.packageName to it.profileSerial }.mapValues { (_, own) -> own.map { it.id }.distinct() }
+    val left = idsByApp(now)
+    return idsByApp(before).mapNotNull { (app, ids) ->
+        val kept = left[app].orEmpty()
+        if (kept.containsAll(ids)) null else PinnedIds(app.first, app.second, kept)
+    }
+}
 
 /**
  * How many columns an open folder lays its [count] apps out in, so the folder is only as big as

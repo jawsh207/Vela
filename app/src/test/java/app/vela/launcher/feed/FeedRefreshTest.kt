@@ -7,6 +7,7 @@ package app.vela.launcher.feed
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -150,6 +151,24 @@ class FeedRefreshTest {
         assertEquals("tag-a", storage.fetches["a"]?.etag)
         store(::stories).also { it.refresh(listOf(a), force = true) }
             .let { assertTrue(it.state.value.errors.isEmpty()) }
+    }
+
+    @Test
+    fun aFeedAddedDuringARefreshIsFetchedAfterIt() = runBlocking {
+        val hold = CompletableDeferred<Unit>()
+        val store = store {
+            if (it == a) hold.await()
+            stories(it)
+        }
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { store.refresh(listOf(a)) }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { store.refresh(listOf(a, b), force = true) }
+        hold.complete(Unit)
+        withTimeout(5_000) {
+            first.join()
+            second.join()
+        }
+        assertEquals(setOf("a1", "b1"), store.state.value.items.map { it.id }.toSet())
+        assertEquals("the one just fetched isn't asked again", listOf("a", "b"), asked.map { it.first })
     }
 
     @Test

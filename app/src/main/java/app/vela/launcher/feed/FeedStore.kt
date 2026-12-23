@@ -8,6 +8,7 @@ import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import app.vela.launcher.data.FeedState
 import app.vela.launcher.util.Http
+import app.vela.launcher.util.readAtMost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -20,8 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.net.HttpURLConnection
 
 /**
@@ -86,7 +85,7 @@ class FeedLoader : FeedSourceLoader {
                 val connection = Http.open(source.url) {
                     connectTimeout = 15_000
                     readTimeout = 15_000
-                    setRequestProperty("User-Agent", "Vela/0.4 (Android launcher feed reader)")
+                    setRequestProperty("User-Agent", Http.USER_AGENT)
                     setRequestProperty(
                         "Accept",
                         "application/atom+xml, application/rss+xml, application/feed+json, " +
@@ -103,7 +102,7 @@ class FeedLoader : FeedSourceLoader {
                     }
                     if (code !in 200..299) error("HTTP $code")
                     val contentType = connection.contentType
-                    val body = connection.inputStream.use { it.readLimited(MAX_BODY_BYTES) }
+                    val body = connection.inputStream.use { it.readAtMost(MAX_BODY_BYTES) }
                     FeedAnswer.Stories(
                         items = parse(source, contentType, body),
                         etag = connection.getHeaderField("ETag"),
@@ -127,23 +126,8 @@ class FeedLoader : FeedSourceLoader {
         }
     }
 
-    private fun InputStream.readLimited(limit: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        // The read timeout starts over with every byte, so a server that trickles needs its own limit.
-        val deadline = System.nanoTime() + MAX_BODY_NANOS
-        while (out.size() < limit) {
-            if (System.nanoTime() > deadline) error("Timed out")
-            val read = read(buffer)
-            if (read <= 0) break
-            out.write(buffer, 0, minOf(read, limit - out.size()))
-        }
-        return out.toByteArray()
-    }
-
     private companion object {
         const val MAX_BODY_BYTES = 2 * 1024 * 1024
-        const val MAX_BODY_NANOS = 30_000_000_000L
     }
 }
 
@@ -203,9 +187,12 @@ class FeedStore(
             _state.value = FeedState(items = _state.value.items.filter { it.id in keep })
             return
         }
-        if (!refreshing.tryLock()) return
+        // One is running already: this waits for it, then fetches only what it didn't, which is a
+        // feed added since it began.
+        val waited = !refreshing.tryLock()
+        if (waited) refreshing.lock()
         try {
-            withContext(Dispatchers.Default) { refreshLocked(sources, force, keepDays, keep) }
+            withContext(Dispatchers.Default) { refreshLocked(sources, force && !waited, keepDays, keep) }
         } finally {
             refreshing.unlock()
         }

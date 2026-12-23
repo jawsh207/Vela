@@ -34,6 +34,7 @@ import app.vela.launcher.Graph
 import app.vela.launcher.R
 import app.vela.launcher.data.GridConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 
@@ -163,7 +164,10 @@ class WidgetBinder internal constructor(
         when (target) {
             WidgetTarget.Feed -> {
                 feedError = null
+                // The one it replaces would go on being updated, unseen.
+                val replaced = vm.layout.value.feedWidgetId
                 vm.setFeedWidget(id)
+                if (replaced != id) release(replaced)
             }
             WidgetTarget.Home -> placeOnHome(target, id, info, currentPage, near = null)
             is WidgetTarget.Cell -> placeOnHome(target, id, info, target.page, near = target.col to target.row)
@@ -187,6 +191,24 @@ class WidgetBinder internal constructor(
     /** Hands a widget id back to the host, so its provider stops updating it. */
     fun release(id: Int) {
         if (id > 0) runCatching { host.deleteAppWidgetId(id) }
+    }
+
+    /**
+     * Turns widgets Android no longer knows here into placeholders to set up again. After a move to a
+     * new phone the layout comes back with the old phone's widget ids, which mean nothing on this one.
+     */
+    internal suspend fun checkPlacedWidgets() {
+        val layout = vm.layout.first { it.loaded }
+        val known = runCatching { host.appWidgetIds.toSet() }.getOrNull() ?: return
+        val lost = layout.homeItems.filter { item ->
+            val provider = item.widgetProvider?.let(ComponentName::unflattenFromString)
+            // Without knowing which widget it was, there would be nothing to offer in its place.
+            if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID || provider == null) return@filter false
+            // A number can also have been given out again here, to a widget of another app.
+            val info = runCatching { manager.getAppWidgetInfo(item.appWidgetId) }.getOrNull()
+            item.appWidgetId !in known || (info != null && info.provider.packageName != provider.packageName)
+        }
+        if (lost.isNotEmpty()) vm.unsetWidgets(lost.map { it.id }.toSet())
     }
 
     /** Takes the feed's widget away. */
@@ -255,6 +277,7 @@ fun rememberWidgetBinder(
         binder.host.startListening()
         onDispose { binder.host.stopListening() }
     }
+    LaunchedEffect(binder) { binder.checkPlacedWidgets() }
     LaunchedEffect(binder) {
         graph.widgetConfigResults.collect { done -> binder.onSetupResult(done) }
     }
