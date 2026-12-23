@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Apps can be dragged from the app drawer into the dock, and into a dock folder. Letting go there did
+  nothing before.
+
 ## 0.3.6
 
 - Fixed: importing a file that isn't a feed list could crash Vela.

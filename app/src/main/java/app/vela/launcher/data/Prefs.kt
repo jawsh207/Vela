@@ -773,12 +773,23 @@ class Prefs(private val context: Context) {
             if (slots.size >= decodeGrid(prefs).dock) return@edit
             val slot = item.folder?.let { folder ->
                 DockSlot(id = UUID.randomUUID().toString(), folder = folder)
-            } ?: dockAppSlot(keys.first())
+            } ?: newDockSlot(slots, keys.first())
             val next = slots.toMutableList()
             next.add(index.coerceIn(0, next.size), slot)
             prefs[KEY_DOCK] = encodeDock(next)
             prefs.saveHome(current.filterNot { it.id == itemId })
             result = DropResult.Landed
+        }
+        return result
+    }
+
+    /** Adds an app from the drawer to the dock where it was dropped; see [dropAppOnDock]. */
+    suspend fun addToDockAt(appKey: String, spot: DockSpot): DropResult {
+        var result = DropResult.NoRoom
+        context.velaStore.edit { prefs ->
+            val (slots, outcome) = dropAppOnDock(decodeDock(prefs[KEY_DOCK]), appKey, spot, decodeGrid(prefs).dock)
+            result = outcome
+            if (outcome == DropResult.Landed) prefs[KEY_DOCK] = encodeDock(slots)
         }
         return result
     }
@@ -790,7 +801,7 @@ class Prefs(private val context: Context) {
             val current = decodeDock(prefs[KEY_DOCK])
             val grid = decodeGrid(prefs)
             if (appKey in dockAppKeys(current) || current.size >= grid.dock) return@edit
-            prefs[KEY_DOCK] = encodeDock(current + dockAppSlot(appKey))
+            prefs[KEY_DOCK] = encodeDock(current + newDockSlot(current, appKey))
             added = true
         }
         return added
@@ -1172,9 +1183,6 @@ class Prefs(private val context: Context) {
                 out
             }.getOrElse { emptyList() }
         }
-
-        /** A dock slot for a plain app shortcut; the id only has to be stable while it is stored. */
-        fun dockAppSlot(appKey: String): DockSlot = DockSlot(id = "app:$appKey", appKey = appKey)
 
         fun encodeDock(slots: List<DockSlot>): String = dockToJson(slots).toString()
 

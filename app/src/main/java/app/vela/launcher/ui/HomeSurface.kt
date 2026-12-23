@@ -75,6 +75,7 @@ import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.DockPlaces
 import app.vela.launcher.data.DockSlot
+import app.vela.launcher.data.DockSpot
 import app.vela.launcher.data.GridConfig
 import app.vela.launcher.data.HomeItem
 import kotlin.math.abs
@@ -132,6 +133,8 @@ fun HomeSurface(
     /** A shortcut being dragged out of the drawer, in window coordinates. */
     externalDragPoint: () -> Offset? = { null },
     onExternalDropCell: (Pair<Int, Int>?) -> Unit = {},
+    /** Where on the dock an app from the drawer would land; null while it isn't over the dock. */
+    onExternalDockSpot: (DockSpot?) -> Unit = {},
     /** The dock's bounds in window coordinates, so the gesture layer can leave it out. */
     onDockBounds: (Rect) -> Unit = {},
     /** Starts a pinned shortcut that was tapped. */
@@ -186,6 +189,22 @@ fun HomeSurface(
     val density = LocalDensity.current
     fun dockPlaces(): DockPlaces =
         dockPlacesPx(density, dockRect.width, shownDockSlots(dockSlots, appsByKey).size, grid.columns, iconSize)
+    // An app from the drawer held over the dock: where it would land, and the icon it would join.
+    var dockFoldId by remember { mutableStateOf<String?>(null) }
+    val dockSpotFound by rememberUpdatedState(onExternalDockSpot)
+    LaunchedEffect(dockSlots, appsByKey, iconSize, grid.columns) {
+        snapshotFlow {
+            val point = externalDragPoint()?.takeIf { dropBar?.carried?.source == DragSource.DRAWER }
+            if (point == null || point.y !in dockRect.top..dockRect.bottom) return@snapshotFlow null
+            DockSpot(
+                foldInto = dockIconAt(dockSlots, appsByKey, dockRect, point.x, point.y, dockPlaces(), dockFoldRadiusPx)?.id,
+                index = dockDropIndex(dockSlots, appsByKey, dockRect, point.x, dockPlaces()),
+            )
+        }.collect { spot ->
+            dockFoldId = spot?.foldInto
+            dockSpotFound(spot)
+        }
+    }
     val pageTopPx = with(density) { PageTop.toPx() }
     val edgePx = with(density) { TurnEdge.toPx() }
     val widgetEdgePx = with(density) { WidgetTurnEdge.toPx() }
@@ -401,6 +420,7 @@ fun HomeSurface(
             ) {
                 Dock(
                     slots = dockSlots,
+                    foldTarget = dockFoldId,
                     locked = locked,
                     appsByKey = appsByKey,
                     onLaunch = onLaunch,
@@ -564,6 +584,8 @@ private data class DockCarry(val app: AppEntry, val pointer: Offset)
 @Composable
 private fun Dock(
     slots: List<DockSlot>,
+    /** The slot an app from the drawer is held over, lit up like one a dock icon would fold into. */
+    foldTarget: String?,
     /** The home screen is locked: icons open and show their menus, but can't be picked up. */
     locked: Boolean,
     appsByKey: Map<String, AppEntry>,
@@ -709,7 +731,7 @@ private fun Dock(
                             Modifier
                                 .size(iconSize + DockTileExtra)
                                 .background(
-                                    color = if (foldAt >= 0 && order.getOrNull(foldAt) == slot.id) {
+                                    color = if (slot.id == foldTarget || (foldAt >= 0 && order.getOrNull(foldAt) == slot.id)) {
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
                                     } else {
                                         Color.Transparent

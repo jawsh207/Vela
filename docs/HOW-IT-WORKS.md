@@ -21,7 +21,8 @@ Pages of app icons, folders, widgets and pinned shortcuts over the wallpaper, wi
 the bottom.
 
 - **Moving things.** Touch and hold an icon to pick it up. Drop it on a free spot, or on another
-  icon to make a folder. Icons move between the home screen and the dock the same way. In the
+  icon to make a folder. Icons move between the home screen and the dock the same way, and an app
+  dragged out of the drawer can be dropped on either, or into a folder there. In the
   dock, the other icons slide aside after a moment's pause to show where it will land; holding it
   on an icon's middle lights that icon up for a folder instead.
 - **Remove and Uninstall.** While anything is being dragged, a bar across the top of the screen
