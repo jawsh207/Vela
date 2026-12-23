@@ -7,8 +7,10 @@ understand the app without reading code. For building and installing, see the
 ## What Vela is
 
 Vela is a home screen app ("launcher") for Android 16 and 17, the versions Loom supports. It is
-written from scratch, with no other launcher's code inside, and does what Loom does: pages of apps,
-folders and widgets, a dock, an app drawer with tabs, a feed panel, and Loom's extras on top. Its
+written from scratch rather than built on another launcher, and does what Loom does: pages of apps,
+folders and widgets, a dock, an app drawer with tabs, a feed panel, and Loom's extras on top. It
+shares a few pieces with Loom, mostly the article reader and the colourful icons, and takes its icon
+shapes and table of icon sizes from Android's own launcher; `NOTICE` credits what comes from others. Its
 screens look like the owner's other apps (Calendar, Contacts, Dialtone, Notes): the same colours, grouped cards,
 headings and search bar.
 

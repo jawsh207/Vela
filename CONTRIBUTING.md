@@ -13,9 +13,13 @@ changed and why when it isn't obvious.
 ## Code
 
 - Kotlin and Jetpack Compose, Material 3 Expressive (material3 1.5). Android 16 (API 36) and 17 only, the same as Loom.
-- Written from scratch: no code from Launcher3 or any other launcher. Code from the owner's other
-  apps (Calendar, Contacts, Dialtone, Notes; Apache 2.0) can be reused freely, and Loom is the
-  reference for what Vela does.
+- Written from scratch, not a fork: no launcher code from Launcher3 or any other launcher. The only
+  things from Launcher3 are two pieces of data, the icon shape outlines and the table of icon sizes;
+  don't add more without crediting them in `NOTICE`. Loom is the reference for what Vela does.
+- Code from the owner's other apps (Calendar, Contacts, Dialtone, Notes; Apache 2.0) can be reused
+  freely, and so can the parts of Loom that were written for Loom (its `folio` package). The rest of
+  Loom is Launcher3.
+- Credit every library that ends up in the app in `NOTICE`, including those that others bring along.
 - Keep the look in step with Calendar, Contacts, Dialtone and Notes: the theme in
   `ui/theme/Theme.kt`, grouped cards (`ListRow`, `segmentShape`, `GroupedRows`), section headings
   (`SectionHeader`), the top bar (`BackTopBar`), the search bar and the press bounce in

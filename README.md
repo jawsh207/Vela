@@ -161,7 +161,8 @@ app/src/main/java/app/vela/launcher/
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rules every change follows.
 
 The bundled typeface is licensed under the SIL OFL 1.1 — see [NOTICE](NOTICE) and
-[licenses/OFL-1.1.txt](licenses/OFL-1.1.txt).
+[licenses/OFL-1.1.txt](licenses/OFL-1.1.txt). [NOTICE](NOTICE) also credits the libraries Vela uses
+and the pieces that come from Loom and from Android's own launcher.
 
 ## License
 

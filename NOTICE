@@ -5,6 +5,24 @@ Vela is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes the following third-party work:
 
+Loom
+Parts of the article reader and of reading aloud, and the colourful icons for GrapheneOS's apps, come
+from or closely follow the parts of Loom (https://github.com/jawsh207/loom) written for Loom itself,
+licensed under the Apache License, Version 2.0.
+
+Readability4J
+A Kotlin port of Mozilla's Readability.js (https://github.com/dankito/Readability4J), licensed under
+the Apache License, Version 2.0. Readability.js is Copyright (c) 2010 Arc90 Inc, under the same
+license.
+
+jsoup
+Copyright (c) 2009-2026 Jonathan Hedley (https://jsoup.org/)
+Licensed under the MIT License (see licenses/MIT.txt).
+
+SLF4J, which Readability4J uses
+Copyright (c) 2004-2025 QOS.ch. All rights reserved.
+Licensed under the MIT License (see licenses/MIT.txt).
+
 Google Sans Flex
 Copyright 2024 Google LLC
 Licensed under the SIL Open Font License, Version 1.1 (see licenses/OFL-1.1.txt).
