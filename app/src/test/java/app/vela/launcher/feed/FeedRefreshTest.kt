@@ -7,7 +7,6 @@ package app.vela.launcher.feed
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
