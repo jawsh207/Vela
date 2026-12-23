@@ -453,8 +453,8 @@ fun HomeSurface(
 }
 
 /**
- * A light scrim over the top and bottom of the system wallpaper. The wallpaper itself is drawn by the window
- * (`windowShowWallpaper` in the theme), the only way an ordinary app can show it since Android 14:
+ * A light scrim over the top and bottom of the system wallpaper. The wallpaper itself is drawn by the
+ * window (see MainActivity), the only way an ordinary app can show it since Android 14:
  * the wallpaper read APIs now throw. This also means a live wallpaper, or one changed in the system
  * picker, appears without the launcher reloading anything.
  */

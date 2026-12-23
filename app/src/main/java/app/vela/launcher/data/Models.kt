@@ -171,8 +171,8 @@ data class DockSlot(
 )
 
 /**
- * One placement on the desktop grid. [col] and [row] are the top-left cell; widgets keep their
- * span because they are full-width and two rows tall.
+ * One placement on the desktop grid. [col] and [row] are the top-left cell, and a widget can
+ * span several.
  */
 data class HomeItem(
     val id: String,

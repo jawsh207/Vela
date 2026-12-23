@@ -45,7 +45,7 @@ the bottom.
   folder only if it lands. A locked home screen
   keeps folders as they are. A cover folder shows its first app's icon instead of a little grid: a
   tap opens that app and a swipe up opens the folder.
-- **Uninstalled apps.** When Android reports an app removed, its icons, pinned shortcuts and places
+- **Uninstalled apps.** When Android reports an app removed, its icons, widgets, pinned shortcuts and places
   in folders go from the home screen and the dock; a folder left empty goes too. An update doesn't
   count as a removal, and apps that are only unavailable for a while (a paused work profile, a
   locked Private Space) keep their places.
@@ -55,6 +55,8 @@ the bottom.
 - **Moving between pages.** Held at the side of the screen, anything being dragged turns the page
   after half a second, and can be dropped on the new one. Past the last page a new page appears,
   up to seven, and goes again if nothing is dropped on it.
+- **The Home button** closes whatever is open. Pressed again, with nothing open, it goes to the first
+  page.
 - **Empty pages.** A page goes as soon as the last thing on it does, and the pages after it move up.
   A home screen with nothing on it keeps one.
 - **Widgets.** In the widget picker, tap a widget to put it in the first free space of the page
@@ -65,7 +67,8 @@ the bottom.
   it. Widgets that have their own setup screen (a weather place, a notes widget's
   note) open it first, and backing out of it leaves the widget out.
 - **Shortcuts from other apps.** When a browser, Contacts or a chat app offers *Add to home
-  screen*, Vela asks once and puts the shortcut where there's room.
+  screen*, Vela asks once and puts the shortcut where there's room. Taking it off the home screen
+  tells the app it is gone.
 - **Lock home screen.** Stops anything on the home screen and dock from being moved, removed or
   added. Apps still open and their menus still work. Touching and holding an empty spot offers to
   unlock it until you leave the home screen or turn the screen off. The lock itself stays on until
@@ -179,7 +182,10 @@ A backup is one `.zip` file saved wherever you choose. It holds the home screen 
 folders, widgets, pinned shortcuts), every setting, drawer tabs, renamed and hidden apps, and
 your feeds with their read and starred stories. Apps that aren't installed are left out. Widgets
 come back as placeholders you tap once to set up, because Android ties each placed widget to the
-installation that placed it.
+installation that placed it. The same goes when Android itself moves Vela to a new phone.
+
+If Vela's settings file is ever damaged beyond reading, it starts over empty instead of failing each
+time it opens. A backup brings everything back.
 
 ## Where things are kept
 

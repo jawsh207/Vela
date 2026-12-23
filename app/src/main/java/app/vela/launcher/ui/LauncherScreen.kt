@@ -41,9 +41,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -96,6 +93,7 @@ import app.vela.launcher.util.canUninstall
 import app.vela.launcher.util.openAppInfo
 import app.vela.launcher.util.uninstallApp
 import app.vela.launcher.util.openExternal
+import app.vela.launcher.util.shareLink
 import app.vela.launcher.util.openWallpaperPicker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -671,7 +669,6 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             // Inside the feed's sheet, as in Loom, so it has the same corners and slides out with it.
             article = readerArticle?.let { article ->
                 {
-                    val shareTitle = stringResource(R.string.share_article)
                     ArticleReaderScreen(
                         item = article,
                         textScale = FEED_TEXT_SCALES.getOrElse(settings.feedTextSize) { 1f },
@@ -682,16 +679,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                         onSetStar = { star -> vm.setStarred(article, star) },
                         onSetRead = { isRead -> vm.setRead(article, isRead) },
                         feedText = vm::feedText,
-                        onShare = {
-                            article.link?.let { link ->
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, article.title)
-                                    putExtra(Intent.EXTRA_TEXT, link)
-                                }
-                                runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
-                            }
-                        },
+                        onShare = { article.link?.let { link -> shareLink(context, article.title, link) } },
                     )
                 }
             },
@@ -768,10 +756,6 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                         } else if (cell != null) {
                             vm.dropAppFromDrawer(app, pagerState.targetPage, cell.first, cell.second) { drawer.close() }
                         }
-                    },
-                    onDragCancel = {
-                        drawerDragApp = null
-                        dropBar.finish(null)
                     },
                     // A pull carries the drawer one pixel for one pixel of finger, from wherever
                     // it already is, and letting go settles it from there.

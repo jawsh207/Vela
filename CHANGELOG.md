@@ -9,6 +9,22 @@
 - Fixed: opening Rename on an app you had renamed and saving without a change removed your name.
 - The Coming up card shows today's all-day events, says which day later events are on, leaves out
   hidden calendars and declined events, and offers to connect the calendar even with an alarm set.
+- The feed shows many more pictures, and codes like &#8217; no longer appear in titles and summaries.
+  Every feed is fetched whole once after this update, so stories already there are put right too.
+- Fixed: a feed added during a refresh wasn't fetched until the next one.
+- Home closes everything that is open at once. Pressed again, it goes to the first page.
+- Back from drawer tabs or feed sources opened in Home settings returns to Home settings.
+- Renamed apps are sorted by their new name in the app drawer.
+- Fixed: a drawer tab dragged back to where it had been could jump away again.
+- Fixed: an emptied dock said "Loading apps…" for good.
+- Uninstalling an app takes its widgets off the home screen, and replacing the feed's widget stops the
+  old one from running unseen.
+- An app is told when its shortcut is taken off the home screen.
+- After a move to a new phone, widgets can be set up again with a tap instead of being unavailable.
+- Restoring a backup no longer leaves unseen gaps in the dock for apps that aren't installed.
+- Backups, feed lists and long articles no longer hold up the screen, and an article's pictures are
+  fetched as you get to them.
+- A damaged settings file no longer keeps Vela from opening.
 
 ## 0.3.5
 

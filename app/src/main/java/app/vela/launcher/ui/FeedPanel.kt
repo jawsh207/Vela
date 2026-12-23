@@ -17,7 +17,6 @@ import androidx.compose.runtime.derivedStateOf
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,6 +108,7 @@ import app.vela.launcher.util.formatAgendaTime
 import app.vela.launcher.util.formatCountdown
 import app.vela.launcher.util.formatDayHeader
 import app.vela.launcher.util.formatRelative
+import app.vela.launcher.util.shareLink
 
 private enum class FeedFilter { ALL, UNREAD, STARRED }
 
@@ -381,7 +381,7 @@ fun FeedPanel(
                 actionsFor = null
             },
             onShare = {
-                shareArticle(context, item)
+                item.link?.let { link -> shareLink(context, item.title, link) }
                 actionsFor = null
             },
             onListen = {
@@ -854,16 +854,6 @@ private fun listenText(context: Context, item: FeedItem): String = buildString {
         append(' ')
     }
     append(context.getString(R.string.feed_listen_from, item.sourceName))
-}
-
-private fun shareArticle(context: Context, item: FeedItem) {
-    val link = item.link ?: return
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, item.title)
-        putExtra(Intent.EXTRA_TEXT, link)
-    }
-    runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_article))) }
 }
 
 @Composable

@@ -50,11 +50,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,8 +64,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -107,7 +102,6 @@ fun AppDrawer(
     onDragStart: (AppEntry, Offset) -> Unit = { _, _ -> },
     onDragMove: (Offset) -> Unit = {},
     onDragEnd: (AppEntry) -> Unit = {},
-    onDragCancel: () -> Unit = {},
     /** A downward pull moved the drawer by this many pixels, down positive, on this screen. */
     onPullDrag: (dropPx: Float, heightPx: Float) -> Unit = { _, _ -> },
     /** The pull ended, at this downward speed in px/s; the parent settles it from where it was left. */
@@ -371,7 +365,6 @@ fun AppDrawer(
                                 onDragStart = startCarry,
                                 onDragMove = onDragMove,
                                 onDragEnd = onDragEnd,
-                                onDragCancel = onDragCancel,
                             )
                         }
                         if (showAddTile && activeTab != null) {
@@ -415,7 +408,6 @@ fun AppDrawer(
                                         onDragStart = startCarry,
                                         onDragMove = onDragMove,
                                         onDragEnd = onDragEnd,
-                                        onDragCancel = onDragCancel,
                                     )
                                 }
                             }
@@ -448,7 +440,6 @@ private fun AppTile(
     onDragStart: (AppEntry, Offset) -> Unit,
     onDragMove: (Offset) -> Unit,
     onDragEnd: (AppEntry) -> Unit,
-    onDragCancel: () -> Unit,
 ) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     var draggingOut by remember { mutableStateOf(false) }

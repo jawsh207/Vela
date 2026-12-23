@@ -299,7 +299,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun reloadApps(newPackage: Pair<String, UserHandle>?) {
         viewModelScope.launch {
             _profiles.value = graph.apps.profiles()
-            installedApps.value = graph.apps.load(force = true)
+            installedApps.value = graph.apps.load()
             if (newPackage != null) placeNewApp(newPackage.first, newPackage.second)
         }
     }

@@ -10,10 +10,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,22 +18,17 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -46,7 +38,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -67,8 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.R
-import app.vela.launcher.data.AppShortcut
 
 /** Side margin of every page, shared by search bars, cards and lists. */
 val PageGutter = 16.dp
@@ -263,22 +251,6 @@ fun BackTopBar(
         )
         actions()
     }
-}
-
-/** A dismissable scrim that scales its darkness with how far a panel has been dragged. */
-@Composable
-fun Scrim(alpha: Float, onClick: () -> Unit) {
-    if (alpha <= 0.01f) return
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f * alpha.coerceIn(0f, 1f)))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-    )
 }
 
 /**
@@ -491,55 +463,6 @@ fun EmptyState(
             action()
         }
     }
-}
-
-/** A row of a grouped card list, in the family's card colour; [ListRow] for the usual layout. */
-@Composable
-fun SegmentRow(
-    shape: Shape,
-    onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    if (onClick != null) {
-        val interaction = remember { MutableInteractionSource() }
-        Surface(
-            onClick = onClick,
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceBright,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            interactionSource = interaction,
-            modifier = Modifier
-                .pressBounce(interaction, pressedScale = 0.98f)
-                .fillMaxWidth(),
-        ) { content() }
-    } else {
-        Surface(
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceBright,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth(),
-        ) { content() }
-    }
-}
-
-/** A grouped-list row with a leading and trailing slot: [ListRow] with a custom leading element. */
-@Composable
-fun SegmentListItem(
-    shape: Shape,
-    headline: String,
-    supporting: String? = null,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    ListRow(
-        title = headline,
-        shape = shape,
-        summary = supporting,
-        leading = leading,
-        trailing = trailing,
-        onClick = onClick,
-    )
 }
 
 /** The small dot Loom puts on an icon whose app has a notification. */

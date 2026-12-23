@@ -36,16 +36,14 @@ class AppRepository(private val context: Context) {
     // thread) fills them, hence a concurrent map; a holder lets "no icon" be remembered too.
     private val iconCache = ConcurrentHashMap<String, DrawnIcon>()
     private var cacheShape: String? = null
-    private var cached: List<AppEntry>? = null
 
     // An install and the first load can both ask for the list at once; one load at a time keeps
-    // the icon cache and the cached list consistent.
+    // the icon cache consistent.
     private val loading = Mutex()
 
-    suspend fun load(force: Boolean = false): List<AppEntry> = loading.withLock { loadLocked(force) }
+    suspend fun load(): List<AppEntry> = loading.withLock { loadLocked() }
 
-    private suspend fun loadLocked(force: Boolean): List<AppEntry> = withContext(Dispatchers.IO) {
-        cached?.let { if (!force) return@withContext it }
+    private suspend fun loadLocked(): List<AppEntry> = withContext(Dispatchers.IO) {
         // Icons are kept across reloads; only a new shape redraws them all. An installed or
         // updated app's own icons were already dropped by [watchChanges].
         val shapeKey = IconShapes.current.value.pathData
@@ -102,10 +100,7 @@ class AppRepository(private val context: Context) {
             }
         }
 
-        val sorted = inNameOrder(out.distinctBy { it.key })
-
-        cached = sorted
-        sorted
+        inNameOrder(out.distinctBy { it.key })
     }
 
     /** The profile a stored serial number stands for; null when that profile is gone. */
@@ -197,63 +192,6 @@ class AppRepository(private val context: Context) {
 
         const val USER_TYPE_PRIVATE = "android.os.usertype.profile.PRIVATE"
         const val USER_TYPE_MANAGED = "android.os.usertype.profile.MANAGED"
-    }
-
-    fun byKey(apps: List<AppEntry>): Map<String, AppEntry> = apps.associateBy { it.key }
-
-    /**
-     * Calls [onChange] whenever the set of launchable apps changes: one installed, removed or
-     * updated, or a work profile appearing or going away. A fresh install passes its package and
-     * profile, so "Add new apps to home screen" can place it. This is the callback a launcher is
-     * meant to use, so a new app shows up in the drawer without the launcher being restarted.
-     *
-     * An uninstalled app is also passed to [onRemoved], so its icons can be taken away. Android
-     * reports that only for a real removal, not for an update or an app that is merely unavailable.
-     *
-     * The callback arrives on the thread this was called from, which is the caller's main thread.
-     * Returns a handle that unregisters it.
-     */
-    fun watchChanges(
-        onRemoved: (packageName: String, user: UserHandle) -> Unit = { _, _ -> },
-        onChange: (newPackage: Pair<String, UserHandle>?) -> Unit,
-    ): AutoCloseable {
-        val launcher = launcherApps ?: return AutoCloseable { }
-        val callback = object : LauncherApps.Callback() {
-            // Only a fresh install arrives here; an update comes as a change.
-            override fun onPackageAdded(packageName: String, user: UserHandle) {
-                forget(packageName)
-                onChange(packageName to user)
-            }
-            override fun onPackageRemoved(packageName: String, user: UserHandle) {
-                forget(packageName)
-                onRemoved(packageName, user)
-                onChange(null)
-            }
-            override fun onPackageChanged(packageName: String, user: UserHandle) {
-                forget(packageName)
-                onChange(null)
-            }
-            override fun onPackagesAvailable(
-                packageNames: Array<out String>,
-                user: UserHandle,
-                replacing: Boolean,
-            ) {
-                packageNames.forEach(::forget)
-                onChange(null)
-            }
-            override fun onPackagesUnavailable(
-                packageNames: Array<out String>,
-                user: UserHandle,
-                replacing: Boolean,
-            ) {
-                packageNames.forEach(::forget)
-                onChange(null)
-            }
-        }
-        return runCatching {
-            launcher.registerCallback(callback)
-            AutoCloseable { runCatching { launcher.unregisterCallback(callback) } }
-        }.getOrElse { AutoCloseable { } }
     }
 
     /**

@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.UserHandle
 import android.view.View
+import app.vela.launcher.R
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.AppShortcut
 
@@ -88,6 +89,15 @@ fun openExternal(context: Context, uri: String) {
     } catch (_: ActivityNotFoundException) {
         // Nothing handles this scheme; dropping it is better than crashing the home screen.
     }
+}
+
+/** Offers a story's [link] to other apps; [title] goes along for those that take one, such as mail. */
+fun shareLink(context: Context, title: String, link: String) {
+    val intent = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, title)
+        .putExtra(Intent.EXTRA_TEXT, link)
+    runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_article))) }
 }
 
 /**

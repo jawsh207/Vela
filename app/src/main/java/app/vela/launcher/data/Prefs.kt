@@ -49,10 +49,6 @@ class Prefs(private val context: Context) {
     /** The desktop, dock, tabs, names and feeds, passed on only when one of them changes. */
     val layout: Flow<LayoutData> = data.map(::decodeLayout).distinctUntilChanged()
 
-    suspend fun setTabs(tabs: List<DrawerTab>) {
-        context.velaStore.edit { prefs -> prefs[KEY_TABS] = encodeTabs(tabs) }
-    }
-
     suspend fun setFeeds(feeds: List<FeedSource>) {
         context.velaStore.edit { prefs -> prefs[KEY_FEEDS] = encodeFeeds(feeds) }
     }
@@ -308,28 +304,6 @@ class Prefs(private val context: Context) {
                 installed.any { it.startsWith("${item.shortcut?.packageName}/") }
             ) item else null
         }
-    }
-
-    /** Adds an app shortcut to the first free cell of [page]; false when that page is full. */
-    suspend fun addHomeApp(appKey: String, page: Int = 0): Boolean {
-        var added = false
-        context.velaStore.edit { prefs ->
-            val current = decodeHome(prefs[KEY_HOME])
-            val grid = decodeGrid(prefs)
-            val cell = firstFreeCell(current, 1, 1, grid.columns, grid.rows, page) ?: return@edit
-            prefs.saveHome(
-                current + HomeItem(
-                    id = UUID.randomUUID().toString(),
-                    kind = HomeItemKind.APP,
-                    col = cell.first,
-                    row = cell.second,
-                    page = page,
-                    appKey = appKey,
-                ),
-            )
-            added = true
-        }
-        return added
     }
 
     /**
@@ -684,10 +658,6 @@ class Prefs(private val context: Context) {
         }
     }
 
-    suspend fun setDockSlots(slots: List<DockSlot>) {
-        context.velaStore.edit { prefs -> prefs[KEY_DOCK] = encodeDock(slots) }
-    }
-
     /**
      * Carries a dock slot onto an exact desktop cell in one transaction, so it is never in both
      * places or in neither. Empty space takes the whole slot, app shortcut or folder, as itself;
@@ -997,7 +967,7 @@ class Prefs(private val context: Context) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val SNAPSHOT_VERSION = 2
 
         val KEY_DOCK = stringPreferencesKey("dock_keys")

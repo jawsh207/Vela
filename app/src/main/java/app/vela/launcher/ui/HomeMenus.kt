@@ -13,7 +13,6 @@ package app.vela.launcher.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import app.vela.launcher.data.folderColumns
 import androidx.compose.foundation.layout.BoxWithConstraints
