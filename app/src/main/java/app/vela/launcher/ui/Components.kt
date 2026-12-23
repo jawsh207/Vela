@@ -283,7 +283,7 @@ fun Scrim(alpha: Float, onClick: () -> Unit) {
 
 /**
  * A connected row of choices: the selected one grows into a pill in the accent colour, the rest sit
- * on surfaceBright. Scrolls sideways when there are more tabs than fit. With [onAdd], a "+" chip
+ * on surfaceBright. Centred while they fit, and scrolls sideways when there are more. With [onAdd], a "+" chip
  * closes the row, the way Loom's drawer offers a new tab.
  */
 @Composable
@@ -296,7 +296,7 @@ fun ConnectedTabs(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SEGMENT_GAP),
+        horizontalArrangement = Arrangement.spacedBy(SEGMENT_GAP, Alignment.CenterHorizontally),
         contentPadding = PaddingValues(horizontal = 2.dp),
     ) {
         itemsIndexed(labels) { index, label ->

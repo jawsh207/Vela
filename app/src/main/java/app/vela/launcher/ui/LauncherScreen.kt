@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -596,6 +597,12 @@ private fun LauncherContent(vm: LauncherViewModel) {
 
         // Drawn while any of it is on screen; its position is the only state involved.
         if (drawerShown) {
+            // It fades with the drawer when an app is carried out, to show the desktop to drop it on.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .sheetBackdrop(MaterialTheme.colorScheme.surfaceDim) { drawer.fraction * (1f - drawerSlide) },
+            )
             Box(
                 // Fading keeps the tiles in place, so a drag that started on one keeps reporting
                 // positions that line up with the desktop behind it.

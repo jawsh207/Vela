@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The app drawer's tabs are centred, as in Loom. When there are more than fit they scroll as before.
+- The app drawer and the feed have rounded corners on the edge facing the home screen, as round as
+  the phone's own dialogs, and the home screen fades out behind them, as in Loom.
+
 ## 0.3.1
 
 - Refreshing the feed is much quicker. Stories appear as each website answers instead of waiting

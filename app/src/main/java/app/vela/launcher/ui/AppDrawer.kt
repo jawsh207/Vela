@@ -190,7 +190,6 @@ fun AppDrawer(
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
             .onGloballyPositioned { boxCoords = it }
             .pointerInput(Unit) {
@@ -245,10 +244,14 @@ fun AppDrawer(
                 }
             },
     ) {
+        // The sheet itself starts below the status bar, so its rounded corners show when it's open.
+        val corner = rememberSheetCorner()
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
+                .background(MaterialTheme.colorScheme.background),
         ) {
             // The drag handle, search bar and tabs sit above the grid, where there is nothing to
             // scroll, so a drag here carries the drawer down directly. A vertical drag inside the

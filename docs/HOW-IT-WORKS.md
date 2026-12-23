@@ -70,10 +70,12 @@ the bottom.
   apps page opens instead. Opened while Vela is the home app, it shows Vela's settings.
 
 ### The app drawer
-Every app, opened by swiping up.
+Every app, opened by swiping up. It's a sheet with rounded top corners, below the status bar, and
+the home screen fades out behind it. The corners are as round as the phone's own dialogs, like
+Loom's.
 
-- **Drawer tabs.** Your own tabs (say, "Bank" or "Games"), each holding the apps you choose. Swipe
-  left and right between them. An app in a tab shows only there, not under *All apps*. Each tab
+- **Drawer tabs.** Your own tabs (say, "Bank" or "Games"), each holding the apps you choose. They
+  sit centred, or scroll sideways when there are more than fit. Swipe left and right between them. An app in a tab shows only there, not under *All apps*. Each tab
   ends with an **Add apps** tile that opens its list of apps to tick; backing out returns to the
   drawer. In Home settings › Drawer tabs, a tab is dragged by its handle to change the order (with
   *Move up* and *Move down* for TalkBack). Tabs remember the app, not one of its screens, so an
@@ -109,7 +111,8 @@ Every app, opened by swiping up.
 
 ### The feed panel
 Off by default. When it's on, dragging right from the first home screen page opens a panel for
-reading websites' RSS, Atom and JSON feeds.
+reading websites' RSS, Atom and JSON feeds. Its right-hand corners are rounded and the home screen
+fades out behind it, like the app drawer.
 
 - You add a feed (or just a website's address, and Vela finds its feed), sort feeds into folders,
   and import or export them as an OPML file.
@@ -188,6 +191,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Dragging apps inside an open folder and out of it | `ui/FolderGrid.kt` |
 | The Remove / Uninstall bar shown while dragging | `ui/DropBar.kt` |
 | Naming dialogs (apps, folders, tabs) | `ui/AppDialogs.kt` |
+| Rounded corners and backdrop of the drawer and feed | `ui/Sheets.kt` |
 | The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
 | Drawer tabs screen | `ui/TabEditor.kt` |
 | Installed apps, profiles, app shortcuts | `data/AppRepository.kt` |

@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -179,14 +180,17 @@ fun FeedPanel(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
-        // A full page rather than a side panel: it slides in over the wallpaper and covers it.
+    val corner = rememberSheetCorner()
+    Box(modifier.fillMaxSize().sheetBackdrop(MaterialTheme.colorScheme.surfaceDim, fraction)) {
+        // A full page rather than a side panel, rounded on the edge that faces the home screen. It
+        // always comes in from the left, whichever way the language reads.
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     translationX = -size.width * (1f - fraction().coerceIn(0f, 1f))
                 },
+            shape = AbsoluteRoundedCornerShape(topRight = corner, bottomRight = corner),
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
