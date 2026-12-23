@@ -78,6 +78,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.vela.launcher.R
 import app.vela.launcher.VelaAccessibilityService
 import app.vela.launcher.VelaNotificationListener
+import app.vela.launcher.data.DockSpot
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.DockSlot
 import app.vela.launcher.data.FeedItem
@@ -203,6 +204,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         label = "pickerFade",
     )
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // The same when it is over the dock instead.
+    var externalDockSpot by remember { mutableStateOf<DockSpot?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
     val feedAnim = remember { Animatable(0f) }
@@ -563,6 +566,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             externalDragSpan = { pickerDrag?.let { binder.spanFor(it.info) } },
             pageKey = layout::pageId,
             onExternalDropCell = { externalDropCell = it },
+            onExternalDockSpot = { externalDockSpot = it },
             onOpenDrawer = { openDrawer() },
             onOpenFolder = { item -> folderTargetId = item.id },
             onDropItem = vm::dropHomeItem,
@@ -750,9 +754,12 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                     },
                     onDragEnd = { app ->
                         val cell = externalDropCell
+                        val dockSpot = externalDockSpot
                         drawerDragApp = null
                         if (dropBar.finish(drawerDragPos) == DropAction.UNINSTALL) {
                             uninstallApp(context, app)
+                        } else if (dockSpot != null) {
+                            vm.dropAppOnDock(app, dockSpot) { drawer.close() }
                         } else if (cell != null) {
                             vm.dropAppFromDrawer(app, pagerState.targetPage, cell.first, cell.second) { drawer.close() }
                         }

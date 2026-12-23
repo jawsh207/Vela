@@ -31,6 +31,7 @@ import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.AppShortcut
 import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.DefaultFeeds
+import app.vela.launcher.data.DockSpot
 import app.vela.launcher.data.DropResult
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedMarkSets
@@ -416,6 +417,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (refuseWhenLocked()) return
         viewModelScope.launch {
             if (prefs.addHomeAppAt(app.key, page, col, row)) onLanded() else say(R.string.msg_space_taken)
+        }
+    }
+
+    /** An app dragged out of the drawer onto the dock, or into a folder there. */
+    fun dropAppOnDock(app: AppEntry, spot: DockSpot, onLanded: () -> Unit) {
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            val result = prefs.addToDockAt(app.key, spot)
+            if (result == DropResult.Landed) onLanded() else explain(result, folder = spot.foldInto != null)
         }
     }
 

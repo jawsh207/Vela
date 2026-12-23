@@ -325,6 +325,40 @@ fun foldKeysInto(target: HomeItem, extra: List<String>): HomeItem? {
     return foldInto(target, added)
 }
 
+/** A dock slot for a plain app shortcut; the id only has to be stable while it is stored. */
+fun dockAppSlot(appKey: String): DockSlot = DockSlot(id = "app:$appKey", appKey = appKey)
+
+/**
+ * The same for an app joining [slots]. A folder made out of an app keeps that app's id, even once the
+ * app has left it, and no two slots may have the same.
+ */
+fun newDockSlot(slots: List<DockSlot>, appKey: String): DockSlot {
+    val slot = dockAppSlot(appKey)
+    return if (slots.any { it.id == slot.id }) slot.copy(id = UUID.randomUUID().toString()) else slot
+}
+
+/** Where something is let go over the dock: on the icon of [foldInto], or in a gap, at [index] of its list. */
+data class DockSpot(val foldInto: String?, val index: Int)
+
+/**
+ * Drops an app dragged out of the drawer onto the dock at [spot]: into the folder there, into a new
+ * one with the app there, or into a place of its own while there are fewer than [places] taken. The
+ * dock keeps one copy of an app. With anything but [DropResult.Landed] the slots are unchanged.
+ */
+fun dropAppOnDock(slots: List<DockSlot>, appKey: String, spot: DockSpot, places: Int): Pair<List<DockSlot>, DropResult> {
+    if (appKey in dockAppKeys(slots)) return slots to DropResult.AlreadyInDock
+    if (spot.foldInto == null) {
+        if (slots.size >= places) return slots to DropResult.NoRoom
+        val next = slots.toMutableList()
+        next.add(spot.index.coerceIn(0, next.size), newDockSlot(slots, appKey))
+        return next to DropResult.Landed
+    }
+    // Folding it in is what the dock does with two of its own, so it joins them for a moment.
+    val joining = newDockSlot(slots, appKey)
+    val folded = dockFold(slots + joining, joining.id, spot.foldInto)
+    return if (folded.size == slots.size) folded to DropResult.Landed else slots to DropResult.NoRoom
+}
+
 /**
  * Drops an app dragged out of the drawer onto (col, row) of [page].
  *
