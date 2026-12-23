@@ -116,8 +116,9 @@ fades out behind it, like the app drawer.
 
 - You add a feed (or just a website's address, and Vela finds its feed), sort feeds into folders,
   and import or export them as an OPML file.
-- Opening a story shows just the article, pulled out of the web page the way Firefox's Reader View
-  does. Its text can be selected and copied.
+- Opening a story shows it inside the same panel, with the list kept in place behind it. It is just
+  the article, pulled out of the web page the way Firefox's Reader View does. Its text can be
+  selected and copied.
 - Stories can be starred, shared, marked read, filtered to unread or starred, and read aloud with
   the phone's text-to-speech engine.
 - Stories stay for the time you choose (a week to a year), even after their website stops listing

@@ -132,6 +132,8 @@ fun FeedPanel(
     onSetStar: (id: String, starred: Boolean) -> Unit,
     onSetRead: (id: String, read: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** The open article, drawn over the list and inside the same sheet; null shows the list. */
+    article: (@Composable () -> Unit)? = null,
 ) {
     val shown by remember { derivedStateOf { fraction() > 0.002f } }
     if (!shown) return
@@ -342,6 +344,7 @@ fun FeedPanel(
                     }
                 }
             }
+            article?.invoke()
         }
     }
 

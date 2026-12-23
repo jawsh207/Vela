@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -108,16 +110,20 @@ private val PageSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBounc
 /** Loom's five reader text sizes. */
 private val FEED_TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f, 1.5f)
 
-/** Root of the launcher UI: the theme around [LauncherContent]. */
+/**
+ * Root of the launcher UI: the theme around [LauncherContent]. [onBarIcons] is told whether the
+ * status and navigation bar icons should be dark while a panel is behind them, or null when the
+ * wallpaper is.
+ */
 @Composable
-fun LauncherScreen() {
+fun LauncherScreen(onBarIcons: (dark: Boolean?) -> Unit) {
     VelaTheme {
-        LauncherContent(viewModel())
+        LauncherContent(viewModel(), onBarIcons)
     }
 }
 
 @Composable
-private fun LauncherContent(vm: LauncherViewModel) {
+private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) -> Unit) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val view = LocalView.current
@@ -405,6 +411,19 @@ private fun LauncherContent(vm: LauncherViewModel) {
     // Read only while drawing (see FeedPanel), so the feed sliding never recomposes this screen.
     val feedFraction: () -> Float = { feedDrag.value ?: feedAnim.value }
     val drawerShown by remember { derivedStateOf { drawer.fraction > 0.002f } }
+    // An article goes with the feed it was opened in, however the feed was closed.
+    LaunchedEffect(Unit) {
+        snapshotFlow { feedFraction() > 0.002f }.collect { shown -> if (!shown) readerArticle = null }
+    }
+    // Behind the status bar is the wallpaper until a panel covers it; then its icons have to suit
+    // the panel. The feed counts from halfway in and the drawer once it's nearly up, as in Loom.
+    val panelOverBars by remember {
+        derivedStateOf {
+            overlay != Overlay.NONE || feedFraction() > 0.5f || drawer.fraction * (1f - drawerSlide) > 0.9f
+        }
+    }
+    val darkTheme = isSystemInDarkTheme()
+    LaunchedEffect(panelOverBars, darkTheme) { onBarIcons(if (panelOverBars) !darkTheme else null) }
     var drawerHeightPx by remember { mutableFloatStateOf(0f) }
     val sheetsOpen = appSheetTarget != null || dockSheetTarget != null || widgetPickerTarget != null ||
         folderTargetId != null || dockFolderId != null || itemMenuId != null || homeMenuOpen ||
@@ -561,6 +580,32 @@ private fun LauncherContent(vm: LauncherViewModel) {
             onOpenArticle = { item -> readerArticle = item },
             onSetStar = { id, star -> feedState.items.firstOrNull { it.id == id }?.let { vm.setStarred(it, star) } },
             onSetRead = { id, isRead -> feedState.items.firstOrNull { it.id == id }?.let { vm.setRead(it, isRead) } },
+            // Inside the feed's sheet, as in Loom, so it has the same corners and slides out with it.
+            article = readerArticle?.let { article ->
+                {
+                    val shareTitle = stringResource(R.string.share_article)
+                    ArticleReaderScreen(
+                        item = article,
+                        textScale = FEED_TEXT_SCALES.getOrElse(settings.feedTextSize) { 1f },
+                        starred = article.id in marks.starred,
+                        read = article.id in marks.read,
+                        onClose = { readerArticle = null },
+                        onOpenOriginal = { article.link?.let { link -> openExternal(context, link) } },
+                        onSetStar = { star -> vm.setStarred(article, star) },
+                        onSetRead = { isRead -> vm.setRead(article, isRead) },
+                        onShare = {
+                            article.link?.let { link ->
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, article.title)
+                                    putExtra(Intent.EXTRA_TEXT, link)
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
+                            }
+                        },
+                    )
+                }
+            },
             // Swiping left on the feed slides it back out, the way it was pulled in.
             modifier = Modifier.feedSlideToClose(
                 enabled = feedOpen,
@@ -570,30 +615,6 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 },
             ),
         )
-
-        readerArticle?.let { article ->
-            val shareTitle = stringResource(R.string.share_article)
-            ArticleReaderScreen(
-                item = article,
-                textScale = FEED_TEXT_SCALES.getOrElse(settings.feedTextSize) { 1f },
-                starred = article.id in marks.starred,
-                read = article.id in marks.read,
-                onClose = { readerArticle = null },
-                onOpenOriginal = { article.link?.let { link -> openExternal(context, link) } },
-                onSetStar = { star -> vm.setStarred(article, star) },
-                onSetRead = { isRead -> vm.setRead(article, isRead) },
-                onShare = {
-                    article.link?.let { link ->
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, article.title)
-                            putExtra(Intent.EXTRA_TEXT, link)
-                        }
-                        runCatching { context.startActivity(Intent.createChooser(intent, shareTitle)) }
-                    }
-                },
-            )
-        }
 
         // Drawn while any of it is on screen; its position is the only state involved.
         if (drawerShown) {

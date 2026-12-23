@@ -35,6 +35,12 @@ class MainActivity : ComponentActivity() {
     private val wallpaper by lazy { WallpaperManager.getInstance(this) }
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** Whether the wallpaper needs dark bar icons; null until it has been read. */
+    private var wallpaperDarkIcons: Boolean? = null
+
+    /** Whether the panel covering the wallpaper needs dark bar icons; null while none does. */
+    private var panelDarkIcons: Boolean? = null
+
     /** The system re-sends the colours whenever the wallpaper, or a live wallpaper's palette, changes. */
     private val colorsListener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) applyBarIcons(colors)
@@ -49,7 +55,12 @@ class MainActivity : ComponentActivity() {
         // alone keeps the wallpaper behind home and nowhere else.
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         setContent {
-            LauncherScreen()
+            LauncherScreen(
+                onBarIcons = { dark ->
+                    panelDarkIcons = dark
+                    updateBarIcons()
+                },
+            )
         }
         if (savedInstanceState == null) takeSettingsRequest(intent)
     }
@@ -70,7 +81,8 @@ class MainActivity : ComponentActivity() {
     /**
      * Icon colours follow the wallpaper rather than the system light/dark setting: this screen is
      * mostly wallpaper, so a bright wallpaper needs dark bar icons and a dark one needs light icons,
-     * whatever theme the rest of the phone is in.
+     * whatever theme the rest of the phone is in. While the drawer, the feed or another panel covers
+     * the wallpaper, they suit that panel instead.
      *
      * `getWallpaperColors` goes through IPC and may calculate the palette the first time, so it is
      * read off the main thread and applied when it arrives.
@@ -87,7 +99,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyBarIcons(colors: WallpaperColors?) {
-        val darkIcons = if (colors != null) prefersDarkIcons(colors) else systemPrefersDarkIcons()
+        wallpaperDarkIcons = if (colors != null) prefersDarkIcons(colors) else systemPrefersDarkIcons()
+        updateBarIcons()
+    }
+
+    /** Before the wallpaper has been read the icons stay as Android first set them. */
+    private fun updateBarIcons() {
+        val darkIcons = panelDarkIcons ?: wallpaperDarkIcons ?: return
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = darkIcons
             isAppearanceLightNavigationBars = darkIcons

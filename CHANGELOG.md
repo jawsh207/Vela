@@ -5,6 +5,9 @@
 - The app drawer's tabs are centred, as in Loom. When there are more than fit they scroll as before.
 - The app drawer and the feed have rounded corners on the edge facing the home screen, as round as
   the phone's own dialogs, and the home screen fades out behind them, as in Loom.
+- An open article stays inside the feed's rounded panel, and swiping left on it closes the feed.
+- Status bar icons turn dark or light to suit the app drawer, the feed and Vela's settings when one
+  of them is open. They followed the wallpaper even then, and could be hard to read.
 
 ## 0.3.1
 
