@@ -20,6 +20,8 @@ changed and why when it isn't obvious.
   freely, and so can the parts of Loom that were written for Loom (its `folio` package). The rest of
   Loom is Launcher3.
 - Credit every library that ends up in the app in `NOTICE`, including those that others bring along.
+  Home settings shows that file and the licences, so a new licence also goes in `licenses/`, in
+  `bundleLicences` in `app/build.gradle.kts` and in `util/Licences.kt`.
 - Keep the look in step with Calendar, Contacts, Dialtone and Notes: the theme in
   `ui/theme/Theme.kt`, grouped cards (`ListRow`, `segmentShape`, `GroupedRows`), section headings
   (`SectionHeader`), the top bar (`BackTopBar`), the search bar and the press bounce in

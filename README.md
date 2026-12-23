@@ -38,7 +38,7 @@ gesture away.
   it on another icon's middle to fold the two, or carry it out to the desktop.
 - **Home settings.** Long-press an empty spot, or the gear beside the drawer's search bar. Grid
   size, notification dots, app names, new apps on the home screen, drawer tabs, the feed, gestures,
-  rotation, the home screen lock, and backup and restore all live here. Changing the grid never removes anything: each item keeps its cell if it still fits,
+  rotation, the home screen lock, backup and restore, and the open source licences all live here. Changing the grid never removes anything: each item keeps its cell if it still fits,
   otherwise it moves to the nearest free cell on its page, then to a page with room, then to a new
   page. Dock icons that no longer fit a smaller dock move to the desktop the same way.
 - **Shortcuts from other apps.** A browser's, contact's or chat's *Add to home screen* asks once

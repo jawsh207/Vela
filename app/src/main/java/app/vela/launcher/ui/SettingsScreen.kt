@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RssFeed
@@ -64,10 +66,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -83,8 +87,11 @@ import app.vela.launcher.R
 import app.vela.launcher.data.GridConfig
 import app.vela.launcher.data.LauncherSettings
 import app.vela.launcher.data.LayoutData
+import app.vela.launcher.util.Licences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private enum class SettingsPage { Root, Grid, Feed, Gestures, Backup }
+private enum class SettingsPage { Root, Grid, Feed, Gestures, Backup, Licences }
 
 /** Home settings; see the file description. Changes go straight to [vm]. */
 @Composable
@@ -231,6 +238,16 @@ fun SettingsScreen(
                             stringResource(R.string.settings_backup_summary),
                             it,
                         ) { page = SettingsPage.Backup }
+                    }
+                }
+                section(R.string.settings_section_about) {
+                    add {
+                        NavRow(
+                            Icons.Rounded.Info,
+                            stringResource(R.string.settings_licences),
+                            stringResource(R.string.settings_licences_summary),
+                            it,
+                        ) { page = SettingsPage.Licences }
                     }
                 }
             }
@@ -388,6 +405,8 @@ fun SettingsScreen(
                 }
                 item { Hint(stringResource(R.string.settings_backup_hint)) }
             }
+
+            SettingsPage.Licences -> LicencesPage(onBack = { page = SettingsPage.Root })
         }
     }
 
@@ -417,6 +436,27 @@ fun SettingsScreen(
             onPick = { step -> vm.edit { setFeedTextSize(step) } },
             onDismiss = { pickingTextSize = false },
         )
+    }
+}
+
+/** Who made what Vela is built with, then the licences in full. */
+@Composable
+private fun LicencesPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val credits by produceState(emptyList<String>()) {
+        value = withContext(Dispatchers.IO) { Licences.read(context, Licences.CREDITS) }
+    }
+    val licences by produceState(emptyList<Pair<String, List<String>>>()) {
+        value = withContext(Dispatchers.IO) {
+            Licences.texts.map { (name, file) -> name to Licences.read(context, file) }
+        }
+    }
+    SettingsPage(stringResource(R.string.settings_licences), onBack) {
+        items(credits) { Hint(it) }
+        licences.forEach { (name, paragraphs) ->
+            item { SectionHeader(name, start = 16.dp) }
+            items(paragraphs) { Hint(it) }
+        }
     }
 }
 

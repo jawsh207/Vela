@@ -1,4 +1,5 @@
 import java.util.Base64
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -91,6 +92,40 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
             "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
             "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
         )
+    }
+}
+
+/**
+ * Puts the credits and licence texts from the top of the repository inside the app, where Home
+ * settings shows them, so they reach everyone who gets the APK and there is only one copy to edit.
+ */
+abstract class BundleLicences : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val texts: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun bundle() {
+        files.sync {
+            from(texts)
+            into(assets.dir("licences"))
+        }
+    }
+}
+
+val bundleLicences = tasks.register<BundleLicences>("bundleLicences") {
+    texts.from(rootProject.files("NOTICE", "LICENSE", "licenses/MIT.txt", "licenses/OFL-1.1.txt"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleLicences, BundleLicences::assets)
     }
 }
 

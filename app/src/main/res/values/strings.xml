@@ -164,6 +164,9 @@
         <item quantity="one">%1$d feed · folders, OPML</item>
         <item quantity="other">%1$d feeds · folders, OPML</item>
     </plurals>
+    <string name="settings_section_about">About</string>
+    <string name="settings_licences">Open source licences</string>
+    <string name="settings_licences_summary">The libraries, font and other work Vela is built with.</string>
     <string name="settings_backup_save">Save a backup</string>
     <string name="settings_backup_save_summary">Home screen, dock, folders, widgets, grid, tabs, names, hidden apps, feeds and starred stories.</string>
     <string name="settings_backup_restore">Restore from a backup</string>

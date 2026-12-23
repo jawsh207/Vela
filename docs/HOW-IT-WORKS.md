@@ -159,6 +159,7 @@ Everything is in **Home settings** (touch and hold an empty spot, or the gear in
 | Allow home screen rotation | Let the home screen turn with the phone |
 | Lock home screen | Stop the home screen and dock from being changed |
 | Backup & restore | Save your setup to a file, or bring one back |
+| Open source licences | The libraries, font and other work Vela is built with, and their licences |
 
 ### Changing the grid size
 Nothing is removed. Each item stays in its spot if it still fits; if not, it goes to the nearest
@@ -217,6 +218,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Placing widgets (permission, setup, placement) | `ui/WidgetBinder.kt` |
 | Widgets on the home screen and in the feed, widget picker | `ui/WidgetSlot.kt` |
 | Home settings | `ui/SettingsScreen.kt` |
+| Credits and licences in Home settings | `util/Licences.kt`; the texts are `NOTICE`, `LICENSE` and `licenses/` |
 | Saved layout and settings, backups | `data/Prefs.kt`, `data/LauncherState.kt`, `util/BackupArchive.kt` |
 | Data types | `data/Models.kt` |
 | Colourful GrapheneOS icons | `util/ColoredIcons.kt` |

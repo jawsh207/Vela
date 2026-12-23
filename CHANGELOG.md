@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Home settings has an Open source licences page: what Vela is built with, who made it, and the
+  licences in full.
+
 ## 0.3.3
 
 - Search in the app drawer finds every app, whichever tab it is in. It only looked in the open tab.
