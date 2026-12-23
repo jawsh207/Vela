@@ -204,8 +204,6 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         animationSpec = tween(150),
         label = "pickerFade",
     )
-    // However the picker closed (Back, Home), nothing is carried out of it any more.
-    LaunchedEffect(widgetPickerTarget) { if (widgetPickerTarget == null) pickerDrag = null }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
@@ -218,6 +216,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     var dockSheetTarget by remember { mutableStateOf<DockSlot?>(null) }
     var renamingApp by remember { mutableStateOf<AppEntry?>(null) }
     var widgetPickerTarget by remember { mutableStateOf<WidgetTarget?>(null) }
+    // However the picker closed (Back, Home), nothing is carried out of it any more.
+    LaunchedEffect(widgetPickerTarget) { if (widgetPickerTarget == null) pickerDrag = null }
     var folderTargetId by remember { mutableStateOf<String?>(null) }
     var dockFolderId by remember { mutableStateOf<String?>(null) }
     var itemMenuId by remember { mutableStateOf<String?>(null) }
