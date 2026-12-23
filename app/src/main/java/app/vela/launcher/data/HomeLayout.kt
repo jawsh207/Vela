@@ -112,6 +112,18 @@ fun nearestFreeCell(
     return best
 }
 
+/**
+ * Where [item], held over (col, row) of the page [others] are on, would land. A widget takes the
+ * nearest space that is free, null when there is none; an icon goes where it is held, since on another
+ * one it makes a folder.
+ */
+fun landingCell(item: HomeItem, others: List<HomeItem>, col: Int, row: Int, columns: Int, rows: Int): Pair<Int, Int>? {
+    if (item.kind != HomeItemKind.WIDGET) return col to row
+    // All on one page, whichever it is.
+    val there = others.filter { it.id != item.id }.map { it.copy(page = 0) }
+    return nearestFreeCell(there, col, row, item.spanCols, item.spanRows, columns, rows, page = 0)
+}
+
 /** The desktop with its pages numbered from 0 without gaps, and which page each number is. */
 data class TidyPages(val items: List<HomeItem>, val ids: List<Int>)
 
@@ -484,21 +496,50 @@ fun dockWithoutPackage(slots: List<DockSlot>, packageName: String, serial: Long?
     }
 
 /**
- * The dock from a backup without the apps that aren't among [installed], so that nothing unseen takes
- * up a place. A folder left empty goes too. With nothing known to be installed, everything is kept.
+ * What is known of the apps on this phone while a backup is restored: the [keys] of those that can be
+ * seen, and the serial numbers of [shutProfiles], whose apps may be hidden right now (Private Space
+ * while it is locked, paused work apps). What can't be seen isn't taken for missing.
  */
-fun dockWithInstalled(slots: List<DockSlot>, installed: Set<String>): List<DockSlot> =
-    if (installed.isEmpty()) {
-        slots
-    } else {
-        slots.mapNotNull { slot ->
-            val folder = slot.folder
-            if (folder == null) {
-                slot.takeIf { it.appKey in installed }
-            } else {
-                val kept = folder.appKeys.filter { it in installed }
-                if (kept.isEmpty()) null else slot.copy(folder = folder.copy(appKeys = kept))
+data class InstalledApps(val keys: Set<String>, val shutProfiles: Set<Long> = emptySet()) {
+
+    /** Whether the app with this key stays; everything does while no apps are known at all. */
+    fun keeps(appKey: String): Boolean =
+        keys.isEmpty() || appKey in keys || mayBeHidden(appKey.substringAfter('@', "").toLongOrNull())
+
+    /** The same for a pinned shortcut, by the app that published it. */
+    fun keeps(shortcut: PinnedShortcut): Boolean =
+        keys.isEmpty() || mayBeHidden(shortcut.profileSerial) ||
+            keys.any { keyIsPackage(it, shortcut.packageName, shortcut.profileSerial) }
+
+    private fun mayBeHidden(profile: Long?): Boolean = profile != null && profile in shutProfiles
+}
+
+/**
+ * The dock from a backup without the apps that aren't [installed], so that nothing unseen takes up a
+ * place. A folder left empty goes too.
+ */
+fun dockWithInstalled(slots: List<DockSlot>, installed: InstalledApps): List<DockSlot> =
+    slots.mapNotNull { slot ->
+        val folder = slot.folder
+        if (folder == null) {
+            slot.takeIf { it.appKey?.let(installed::keeps) == true }
+        } else {
+            val kept = folder.appKeys.filter(installed::keeps)
+            if (kept.isEmpty()) null else slot.copy(folder = folder.copy(appKeys = kept))
+        }
+    }
+
+/** The desktop from a backup without the apps and shortcuts that aren't [installed]; widgets stay. */
+fun homeWithInstalled(items: List<HomeItem>, installed: InstalledApps): List<HomeItem> =
+    items.mapNotNull { item ->
+        when (item.kind) {
+            HomeItemKind.APP -> item.takeIf { it.appKey?.let(installed::keeps) == true }
+            HomeItemKind.FOLDER -> {
+                val kept = item.folder?.appKeys.orEmpty().filter(installed::keeps)
+                if (kept.isEmpty()) null else item.copy(folder = item.folder?.copy(appKeys = kept))
             }
+            HomeItemKind.WIDGET -> item
+            HomeItemKind.SHORTCUT -> item.takeIf { it.shortcut?.let(installed::keeps) == true }
         }
     }
 

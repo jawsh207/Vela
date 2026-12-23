@@ -118,6 +118,7 @@ object FeedParser {
         var summary: String? = null
         var content: String? = null
         var publishedRaw: String? = null
+        var updatedRaw: String? = null
         var imageUrl: String? = null
         var guid: String? = null
         var mediaText: String? = null
@@ -159,8 +160,10 @@ object FeedParser {
 
                 "guid", "id" -> if (guid == null) guid = readText(parser)
 
-                "pubDate", "published", "updated", "issued", "created", "date", "modified" ->
+                "pubDate", "published", "issued", "created", "date" ->
                     if (publishedRaw == null) publishedRaw = readText(parser)
+
+                "updated", "modified" -> if (updatedRaw == null) updatedRaw = readText(parser)
 
                 "description", "summary", "encoded", "content" -> {
                     val raw = readText(parser, MAX_CONTENT)
@@ -192,7 +195,8 @@ object FeedParser {
         val cleanSummary = (summary?.takeIf { it.isNotBlank() } ?: mediaText)?.let(::stripHtml)?.takeIf { it.isNotBlank() }
         val finalLink = link ?: alternateLinks.firstOrNull()
         val finalTitle = plainTitle(title).ifBlank { cleanSummary?.take(90) ?: "Untitled" }
-        val publishedAt = parseDate(publishedRaw)
+        // When it was last edited only counts for a story that doesn't say when it came out.
+        val publishedAt = parseDate(publishedRaw) ?: parseDate(updatedRaw)
 
         return FeedItem(
             id = guid ?: finalLink ?: "${source.id}:$finalTitle:$publishedAt",

@@ -224,7 +224,7 @@ class Prefs(private val context: Context) {
      * as placeholders (no widget id) that are set up again with one tap, and the feed's widget slot
      * comes back empty. Apps that are not installed on this phone are left out, like Loom.
      */
-    suspend fun importSnapshot(raw: String, installedKeys: Set<String> = emptySet()): FeedMarkSets? {
+    suspend fun importSnapshot(raw: String, installed: InstalledApps): FeedMarkSets? {
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         // Version 1 stored the dock as a plain list of app keys; version 2 can also hold folders.
         if (root.optInt("version") !in 1..SNAPSHOT_VERSION) return null
@@ -240,7 +240,7 @@ class Prefs(private val context: Context) {
         val restoredHome = decodeHome(root.optString("home"))
             .filterNot { it.kind == HomeItemKind.WIDGET && it.widgetProvider == null }
             .map { if (it.kind == HomeItemKind.WIDGET) it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID) else it }
-            .mapNotNull { item -> keepInstalled(item, installedKeys) }
+            .let { home -> homeWithInstalled(home, installed) }
 
         val hiddenArray = root.optJSONArray("hidden")
         val hidden = buildSet {
@@ -259,7 +259,7 @@ class Prefs(private val context: Context) {
             prefs.remove(KEY_PAGE_IDS)
             prefs.saveHome(restoredHome)
             root.optJSONArray("dock")?.let { array ->
-                prefs[KEY_DOCK] = encodeDock(dockWithInstalled(dockFromJson(array), installedKeys))
+                prefs[KEY_DOCK] = encodeDock(dockWithInstalled(dockFromJson(array), installed))
             }
             relayout(prefs)
             prefs[KEY_TABS] = root.optString("tabs", "[]")
@@ -289,21 +289,6 @@ class Prefs(private val context: Context) {
             prefs[KEY_WIDGET_ID] = AppWidgetManager.INVALID_APPWIDGET_ID
         }
         return FeedMarkSets(starred = root.optStringSet("starred"), read = root.optStringSet("read"))
-    }
-
-    private fun keepInstalled(item: HomeItem, installed: Set<String>): HomeItem? {
-        if (installed.isEmpty()) return item
-        return when (item.kind) {
-            HomeItemKind.APP -> if (item.appKey?.let { it in installed } == true) item else null
-            HomeItemKind.FOLDER -> {
-                val keys = item.folder?.appKeys.orEmpty().filter { it in installed }
-                if (keys.isEmpty()) null else item.copy(folder = item.folder?.copy(appKeys = keys))
-            }
-            HomeItemKind.WIDGET -> item
-            HomeItemKind.SHORTCUT -> if (
-                installed.any { it.startsWith("${item.shortcut?.packageName}/") }
-            ) item else null
-        }
     }
 
     /**

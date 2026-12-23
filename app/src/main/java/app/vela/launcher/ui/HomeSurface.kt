@@ -667,9 +667,9 @@ private fun Dock(
                 val carried = app ?: folderApps.firstOrNull()
                 val isDragging = dragId == slot.id
                 val hasDot = if (folder != null) {
-                    folderApps.any { it.packageName in dots }
+                    folderApps.any { it.tabKey in dots }
                 } else {
-                    app?.packageName in dots
+                    app?.tabKey in dots
                 }
                 val onTap: () -> Unit = when {
                     folder == null -> ({ app?.let(onLaunch) })

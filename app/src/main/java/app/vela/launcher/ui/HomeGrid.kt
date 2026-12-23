@@ -82,6 +82,7 @@ import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
 import app.vela.launcher.data.IconSizing
+import app.vela.launcher.data.landingCell
 import app.vela.launcher.data.nearestFreeCell
 import kotlin.math.roundToInt
 
@@ -205,6 +206,12 @@ fun HomeGrid(
             return col to row
         }
 
+        /** The cell a tile of this grid's page, or a visitor to it, lands on from (x, y); see [landingCell]. */
+        fun landingFor(item: HomeItem, x: Float, y: Float): Pair<Int, Int>? {
+            val (col, row) = cellFor(x, y, item.spanCols, item.spanRows)
+            return landingCell(item, itemsNow, col, row, columns, rows)
+        }
+
         fun tileWidthPx(item: HomeItem): Float =
             columnPx * item.spanCols + gapPx * (item.spanCols - 1)
 
@@ -265,12 +272,14 @@ fun HomeGrid(
             }
             if (away) {
                 val local = carry.corner - pageOrigin()
-                val (col, row) = cellFor(local.x, local.y, item.spanCols, item.spanRows)
+                // With no room at all it is let go where it is, to be refused with the reason.
+                val (col, row) = landingFor(item, local.x, local.y)
+                    ?: cellFor(local.x, local.y, item.spanCols, item.spanRows)
                 dropAway(item, col, row, pageOrigin() + Offset(col * stepX, row * stepY))
                 return
             }
             if (item.kind == HomeItemKind.WIDGET) widgetDropped(item)
-            val (col, row) = cellFor(dropX, dropY, item.spanCols, item.spanRows)
+            val (col, row) = landingFor(item, dropX, dropY) ?: (item.col to item.row)
             if (col != item.col || row != item.row) {
                 glide(item.id, Offset(dropX, dropY), Offset(col * stepX, row * stepY))
                 dropItem(item.id, col, row)
@@ -348,9 +357,9 @@ fun HomeGrid(
                 draggedItem?.let {
                     if (visitor) {
                         val local = carry.corner - pageOrigin()
-                        cellFor(local.x, local.y, it.spanCols, it.spanRows)
+                        landingFor(it, local.x, local.y)
                     } else {
-                        cellFor(it.col * stepX + dragDx, it.row * stepY + dragDy, it.spanCols, it.spanRows)
+                        landingFor(it, it.col * stepX + dragDx, it.row * stepY + dragDy)
                     }
                 }
             }
@@ -626,7 +635,7 @@ private fun HomeCell(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                         )
                     }
-                    if (showDots && app != null && app.packageName in dots) {
+                    if (showDots && app != null && app.tabKey in dots) {
                         NotificationDot(
                             Modifier
                                 .align(Alignment.TopEnd)
@@ -652,7 +661,7 @@ private fun HomeCell(
                     // Like Loom's cover folder: the tile is just the cover app's icon, nothing else.
                     Box {
                         AppIcon(first, Modifier.size(iconSize))
-                        if (showDots && apps.any { it.packageName in dots }) {
+                        if (showDots && apps.any { it.tabKey in dots }) {
                             NotificationDot(
                                 Modifier
                                     .align(Alignment.TopEnd)
@@ -675,7 +684,7 @@ private fun HomeCell(
                 ) {
                     Box {
                         FolderTile(apps, iconSize)
-                        if (showDots && apps.any { it.packageName in dots }) {
+                        if (showDots && apps.any { it.tabKey in dots }) {
                             NotificationDot(
                                 Modifier
                                     .align(Alignment.TopEnd)

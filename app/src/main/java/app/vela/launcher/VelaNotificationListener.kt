@@ -4,6 +4,8 @@
  */
 package app.vela.launcher
 
+import app.vela.launcher.data.appKey
+import app.vela.launcher.data.tabKeyOf
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -41,13 +43,17 @@ class VelaNotificationListener : NotificationListenerService() {
 
     private fun publish() {
         val active = runCatching { activeNotifications }.getOrNull()
-        _packages.value = active?.map { it.packageName }?.toSet().orEmpty()
+        val apps = Graph.of(this).apps
+        // Usually one or two profiles however many notifications there are, so each is asked for once.
+        val serials = active.orEmpty().map { it.user }.distinct().associateWith(apps::serialFor)
+        _packages.value = active.orEmpty()
+            .mapTo(HashSet()) { tabKeyOf(appKey(it.packageName, activityName = "", serials[it.user])) }
     }
 
     companion object {
         private val _packages = MutableStateFlow<Set<String>>(emptySet())
 
-        /** Package names with at least one active notification. */
+        /** The apps with a notification, by [app.vela.launcher.data.AppEntry.tabKey]: each profile's copy apart. */
         val packages: StateFlow<Set<String>> = _packages.asStateFlow()
 
         fun isEnabled(context: Context): Boolean {

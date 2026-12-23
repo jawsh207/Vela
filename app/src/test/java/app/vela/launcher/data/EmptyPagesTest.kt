@@ -54,6 +54,16 @@ class EmptyPagesTest {
     }
 
     @Test
+    fun aMovedWidgetTakesTheNearestSpaceAndAnIconTheOneItIsOn() {
+        val widget = HomeItem("w", HomeItemKind.WIDGET, col = 0, row = 0, page = 1, spanCols = 2, spanRows = 1)
+        val others = listOf(widget, app("a", 1, col = 2, row = 2))
+        assertEquals("its own place is free to it", 1 to 0, landingCell(widget, others, 1, 0, 4, 4))
+        assertEquals("next to the icon", 2 to 1, landingCell(widget, others, 2, 2, 4, 4))
+        assertEquals("onto it, to make a folder", 2 to 2, landingCell(app("b", 1), others, 2, 2, 4, 4))
+        assertNull(landingCell(widget, listOf(app("a", 0), app("b", 0, col = 1)), 0, 0, 2, 1))
+    }
+
+    @Test
     fun aFullPageHasNoRoom() {
         val items = listOf(app("a", 0), app("b", 0, col = 1))
         assertNull(nearestFreeCell(items, 0, 0, 1, 1, 2, 1, page = 0))

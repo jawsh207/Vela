@@ -25,6 +25,13 @@
 - Backups, feed lists and long articles no longer hold up the screen, and an article's pictures are
   fetched as you get to them.
 - A damaged settings file no longer keeps Vela from opening.
+- Restoring a backup asks first, and keeps the apps of a locked Private Space.
+- A widget moved to where it doesn't fit goes to the nearest free space, and Vela says so when a drop
+  isn't possible.
+- Stories are sorted by when they came out, not by when they were last edited.
+- With an app in both the personal and the work profile, the notification dot shows only on the one
+  that was notified.
+- Opening an article stops Listen from the story list, so two voices never talk at once.
 
 ## 0.3.5
 

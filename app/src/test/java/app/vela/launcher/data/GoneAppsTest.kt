@@ -27,10 +27,34 @@ class GoneAppsTest {
             DockSlot("3", folder = HomeFolder("F", listOf("gone/a", "p/a"))),
             DockSlot("4", folder = HomeFolder("G", listOf("gone/a"))),
         )
-        val kept = dockWithInstalled(slots, setOf("p/a"))
+        val kept = dockWithInstalled(slots, InstalledApps(setOf("p/a")))
         assertEquals(listOf("1", "3"), kept.map { it.id })
         assertEquals(listOf("p/a"), kept.last().folder?.appKeys)
-        assertEquals(slots, dockWithInstalled(slots, emptySet()))
+        assertEquals(slots, dockWithInstalled(slots, InstalledApps(emptySet())))
+    }
+
+    @Test
+    fun appsOfALockedProfileAreNotTakenForMissing() {
+        val installed = InstalledApps(keys = setOf("p/a"), shutProfiles = setOf(11L))
+        val slots = listOf(DockSlot("1", appKey = "secret/a@11"), DockSlot("2", appKey = "gone/a@10"))
+        assertEquals(listOf("1"), dockWithInstalled(slots, installed).map { it.id })
+
+        fun app(id: String, key: String) = HomeItem(id = id, kind = HomeItemKind.APP, col = 0, row = 0, appKey = key)
+        fun pinned(id: String, pin: PinnedShortcut) =
+            HomeItem(id = id, kind = HomeItemKind.SHORTCUT, col = 0, row = 0, shortcut = pin)
+        val items = listOf(
+            app("here", "p/a"),
+            app("locked", "secret/a@11"),
+            app("gone", "gone/a"),
+            pinned("pin here", pin("x")),
+            pinned("pin locked", pin("y", app = "secret", profile = 11L)),
+            pinned("pin gone", pin("z", app = "gone")),
+            widget("widget", "gone/w"),
+        )
+        assertEquals(
+            listOf("here", "locked", "pin here", "pin locked", "widget"),
+            homeWithInstalled(items, installed).map { it.id },
+        )
     }
 
     @Test

@@ -38,6 +38,8 @@ import app.vela.launcher.data.FeedState
 import app.vela.launcher.data.GridConfig
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeFolder
+import app.vela.launcher.data.HomeItemKind
+import app.vela.launcher.data.InstalledApps
 import app.vela.launcher.data.LauncherSettings
 import app.vela.launcher.data.LayoutData
 import app.vela.launcher.data.PinnedShortcut
@@ -388,12 +390,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (refuseWhenLocked()) return
         val grid = layout.value.grid
         viewModelScope.launch {
-            var full = false
+            var refusal: Int? = null
             prefs.updateHome { list ->
-                full = overfillsFolder(list, id, col, row, page)
-                resolveHomeDrop(list, id, col, row, grid.columns, grid.rows, page)
+                val next = resolveHomeDrop(list, id, col, row, grid.columns, grid.rows, page)
+                refusal = when {
+                    next != list -> null
+                    overfillsFolder(list, id, col, row, page) -> R.string.msg_folder_full
+                    list.any { it.id == id && it.kind == HomeItemKind.WIDGET } -> R.string.msg_widget_no_room
+                    else -> R.string.msg_space_taken
+                }
+                next
             }
-            if (full) say(R.string.msg_folder_full)
+            refusal?.let { say(it) }
         }
     }
 
@@ -704,7 +712,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val raw = BackupArchive.read(context, uri).getOrNull()
             val before = layout.value
-            val marks = raw?.let { prefs.importSnapshot(it, installedApps.value.map { app -> app.key }.toSet()) }
+            val installed = InstalledApps(
+                keys = installedApps.value.map { it.key }.toSet(),
+                shutProfiles = _profiles.value.filter { it.paused }.mapNotNull { it.serial }.toSet(),
+            )
+            val marks = raw?.let { prefs.importSnapshot(it, installed) }
             if (marks == null) {
                 say(R.string.msg_backup_not_vela)
                 return@launch

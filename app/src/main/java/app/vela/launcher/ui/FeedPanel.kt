@@ -148,6 +148,10 @@ fun FeedPanel(
     val speaker = remember { Speaker(context) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
 
+    // The article has a voice of its own, and the two mustn't speak at once.
+    val articleOpen = article != null
+    LaunchedEffect(articleOpen) { if (articleOpen) speaker.stop() }
+
     var filter by remember { mutableStateOf(FeedFilter.ALL) }
     // A source's folder is its category. Null shows every source; no folders means no category row.
     var category by remember { mutableStateOf<String?>(null) }

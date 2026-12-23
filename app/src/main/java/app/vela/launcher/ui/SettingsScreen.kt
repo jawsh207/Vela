@@ -110,9 +110,11 @@ fun SettingsScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri -> if (uri != null) vm.exportBackup(uri) }
+    // A backup that was picked, until the person confirms that it may replace what is there.
+    var restoring by remember { mutableStateOf<Uri?>(null) }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) onImportBackup(uri) }
+    ) { uri -> restoring = uri }
     var page by remember { mutableStateOf(SettingsPage.Root) }
     var pickingRefresh by remember { mutableStateOf(false) }
     var pickingKeep by remember { mutableStateOf(false) }
@@ -409,6 +411,24 @@ fun SettingsScreen(
         }
     }
 
+    restoring?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoring = null },
+            title = { Text(stringResource(R.string.settings_backup_restore_ask)) },
+            text = { Text(stringResource(R.string.settings_backup_restore_ask_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        restoring = null
+                        onImportBackup(uri)
+                    },
+                ) { Text(stringResource(R.string.restore)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoring = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     if (pickingKeep) {
         ChoiceDialog(
             title = stringResource(R.string.settings_keep),

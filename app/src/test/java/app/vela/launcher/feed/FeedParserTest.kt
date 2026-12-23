@@ -95,6 +95,18 @@ class FeedParserTest {
     }
 
     @Test
+    fun aStoryIsDatedByWhenItCameOutNotWhenItWasEdited() {
+        fun atomEntry(dates: String) = FeedParser.parse(
+            source,
+            """<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><id>x</id>$dates</entry></feed>""".byteInputStream(),
+            KXmlParser(),
+        ).single().publishedAt
+        val updated = "<updated>2026-12-24T18:00:00Z</updated>"
+        assertEquals(1_798_048_800_000L, atomEntry("$updated<published>2026-12-23T18:00:00Z</published>"))
+        assertEquals(1_798_048_800_000L + 86_400_000L, atomEntry(updated))
+    }
+
+    @Test
     fun jsonFeed() {
         val story = FeedParser.parseJson(
             source,

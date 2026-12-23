@@ -180,7 +180,8 @@ new grid shrinks to fit.
 ### Backup & restore
 A backup is one `.zip` file saved wherever you choose. It holds the home screen and dock (pages,
 folders, widgets, pinned shortcuts), every setting, drawer tabs, renamed and hidden apps, and
-your feeds with their read and starred stories. Apps that aren't installed are left out. Widgets
+your feeds with their read and starred stories. Restoring asks first, since it replaces what is there.
+Apps that aren't installed are left out, but not those of a locked Private Space. Widgets
 come back as placeholders you tap once to set up, because Android ties each placed widget to the
 installation that placed it. The same goes when Android itself moves Vela to a new phone.
 
