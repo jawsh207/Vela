@@ -223,7 +223,7 @@
     <string name="sources_folders">Folders: %1$s</string>
     <string name="sources_url_hint">A feed\'s address or a website\'s: Vela finds the feed a site offers.</string>
     <string name="sources_needs_url">A feed needs an address.</string>
-    <string name="sources_needs_https">Start the address with https://</string>
+    <string name="sources_bad_address">That doesn\'t look like a web address.</string>
     <string name="sources_already_added">That feed is already added.</string>
     <string name="sources_folder_for">Folder for %1$s</string>
     <string name="sources_existing">Existing: %1$s</string>

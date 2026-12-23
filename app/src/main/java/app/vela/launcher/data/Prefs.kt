@@ -253,7 +253,7 @@ class Prefs(private val context: Context) {
             prefs[KEY_GRID_DOCK] = grid.dock
             prefs[KEY_GRID_DRAWER] = grid.drawerColumns
             prefs[KEY_HOME] = encodeHome(restoredHome)
-            prefs[KEY_HOME_PAGES] = root.optInt("homePages", 1).coerceIn(1, 7)
+            prefs[KEY_HOME_PAGES] = root.optInt("homePages", 1).coerceIn(1, MaxHomePages)
             root.optJSONArray("dock")?.let { array ->
                 prefs[KEY_DOCK] = encodeDock(dockFromJson(array))
             }
@@ -891,7 +891,7 @@ class Prefs(private val context: Context) {
     }
 
     suspend fun setHomePages(count: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_HOME_PAGES] = count.coerceIn(1, 7) }
+        context.velaStore.edit { prefs -> prefs[KEY_HOME_PAGES] = count.coerceIn(1, MaxHomePages) }
     }
 
     suspend fun setFeedEnabled(enabled: Boolean) {

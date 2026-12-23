@@ -51,7 +51,8 @@ the bottom.
   first and last line up with the home screen's outer columns and the others are spread evenly
   between them; a dock too full for that uses some of the space at its sides.
 - **Moving between pages.** Held at the side of the screen, anything being dragged turns the page
-  after half a second, and can be dropped on the new one.
+  after half a second, and can be dropped on the new one. Past the last page a new page appears,
+  up to seven, and goes again if nothing is dropped on it.
 - **Widgets.** A widget takes as many cells as its size needs. *Resize widget* in its menu puts a
   frame around it whose sides can be dragged, as far as there is room; a tap anywhere else ends it. Widgets that have their own setup screen (a weather place, a notes widget's
   note) open it first, and backing out of it leaves the widget out.
@@ -126,7 +127,8 @@ fades out behind it, like the app drawer.
 - If the page can't be read, the story shows the text its feed gives instead, and says so.
 - **Listen** reads an article aloud with the phone's text-to-speech engine, scrolling along; it can
   be paused and picks up at the same paragraph.
-- Web addresses are always opened over https, including old http ones and any a website redirects to.
+- Redirects are followed, including from http to https. Plain, unencrypted http works too, for sites
+  that have nothing else.
 - A **Back to top** button shows when scrolling back up in the list or an article.
 - Stories can be starred, shared, marked read, and filtered to unread or starred.
 - Stories stay for the time you choose (a week to a year), even after their website stops listing
@@ -205,7 +207,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Resizing widgets by their edges | `ui/WidgetResize.kt` |
 | App search | `data/AppSearch.kt` |
 | Back to top button | `ui/BackToTop.kt` |
-| Opening web addresses over https | `util/Http.kt` |
+| Opening web addresses, following redirects | `util/Http.kt` |
 | The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
 | Drawer tabs screen | `ui/TabEditor.kt` |
 | Installed apps, profiles, app shortcuts | `data/AppRepository.kt` |

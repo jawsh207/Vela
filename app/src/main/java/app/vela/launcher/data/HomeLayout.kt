@@ -84,6 +84,17 @@ fun firstFreeCell(
     return null
 }
 
+/** The most pages the home screen can have. */
+const val MaxHomePages = 7
+
+/**
+ * Whether dragging something past the last of [pages] pages should make a new one for it. Not when
+ * the last page is empty already, or would be once [draggedId] (null for an app or dock icon) leaves
+ * it: then a new page would be no different.
+ */
+fun canAddPageFor(items: List<HomeItem>, pages: Int, draggedId: String?): Boolean =
+    pages < MaxHomePages && items.any { it.page == pages - 1 && it.id != draggedId }
+
 /** A rectangle of cells on a page: its top-left cell and its size. */
 data class CellBlock(val col: Int, val row: Int, val spanCols: Int, val spanRows: Int)
 

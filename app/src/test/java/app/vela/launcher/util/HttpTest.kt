@@ -1,10 +1,11 @@
-/** Checks that old addresses and redirects are followed, and always over https. */
+/** Checks how typed addresses are completed and how redirects are followed. */
 package app.vela.launcher.util
 
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,26 +34,29 @@ class HttpTest {
     ) { connectTimeout = 5 }
 
     @Test
-    fun httpAddressesBecomeHttps() {
-        assertEquals("https://a.example/feed", Http.secure("http://a.example/feed"))
-        assertEquals("https://a.example/x:80", Http.secure("HTTP://a.example:80/x:80"))
-        assertEquals("https://a.example?q=1", Http.secure("http://a.example?q=1"))
-        assertEquals("https://a.example/", Http.secure("https://a.example/"))
+    fun typedAddressesAreCompleted() {
+        assertEquals("https://a.example/feed", Http.addressOf(" a.example/feed "))
+        assertEquals("https://a.example/feed", Http.addressOf("feed://a.example/feed"))
+        assertEquals("http://a.example/", Http.addressOf("http://a.example/"))
+        assertNull(Http.addressOf(""))
+        assertNull(Http.addressOf("not an address"))
+        assertNull(Http.addressOf("ftp://a.example/"))
     }
 
     @Test
-    fun redirectsAreFollowedOverHttps() {
+    fun redirectsAreFollowedBetweenHttpAndHttps() {
         val end = open(
             "http://a.example/old",
             mapOf(
-                "https://a.example/old" to (301 to "http://b.example/new/"),
-                "https://b.example/new/" to (302 to "feed.xml"),
-                "https://b.example/new/feed.xml" to (200 to null),
+                "http://a.example/old" to (301 to "https://a.example/old"),
+                "https://a.example/old" to (302 to "http://b.example/new/"),
+                "http://b.example/new/" to (302 to "feed.xml"),
+                "http://b.example/new/feed.xml" to (200 to null),
             ),
         )
-        assertEquals("https://b.example/new/feed.xml", end.url.toString())
+        assertEquals("http://b.example/new/feed.xml", end.url.toString())
         assertEquals(5, end.connectTimeout)
-        assertEquals(listOf(true, true, false), opened.map { it.closed })
+        assertEquals(listOf(true, true, true, false), opened.map { it.closed })
     }
 
     @Test

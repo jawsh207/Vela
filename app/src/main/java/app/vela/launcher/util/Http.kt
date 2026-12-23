@@ -8,22 +8,28 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Follows a web address to where it leads. Old feeds and links often still say `http`, and Android
- * neither lets Vela use such unencrypted addresses nor follows a redirect from one kind to the
- * other by itself, so every `http` address, and every one a server sends Vela on to, is asked for
- * over `https` instead.
+ * Follows a web address to where it leads. Android doesn't follow a redirect between `http` and
+ * `https` by itself, and old feeds and links often still say `http` for a site that has moved, so
+ * redirects are followed here. Plain `http` is allowed, as in Loom, for sites that have nothing else.
  */
 object Http {
 
     private const val MAX_REDIRECTS = 6
 
-    /** [url] over `https`; anything but an `http` address is returned as it is. */
-    fun secure(url: String): String {
-        if (!url.startsWith("http://", ignoreCase = true)) return url
-        val rest = url.substring("http://".length)
-        val host = rest.substringBefore('/').substringBefore('?')
-        // Port 80 is plain http's own; https has another, which goes without saying.
-        return "https://" + host.removeSuffix(":80") + rest.substring(host.length)
+    /**
+     * The address meant by what someone typed: `https` when they gave no kind, and for `feed://`,
+     * which only says that it is a feed. Null when it can't be a web address.
+     */
+    fun addressOf(typed: String): String? {
+        val text = typed.trim()
+        val address = when {
+            text.startsWith("feed://", ignoreCase = true) -> "https://" + text.substring("feed://".length)
+            "://" in text -> text
+            else -> "https://$text"
+        }
+        val url = runCatching { URL(address) }.getOrNull() ?: return null
+        val web = url.protocol.equals("http", ignoreCase = true) || url.protocol.equals("https", ignoreCase = true)
+        return address.takeIf { web && !url.host.isNullOrBlank() && address.none(Char::isWhitespace) }
     }
 
     /**
@@ -36,7 +42,7 @@ object Http {
         connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
         setUp: HttpURLConnection.() -> Unit,
     ): HttpURLConnection {
-        var current = secure(url)
+        var current = url
         repeat(MAX_REDIRECTS) {
             val connection = connect(URL(current))
             var handedOver = false
@@ -51,7 +57,7 @@ object Http {
                     handedOver = true
                     return connection
                 }
-                current = secure(URL(URL(current), location).toString())
+                current = URL(URL(current), location).toString()
             } finally {
                 if (!handedOver) connection.disconnect()
             }

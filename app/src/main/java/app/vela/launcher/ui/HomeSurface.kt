@@ -151,6 +151,13 @@ fun HomeSurface(
     resizingId: String? = null,
     onResizeWidget: (HomeItem, CellBlock) -> Unit = { _, _ -> },
     onResizeDone: () -> Unit = {},
+    /**
+     * Something is held at the right of the last page: adds a page if it should have one, and
+     * answers whether it did. Given the dragged tile's id, or null for an app or dock icon.
+     */
+    onNewPage: (draggedId: String?) -> Boolean = { false },
+    /** Nothing is being dragged any more, so a page added for it goes unless it was used. */
+    onDragOver: suspend () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val items by rememberUpdatedState(homeItems)
@@ -193,7 +200,15 @@ fun HomeSurface(
             }
         }
     }
-    TurnPageAtEdge(pagerState, pages, side = { heldSide }, onTurn = { carry.leavePage() })
+    TurnPageAtEdge(
+        pagerState,
+        side = { heldSide },
+        onTurn = { carry.leavePage() },
+        onNewPage = { onNewPage(carry.item?.id) },
+    )
+    val inAir by remember { derivedStateOf { carry.item != null || dockCarryApp != null || externalDragPoint() != null } }
+    val dragOver by rememberUpdatedState(onDragOver)
+    LaunchedEffect(inAir) { if (!inAir) dragOver() }
 
     /** Glides a tile dropped on another page into its cell, and shows it there once it is saved. */
     fun land(item: HomeItem, col: Int, row: Int, landsAt: Offset) {

@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -126,12 +127,18 @@ fun TileCarryPicture(carry: TileCarry, modifier: Modifier = Modifier) {
 /**
  * Turns the page while something is held at a side of the screen. [side] is -1 at the left, 1 at the
  * right and 0 anywhere else; it is read as state, so the screen isn't redrawn while the finger moves.
- * [onTurn] is called just before each turn.
+ * [onTurn] is called just before each turn, and [onNewPage] when there is no page to turn to at the
+ * right; it answers whether it has added one.
  */
 @Composable
-fun TurnPageAtEdge(pagerState: PagerState, pages: Int, side: () -> Int, onTurn: () -> Unit) {
+fun TurnPageAtEdge(
+    pagerState: PagerState,
+    side: () -> Int,
+    onTurn: () -> Unit,
+    onNewPage: () -> Boolean,
+) {
     val scope = rememberCoroutineScope()
-    val pagesNow by rememberUpdatedState(pages)
+    val newPageNow by rememberUpdatedState(onNewPage)
     val turnNow by rememberUpdatedState(onTurn)
     val held = side()
     LaunchedEffect(held) {
@@ -139,11 +146,16 @@ fun TurnPageAtEdge(pagerState: PagerState, pages: Int, side: () -> Int, onTurn: 
         delay(FirstTurnMillis)
         while (true) {
             val target = pagerState.targetPage + held
-            if (target !in 0 until pagesNow) break
+            val added = target == pagerState.pageCount && newPageNow()
+            if (target < 0 || (target >= pagerState.pageCount && !added)) break
             turnNow()
             // Apart from this effect, which ends when the finger leaves the edge: the page still
             // finishes turning then.
-            scope.launch { pagerState.animateScrollToPage(target) }
+            scope.launch {
+                // A page just added is there to scroll to from the next frame on.
+                if (added) withFrameNanos {}
+                pagerState.animateScrollToPage(target)
+            }
             delay(NextTurnMillis)
         }
     }

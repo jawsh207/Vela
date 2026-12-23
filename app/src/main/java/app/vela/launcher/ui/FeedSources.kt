@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.data.DefaultFeeds
 import app.vela.launcher.data.FeedSource
+import app.vela.launcher.util.Http
 import app.vela.launcher.util.hostOf
 
 /** The list of feed sources, grouped by folder, with adding, folders, OPML and suggested feeds. */
@@ -308,14 +309,14 @@ private fun AddFeedDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val trimmed = url.trim()
+                    val address = Http.addressOf(url)
                     when {
-                        trimmed.isEmpty() -> problem = R.string.sources_needs_url
-                        !trimmed.startsWith("http") -> problem = R.string.sources_needs_https
-                        existing.any { it.url == trimmed } -> problem = R.string.sources_already_added
+                        url.isBlank() -> problem = R.string.sources_needs_url
+                        address == null -> problem = R.string.sources_bad_address
+                        existing.any { it.url == address } -> problem = R.string.sources_already_added
                         else -> onAdd(
-                            name.trim().ifEmpty { hostOf(trimmed) },
-                            trimmed,
+                            name.trim().ifEmpty { hostOf(address) },
+                            address,
                             folder.trim().takeIf { it.isNotEmpty() },
                         )
                     }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,7 @@ import app.vela.launcher.data.DockSlot
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.HomeItemKind
 import app.vela.launcher.data.ProfileKind
+import app.vela.launcher.data.canAddPageFor
 import app.vela.launcher.data.dockAppKeys
 import app.vela.launcher.ui.theme.VelaTheme
 import app.vela.launcher.util.LaunchSource
@@ -92,7 +94,9 @@ import app.vela.launcher.util.openAppInfo
 import app.vela.launcher.util.uninstallApp
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.openWallpaperPicker
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -145,9 +149,11 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     val shortcutIcons by vm.shortcutIcons.collectAsStateWithLifecycle()
     val notifiedPackages by VelaNotificationListener.packages.collectAsStateWithLifecycle()
 
-    val pageCount = layout.pageCount
+    // While something is dragged past the last page there can be one more page than is saved.
+    var dragPages by remember { mutableIntStateOf(0) }
+    val pageCount = maxOf(layout.pageCount, dragPages)
     // The pages' position: the home gesture moves it with the finger and a spring settles it.
-    val pagerState = rememberPagerState(pageCount = { layout.pageCount })
+    val pagerState = rememberPagerState(pageCount = { maxOf(layout.pageCount, dragPages) })
     val currentPage = pagerState.currentPage
     // A page asked for that may not exist yet (one just added), shown as soon as it does.
     var pendingPage by remember { mutableStateOf<Int?>(null) }
@@ -532,6 +538,22 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             resizingId = resizeFor,
             onResizeWidget = { item, block -> vm.resizeWidget(item.id, block) },
             onResizeDone = { resizeFor = null },
+            onNewPage = { draggedId ->
+                val pages = pagerState.pageCount
+                canAddPageFor(layout.homeItems, pages, draggedId).also { add -> if (add) dragPages = pages + 1 }
+            },
+            onDragOver = {
+                if (dragPages > 0) {
+                    // What was dropped there takes a moment to be saved; then the page is a real one.
+                    withTimeoutOrNull(DropConfirmMillis) { snapshotFlow { layout.pageCount }.first { it >= dragPages } }
+                    val last = layout.pageCount - 1
+                    if (pagerState.targetPage > last) {
+                        // Apart from this, which a new drag cuts short: a page must not stop halfway.
+                        scope.launch { pagerState.animateScrollToPage(last, animationSpec = PageSpring) }.join()
+                    }
+                    dragPages = 0
+                }
+            },
             onRemoveDockSlot = { slot ->
                 val key = slot.appKey
                 if (key != null) vm.removeFromDock(key) else vm.removeDockFolder(slot.id)
