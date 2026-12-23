@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.R
 import app.vela.launcher.data.AppEntry
@@ -294,6 +295,8 @@ private val FolderCellWidth = 80.dp
 @Composable
 fun FolderCard(
     folderId: String,
+    /** The home screen's icon size, used for the apps in the folder too. */
+    iconSize: Dp,
     folder: HomeFolder,
     appsByKey: Map<String, AppEntry>,
     onLaunch: (AppEntry) -> Unit,
@@ -431,6 +434,7 @@ fun FolderCard(
                         apps = apps,
                         columns = columns,
                         cellWidth = cellWidth,
+                        iconSize = iconSize,
                         canDrag = canDrag,
                         insideFolder = { point -> cardBounds?.contains(point) ?: true },
                         onLaunch = onLaunch,

@@ -19,3 +19,7 @@ square, four- and seven-sided cookie, arch) are the Android Open Source Project 
 (packages/apps/Launcher3, ShapesProvider), Copyright 2025 The Android Open Source Project, licensed
 under the Apache License, Version 2.0. They are kept exactly as written so the system's icon shape
 picker recognises them.
+
+The table of icon sizes by screen size in app/src/main/java/app/vela/launcher/data/IconSizing.kt is
+the Android Open Source Project launcher's (packages/apps/Launcher3, device_profiles.xml), Copyright
+The Android Open Source Project, licensed under the Apache License, Version 2.0.

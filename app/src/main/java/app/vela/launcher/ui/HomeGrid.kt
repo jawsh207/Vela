@@ -80,9 +80,13 @@ import androidx.compose.ui.zIndex
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
+import app.vela.launcher.data.IconSizing
 import kotlin.math.roundToInt
 
 private val CellGap = 6.dp
+
+/** The space between an icon and its name. */
+private val LabelGap = 6.dp
 
 /** One desktop page: its tiles in their cells, with dragging, dropping and folding. */
 @Composable
@@ -125,6 +129,8 @@ fun HomeGrid(
     canUninstall: (HomeItem) -> Boolean = { false },
     /** A tile was dropped on Uninstall: ask Android to uninstall its app. */
     onUninstall: (HomeItem) -> Unit = {},
+    /** The home screen's icon size; see [rememberIconSizes]. */
+    homeIconSize: Dp,
 ) {
     val dropItem by rememberUpdatedState(onDropItem)
     val longPressItem by rememberUpdatedState(onLongPressItem)
@@ -142,11 +148,17 @@ fun HomeGrid(
 
     BoxWithConstraints(modifier.onGloballyPositioned { gridOrigin = it.positionInRoot() }) {
         val density = LocalDensity.current
-        val iconSize = homeIconSize(columns)
         val cellWidth = (maxWidth - CellGap * (columns - 1)) / columns
         // The grid owns the whole desktop, like Loom's workspace: every row gets an equal share of
         // the height rather than stopping short and leaving empty space to expand into.
         val cellHeight = ((maxHeight - CellGap * (rows - 1)) / rows).coerceAtLeast(1.dp)
+        // The name under an icon takes its line and the padding above it (see HomeLabel).
+        val labelHeight = if (showLabels) {
+            with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() } + LabelGap
+        } else {
+            0.dp
+        }
+        val iconSize = IconSizing.inCell(homeIconSize.value, cellHeight.value, labelHeight.value).dp
         val gapPx = with(density) { CellGap.toPx() }
         val columnPx = with(density) { cellWidth.toPx() }
         val rowPx = with(density) { cellHeight.toPx() }
@@ -442,14 +454,6 @@ fun HomeGrid(
     }
 }
 
-/** The home screen's icon size for a grid this many columns wide; the dock uses it too. */
-internal fun homeIconSize(columns: Int): Dp = when {
-    columns >= 7 -> 36.dp
-    columns == 6 -> 40.dp
-    columns == 5 -> 46.dp
-    else -> 54.dp
-}
-
 /** How tiles glide into place: quick, with no bounce past the cell. */
 private val TileSpring = spring<Offset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
@@ -638,7 +642,7 @@ private fun HomeLabel(text: String) {
     Text(
         text = text,
         modifier = Modifier
-            .padding(top = 6.dp)
+            .padding(top = LabelGap)
             .padding(horizontal = 2.dp),
         style = MaterialTheme.typography.labelMedium.copy(
             shadow = Shadow(color = Color.Black.copy(alpha = 0.7f), blurRadius = 8f),

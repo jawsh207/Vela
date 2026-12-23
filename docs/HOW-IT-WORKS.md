@@ -86,6 +86,9 @@ Every app, opened by swiping up.
   or on the home screen automatically.
 
 ### Icons
+- **Size.** Icons are as big as Loom's on the same phone and grid: a size that suits the screen,
+  smaller when there are more columns or dock icons than fit. The dock and folders use the home
+  screen's size. With many rows, home screen icons shrink further to leave room for their names.
 - **Colourful GrapheneOS icons.** GrapheneOS's own apps have a dark symbol on white. Vela turns
   them around: the symbol in white on a colour of its own.
 - **Icon shape** follows the shape chosen in the system's Wallpaper & style, everywhere in Vela,
@@ -119,6 +122,8 @@ reading websites' RSS, Atom and JSON feeds.
   from the card; without it the card shows just the alarm.
 - Vela checks for new stories in the background, from every hour to once a day (or only when the
   feed opens), optionally only on Wi-Fi. This is the only part of Vela that uses the internet.
+- A refresh shows each website's stories as they arrive. It skips websites checked in the last five
+  minutes unless you refresh by hand, and asks the rest only for what changed since last time.
 
 ## Settings
 
@@ -191,6 +196,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Saved layout and settings, backups | `data/Prefs.kt`, `data/LauncherState.kt`, `util/BackupArchive.kt` |
 | Data types | `data/Models.kt` |
 | Colourful GrapheneOS icons | `util/ColoredIcons.kt` |
+| Icon sizes | `data/IconSizing.kt`, `ui/IconSizes.kt` |
 | Icon shapes, drawing icons in them | `ui/IconShape.kt`, `util/IconRenderer.kt` |
 | Answering Wallpaper & style (icon shape, app names) | `LauncherCustomizationProvider.kt` |
 | The family look: theme, cards, headings, top bar, search bar | `ui/theme/Theme.kt`, `ui/Components.kt` |
@@ -210,6 +216,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 
 Every push is built on GitHub, every file is checked for a description, and unit tests check the
 rules that don't need a phone: grid changes keep every item and never stack two in one spot, dock
-icons land on the home screen, drops make folders the right way, tabs remember apps, and the feed
-keeps and drops the right stories. Widgets, pinned shortcuts, work profiles, Private Space,
+icons land on the home screen, drops make folders the right way, tabs remember apps, icons
+get Loom's sizes, and the feed keeps and drops the right stories and never gets stuck refreshing.
+Widgets, pinned shortcuts, work profiles, Private Space,
 gestures and the look can only be checked on a phone.

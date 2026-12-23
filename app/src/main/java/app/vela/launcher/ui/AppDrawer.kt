@@ -75,6 +75,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.DrawerTab
@@ -89,6 +90,8 @@ fun AppDrawer(
     tabs: List<DrawerTab>,
     activeTabId: String?,
     drawerColumns: Int,
+    /** The size of the apps' icons; see [rememberIconSizes]. */
+    iconSize: Dp,
     hiddenKeys: Set<String>,
     /** The phone's profiles, for the Private Space section and the work apps switch. */
     profiles: List<ProfileInfo>,
@@ -350,11 +353,10 @@ fun AppDrawer(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val tileSize = if (drawerColumns >= 7) 40.dp else 50.dp
                         items(visibleApps, key = { it.key }) { app ->
                             AppTile(
                                 app = app,
-                                iconSize = tileSize,
+                                iconSize = iconSize,
                                 isHidden = app.key in hiddenKeys,
                                 onLaunch = onLaunch,
                                 onLongPress = onLongPressApp,
@@ -366,7 +368,7 @@ fun AppDrawer(
                         }
                         if (showAddTile && activeTab != null) {
                             item(key = "add-to-tab") {
-                                AddAppsTile(iconSize = tileSize, onClick = { onAddToTab(activeTab.id) })
+                                AddAppsTile(iconSize = iconSize, onClick = { onAddToTab(activeTab.id) })
                             }
                         }
                         if (showProfileSections && workProfile != null) {
@@ -398,7 +400,7 @@ fun AppDrawer(
                                 items(privateApps, key = { it.key }) { app ->
                                     AppTile(
                                         app = app,
-                                        iconSize = tileSize,
+                                        iconSize = iconSize,
                                         isHidden = false,
                                         onLaunch = onLaunch,
                                         onLongPress = onLongPressApp,
@@ -431,7 +433,7 @@ fun AppDrawer(
 @Composable
 private fun AppTile(
     app: AppEntry,
-    iconSize: androidx.compose.ui.unit.Dp,
+    iconSize: Dp,
     isHidden: Boolean,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
@@ -506,7 +508,7 @@ private fun ProfileRow(
 
 /** The "+" at the end of a drawer tab, laid out like an app, that opens the tab's app checklist. */
 @Composable
-private fun AddAppsTile(iconSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun AddAppsTile(iconSize: Dp, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()

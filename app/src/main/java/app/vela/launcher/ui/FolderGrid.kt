@@ -59,8 +59,8 @@ import app.vela.launcher.data.moveKeyTo
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Height of one app (icon and name) inside an open folder. */
-private val FolderCellHeight = 92.dp
+/** What an app inside an open folder needs besides its icon: its name and the space around both. */
+private val FolderCellExtra = 40.dp
 
 /** How a gesture's first moments ended before the long press: a tap, or something else. */
 private enum class Early { TAP, OTHER }
@@ -80,6 +80,8 @@ fun FolderGrid(
     columns: Int,
     /** Width of one app's place. */
     cellWidth: Dp,
+    /** The home screen's icon size, which folders share. */
+    iconSize: Dp,
     canDrag: Boolean,
     insideFolder: (Offset) -> Boolean,
     onLaunch: (AppEntry) -> Unit,
@@ -105,12 +107,15 @@ fun FolderGrid(
     LaunchedEffect(saved) { if (dragKey == null) order = null }
 
     val shown = (order ?: saved).filter { it in byKey }.let { kept -> kept + saved.filterNot { it in kept } }
+    // As big as on the home screen, unless a narrow screen leaves the columns less than that.
+    val shownIcon = minOf(iconSize, cellWidth - 8.dp)
+    val cellHeight = shownIcon + FolderCellExtra
     val rows = ceil(shown.size / columns.toFloat()).toInt().coerceAtLeast(1)
 
     Box(modifier.width(cellWidth * columns)) {
         val density = LocalDensity.current
         val cellW = with(density) { cellWidth.toPx() }
-        val cellH = with(density) { FolderCellHeight.toPx() }
+        val cellH = with(density) { cellHeight.toPx() }
 
         // Read fresh inside the gesture, which is started once and outlives many recompositions.
         val current by rememberUpdatedState(shown)
@@ -134,7 +139,7 @@ fun FolderGrid(
         Box(
             Modifier
                 .width(cellWidth * columns)
-                .height(FolderCellHeight * rows)
+                .height(cellHeight * rows)
                 .onGloballyPositioned { coords = it }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -238,6 +243,7 @@ fun FolderGrid(
                     val dragged = appKey == dragKey
                     FolderCell(
                         app = app,
+                        iconSize = shownIcon,
                         modifier = Modifier
                             // The gesture handler above isn't seen by TalkBack, so each app says
                             // what a tap and a long press do itself.
@@ -259,7 +265,7 @@ fun FolderGrid(
                                     settled
                                 }
                             }
-                            .size(cellWidth, FolderCellHeight)
+                            .size(cellWidth, cellHeight)
                             .zIndex(if (dragged) 1f else 0f)
                             .scale(if (dragged) 1.08f else 1f)
                             .graphicsLayer { alpha = if (dragged && carriedOut) 0f else 1f },
@@ -272,9 +278,9 @@ fun FolderGrid(
 
 /** One app in an open folder: its icon with the name underneath. */
 @Composable
-private fun FolderCell(app: AppEntry, modifier: Modifier) {
+private fun FolderCell(app: AppEntry, iconSize: Dp, modifier: Modifier) {
     Column(modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppIcon(app, Modifier.size(52.dp))
+        AppIcon(app, Modifier.size(iconSize))
         Spacer(Modifier.height(6.dp))
         Text(
             text = app.label,

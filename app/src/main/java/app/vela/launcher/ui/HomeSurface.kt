@@ -134,6 +134,8 @@ fun HomeSurface(
     onUninstall: (AppEntry) -> Unit = {},
     /** A dock slot dropped on Remove. */
     onRemoveDockSlot: (DockSlot) -> Unit = {},
+    /** The size of icons on the desktop and in the dock; see [rememberIconSizes]. */
+    iconSize: Dp,
 ) {
     val currentPage = pagerState.currentPage
 
@@ -146,11 +148,9 @@ fun HomeSurface(
     var dockRect by remember { mutableStateOf(Rect.Zero) }
     // The cell under whatever is in the air, whichever container it came from.
     var dropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    val ghostHalfPx = with(LocalDensity.current) { 28.dp.toPx() }
+    val ghostHalfPx = with(LocalDensity.current) { iconSize.toPx() / 2f }
     val dockPadPx = with(LocalDensity.current) { DockPadding.toPx() }
-    val dockFoldRadiusPx = with(LocalDensity.current) {
-        dockIconSize(shownDockSlots(dockSlots, appsByKey).size, grid.columns).toPx() / 2f
-    }
+    val dockFoldRadiusPx = ghostHalfPx
     LaunchedEffect(dockRect) { if (dockRect.height > 0f) onDockBounds(dockRect) }
 
     Box(Modifier.fillMaxSize()) {
@@ -203,6 +203,7 @@ fun HomeSurface(
                                 item.appKey?.let(appsByKey::get)?.let(canUninstall) == true
                         },
                         onUninstall = { item -> item.appKey?.let(appsByKey::get)?.let(onUninstall) },
+                        homeIconSize = iconSize,
                         dragPoint = {
                             if (index != pagerState.currentPage) {
                                 null
@@ -306,7 +307,7 @@ fun HomeSurface(
                     showDots = showDots,
                     dots = dots,
                     onDragBegan = onDragBegan,
-                    columns = grid.columns,
+                    iconSize = iconSize,
                     dropBar = dropBar,
                     canUninstall = canUninstall,
                     onRemove = onRemoveDockSlot,
@@ -326,7 +327,7 @@ fun HomeSurface(
                             (dockCarryPointer.y - ghostHalfPx).roundToInt(),
                         )
                     }
-                    .size(56.dp)
+                    .size(iconSize)
                     .zIndex(20f),
             ) {
                 AppIcon(app, Modifier.fillMaxSize())
@@ -368,19 +369,6 @@ private fun shownDockSlots(slots: List<DockSlot>, appsByKey: Map<String, AppEntr
         slot.appKey?.let(appsByKey::containsKey) == true ||
             slot.folder?.appKeys?.any(appsByKey::containsKey) == true
     }
-
-/**
- * Dock icons are the home screen's size, as in a classic launcher, and only shrink when the dock
- * holds more icons than fit at that size.
- */
-private fun dockIconSize(count: Int, columns: Int): Dp = minOf(
-    homeIconSize(columns),
-    when {
-        count <= 5 -> 54.dp
-        count == 6 -> 44.dp
-        else -> 38.dp
-    },
-)
 
 /**
  * The dock slot whose icon is under ([x], [y]), or null in the gaps between icons or outside the
@@ -462,8 +450,8 @@ private fun Dock(
     showDots: Boolean,
     dots: Set<String>,
     onDragBegan: () -> Unit,
-    /** The home grid's width, which sets the icon size the dock matches. */
-    columns: Int,
+    /** The home screen's icon size, which the dock matches as in a classic launcher. */
+    iconSize: Dp,
     dropBar: DropBarState?,
     canUninstall: (AppEntry) -> Boolean,
     /** A slot dropped on Remove: it leaves the dock. */
@@ -471,7 +459,6 @@ private fun Dock(
     onUninstall: (AppEntry) -> Unit,
 ) {
     val shown = shownDockSlots(slots, appsByKey)
-    val iconSize = dockIconSize(shown.size, columns)
     val ids = shown.map { it.id }
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
     var dragId by remember { mutableStateOf<String?>(null) }

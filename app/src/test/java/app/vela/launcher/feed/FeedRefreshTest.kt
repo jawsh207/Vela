@@ -1,0 +1,170 @@
+/**
+ * Checks how a refresh runs: it never stays "loading", shows stories as they arrive, leaves feeds
+ * checked moments ago alone, and only asks for what changed when the earlier copy is still kept.
+ */
+package app.vela.launcher.feed
+
+import app.vela.launcher.data.FeedItem
+import app.vela.launcher.data.FeedSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FeedRefreshTest {
+
+    private val day = 24 * 60 * 60 * 1000L
+    private var now = 1_000 * day
+    private val a = FeedSource("a", "A", "https://a.example/feed")
+    private val b = FeedSource("b", "B", "https://b.example/feed")
+
+    private fun story(id: String, source: FeedSource, ageDays: Int = 0) =
+        FeedItem(id, source.id, source.name, id, null, null, null, now - ageDays * day)
+
+    /** Keeps things in memory; a new [FeedStore] on the same one is a restarted launcher. */
+    private class MemoryStorage : FeedStorage {
+        var items = emptyList<FeedItem>()
+        var fetches = emptyMap<String, FeedFetch>()
+        var full = false
+        override fun read() = items
+        override fun write(items: List<FeedItem>): Boolean {
+            if (!full) this.items = items
+            return !full
+        }
+        override fun readFetches() = fetches
+        override fun writeFetches(fetches: Map<String, FeedFetch>) {
+            this.fetches = HashMap(fetches)
+        }
+    }
+
+    private val storage = MemoryStorage()
+    private val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, FeedFetch?>>())
+
+    private fun store(answer: suspend (FeedSource) -> FeedAnswer) = FeedStore(
+        loader = { source, known ->
+            asked += source.id to known
+            try {
+                Result.success(answer(source))
+            } catch (failure: IllegalStateException) {
+                Result.failure(failure)
+            }
+        },
+        cache = storage,
+        clock = { now },
+    )
+
+    private fun stories(source: FeedSource) =
+        FeedAnswer.Stories(listOf(story("${source.id}1", source)), etag = "tag-${source.id}")
+
+    @Test
+    fun aCancelledRefreshDoesNotStayLoadingAndKeepsWhatArrived() = runBlocking {
+        var stuck = true
+        val store = store { if (it == b && stuck) awaitCancellation() else stories(it) }
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { store.refresh(listOf(a, b)) }
+        withTimeout(5_000) { store.state.first { it.items.isNotEmpty() } }
+        job.cancelAndJoin()
+        assertFalse(store.state.value.loading)
+        assertEquals(listOf("a1"), storage.items.map { it.id })
+        assertEquals(setOf("a"), storage.fetches.keys)
+
+        stuck = false
+        store.refresh(listOf(a, b))
+        assertEquals(setOf("a1", "b1"), store.state.value.items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aSlowFeedDoesNotHoldUpTheOthers() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val store = store { if (it == b) gate.await(); stories(it) }
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { store.refresh(listOf(a, b)) }
+        val early = withTimeout(5_000) { store.state.first { it.items.isNotEmpty() } }
+        assertEquals(listOf("a1"), early.items.map { it.id })
+        assertTrue(early.loading)
+        gate.complete(Unit)
+        job.join()
+        assertEquals(2, store.state.value.items.size)
+        assertFalse(store.state.value.loading)
+    }
+
+    @Test
+    fun aRestartDoesNotFetchFeedsCheckedMomentsAgo() = runBlocking {
+        store(::stories).refresh(listOf(a))
+        asked.clear()
+        now += 60_000
+        store(::stories).refresh(listOf(a, b))
+        assertEquals("only the feed just added", listOf("b"), asked.map { it.first })
+        asked.clear()
+        now += 10 * 60_000
+        store(::stories).refresh(listOf(a, b))
+        assertEquals(setOf("a", "b"), asked.map { it.first }.toSet())
+    }
+
+    @Test
+    fun anUnchangedFeedKeepsItsStories() = runBlocking {
+        store(::stories).refresh(listOf(a))
+        asked.clear()
+        now += 60_000
+        val store = store { FeedAnswer.Unchanged }
+        store.refresh(listOf(a), force = true)
+        assertEquals("tag-a", asked.single().second?.etag)
+        assertEquals(listOf("a1"), store.state.value.items.map { it.id })
+        assertEquals("tag-a", storage.fetches["a"]?.etag)
+        assertEquals(now, storage.fetches["a"]?.checkedAt)
+    }
+
+    @Test
+    fun theWholeFeedIsFetchedWhenTheEarlierCopyIsNoUse() = runBlocking {
+        val store = store(::stories)
+        store.refresh(listOf(a), keepDays = 7)
+        store.refresh(listOf(a), force = true, keepDays = 7)
+        assertNotNull(asked.last().second)
+        store.refresh(listOf(a), force = true, keepDays = 30)
+        assertNull("a longer window wants stories dropped before", asked.last().second)
+        store.refresh(listOf(a.copy(url = "https://a.example/new")), force = true, keepDays = 30)
+        assertNull("a new address", asked.last().second)
+        storage.items = emptyList()
+        store(::stories).refresh(listOf(a), force = true, keepDays = 30)
+        assertNull("the stories are gone", asked.last().second)
+    }
+
+    @Test
+    fun recordsAreNotSavedWhenTheStoriesWereNot() = runBlocking {
+        storage.full = true
+        store(::stories).refresh(listOf(a))
+        assertTrue(storage.fetches.isEmpty())
+    }
+
+    @Test
+    fun aFailedFeedSaysWhyAndKeepsItsStories() = runBlocking {
+        store(::stories).refresh(listOf(a))
+        val store = store { error("HTTP 500") }
+        store.refresh(listOf(a), force = true)
+        assertEquals(mapOf("a" to "HTTP 500"), store.state.value.errors)
+        assertEquals(listOf("a1"), store.state.value.items.map { it.id })
+        assertEquals("tag-a", storage.fetches["a"]?.etag)
+        store(::stories).also { it.refresh(listOf(a), force = true) }
+            .let { assertTrue(it.state.value.errors.isEmpty()) }
+    }
+
+    @Test
+    fun aRemovedFeedsStoriesGoEvenWhenNothingIsDue() = runBlocking {
+        val store = store(::stories)
+        store.refresh(listOf(a, b))
+        asked.clear()
+        store.refresh(listOf(a.copy(name = "Renamed")))
+        assertTrue(asked.isEmpty())
+        assertEquals(listOf("Renamed"), store.state.value.items.map { it.sourceName })
+        assertEquals(1, storage.items.size)
+        assertEquals(setOf("a"), storage.fetches.keys)
+    }
+}

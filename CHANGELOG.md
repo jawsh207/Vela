@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Refreshing the feed is much quicker. Stories appear as each website answers instead of waiting
+  for the slowest one, websites are asked only for what changed since last time, and restarting the
+  launcher no longer fetches everything again.
+- Fixed: the feed could stay on its loading spinner, and never refresh again until Vela restarted,
+  after Android stopped a background refresh partway.
+- App icons are the same size as in Loom on the same phone and grid, on the home screen, in the
+  dock, folders and the app drawer. They were noticeably smaller. On grids with many rows they
+  shrink to leave room for their names.
+
 ## 0.3.0
 
 - While you drag anything, a bar across the top offers Remove and Uninstall, as in Loom. It

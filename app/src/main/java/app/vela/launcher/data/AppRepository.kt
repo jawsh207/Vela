@@ -186,7 +186,7 @@ class AppRepository(private val context: Context) {
         runCatching { userManager?.requestQuietModeEnabled(paused, user) == true }.getOrDefault(false)
 
     private companion object {
-        /** The largest icon Vela draws is 54 dp; a little over keeps it sharp when scaled. */
+        /** The largest icon Vela draws is 61 dp ([IconSizing]); a little over keeps it sharp when scaled. */
         const val ICON_SIZE_DP = 64
 
         const val USER_TYPE_PRIVATE = "android.os.usertype.profile.PRIVATE"

@@ -1,5 +1,6 @@
 /**
- * The feed's articles saved on the phone, so the panel has them before the network answers.
+ * The feed's articles saved on the phone, so the panel has them before the network answers, with a
+ * record of when each feed was last asked.
  */
 package app.vela.launcher.feed
 
@@ -12,12 +13,16 @@ import java.io.File
 /**
  * The last fetched articles, kept on disk so the feed has something to show before the network
  * answers and after a background refresh. Only the fields the panel renders are stored.
+ *
+ * When each feed was last asked, and the server's marks for that copy, sit in a small file of their
+ * own, so a refresh that finds nothing new doesn't rewrite the articles.
  */
-class FeedCache(context: Context) {
+class FeedCache(context: Context) : FeedStorage {
 
     private val file = File(context.filesDir, FILE_NAME)
+    private val fetchesFile = File(context.filesDir, FETCHES_FILE_NAME)
 
-    fun read(): List<FeedItem> = runCatching {
+    override fun read(): List<FeedItem> = runCatching {
         if (!file.exists()) return emptyList()
         val array = JSONArray(file.readText())
         buildList(array.length()) {
@@ -41,32 +46,78 @@ class FeedCache(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    fun write(items: List<FeedItem>) {
+    override fun write(items: List<FeedItem>): Boolean = runCatching {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("sourceId", item.sourceId)
+                    put("sourceName", item.sourceName)
+                    put("title", item.title)
+                    item.link?.let { put("link", it) }
+                    item.summary?.let { put("summary", it) }
+                    item.imageUrl?.let { put("imageUrl", it) }
+                    item.publishedAt?.let { put("publishedAt", it) }
+                },
+            )
+        }
+        file.replaceWith(array.toString())
+    }.getOrDefault(false)
+
+    override fun readFetches(): Map<String, FeedFetch> = runCatching {
+        if (!fetchesFile.exists()) return emptyMap()
+        val root = JSONObject(fetchesFile.readText())
+        buildMap {
+            root.keys().forEach { id ->
+                val obj = root.optJSONObject(id) ?: return@forEach
+                put(
+                    id,
+                    FeedFetch(
+                        url = obj.optString("url"),
+                        checkedAt = obj.optLong("checkedAt"),
+                        etag = obj.optString("etag").takeIf { it.isNotBlank() },
+                        lastModified = obj.optString("lastModified").takeIf { it.isNotBlank() },
+                        keepDays = obj.optInt("keepDays"),
+                        error = obj.optString("error").takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+        }
+    }.getOrDefault(emptyMap())
+
+    override fun writeFetches(fetches: Map<String, FeedFetch>) {
         runCatching {
-            val array = JSONArray()
-            items.forEach { item ->
-                array.put(
+            val root = JSONObject()
+            fetches.forEach { (id, fetch) ->
+                root.put(
+                    id,
                     JSONObject().apply {
-                        put("id", item.id)
-                        put("sourceId", item.sourceId)
-                        put("sourceName", item.sourceName)
-                        put("title", item.title)
-                        item.link?.let { put("link", it) }
-                        item.summary?.let { put("summary", it) }
-                        item.imageUrl?.let { put("imageUrl", it) }
-                        item.publishedAt?.let { put("publishedAt", it) }
+                        put("url", fetch.url)
+                        put("checkedAt", fetch.checkedAt)
+                        fetch.etag?.let { put("etag", it) }
+                        fetch.lastModified?.let { put("lastModified", it) }
+                        put("keepDays", fetch.keepDays)
+                        fetch.error?.let { put("error", it) }
                     },
                 )
             }
-            // Written beside the cache and then swapped in, so a crash or a full disk mid-write
-            // leaves the previous cache intact instead of half a file.
-            val partial = File(file.parentFile, "$FILE_NAME.tmp")
-            partial.writeText(array.toString())
-            if (!partial.renameTo(file)) partial.delete()
+            fetchesFile.replaceWith(root.toString())
         }
+    }
+
+    /**
+     * Written beside the file and then swapped in, so a crash or a full disk mid-write leaves the
+     * previous copy intact instead of half a file. False when the swap failed.
+     */
+    private fun File.replaceWith(text: String): Boolean {
+        val partial = File(parentFile, "$name.tmp")
+        partial.writeText(text)
+        return partial.renameTo(this).also { swapped -> if (!swapped) partial.delete() }
     }
 
     private companion object {
         const val FILE_NAME = "feed-cache.json"
+        const val FETCHES_FILE_NAME = "feed-fetches.json"
     }
 }

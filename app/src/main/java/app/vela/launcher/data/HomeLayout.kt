@@ -29,7 +29,7 @@ data class GridConfig(
         /**
          * The grid a device gets before the user chooses one, in the spirit of Loom's stock grid:
          * Launcher3 picks a denser layout for a large display and a looser one for a small phone.
-         * The bands are Vela's own, tuned for its 36–54 dp icons.
+         * The bands are Vela's own; icons then shrink to fit where they need to ([IconSizing]).
          */
         fun forScreen(widthDp: Int, heightDp: Int, smallestWidthDp: Int): GridConfig {
             val tablet = smallestWidthDp >= 600

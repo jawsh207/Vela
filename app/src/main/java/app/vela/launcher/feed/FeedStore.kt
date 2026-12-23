@@ -1,6 +1,6 @@
 /**
  * Fetching feeds and keeping the articles: what each refresh adds, what the keep-articles window
- * and starred stories keep, and per-feed errors.
+ * and starred stories keep, per-feed errors, and which feeds need asking again.
  */
 package app.vela.launcher.feed
 
@@ -8,12 +8,15 @@ import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import app.vela.launcher.data.FeedState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -21,33 +24,94 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Fetches one feed over HTTP with sane timeouts and a polite user agent. */
-class FeedLoader {
+/**
+ * What Vela remembers about the last time it asked for one feed, so the next refresh can skip a
+ * feed checked moments ago and can ask the server only for what changed since.
+ */
+data class FeedFetch(
+    /** The address asked; after a change of address the rest no longer applies. */
+    val url: String,
+    /** When the feed was last asked for, whether or not that worked. */
+    val checkedAt: Long,
+    /** The server's own marks for the copy it last sent, handed back to it on the next request. */
+    val etag: String? = null,
+    val lastModified: String? = null,
+    /** The "keep articles" window when that copy was read (0 keeps everything). */
+    val keepDays: Int = 0,
+    /** Why the last attempt failed; null when it worked. */
+    val error: String? = null,
+)
 
-    suspend fun load(source: FeedSource): Result<List<FeedItem>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 15_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Vela/0.4 (Android launcher feed reader)")
-                setRequestProperty(
-                    "Accept",
-                    "application/atom+xml, application/rss+xml, application/feed+json, " +
-                        "application/xml;q=0.9, */*;q=0.8",
-                )
-            }
-            try {
-                val code = connection.responseCode
-                if (code !in 200..299) error("HTTP $code")
-                val contentType = connection.contentType
-                val body = connection.inputStream.use { it.readLimited(MAX_BODY_BYTES) }
-                parse(source, contentType, body)
-            } finally {
-                connection.disconnect()
+/** A server's answer for one feed. */
+sealed interface FeedAnswer {
+    /** The feed's current stories, with the marks to hand back next time. */
+    data class Stories(
+        val items: List<FeedItem>,
+        val etag: String? = null,
+        val lastModified: String? = null,
+    ) : FeedAnswer
+
+    /** Nothing changed since the copy Vela already has, so nothing was downloaded. */
+    data object Unchanged : FeedAnswer
+}
+
+/** Gets one feed; [FeedLoader] does it over HTTP, and tests stand in for it. */
+fun interface FeedSourceLoader {
+    /** Asks for [source]; with [known], only if it changed since that fetch. */
+    suspend fun load(source: FeedSource, known: FeedFetch?): Result<FeedAnswer>
+}
+
+/** Where the articles and fetch records are kept; [FeedCache] keeps them in files. */
+interface FeedStorage {
+    fun read(): List<FeedItem>
+
+    /** Saves the articles; false when that failed and the earlier copy is still in place. */
+    fun write(items: List<FeedItem>): Boolean
+
+    /** The last fetch of each feed, by the feed's id. */
+    fun readFetches(): Map<String, FeedFetch>
+
+    fun writeFetches(fetches: Map<String, FeedFetch>)
+}
+
+/** Fetches one feed over HTTP with sane timeouts and a polite user agent. */
+class FeedLoader : FeedSourceLoader {
+
+    override suspend fun load(source: FeedSource, known: FeedFetch?): Result<FeedAnswer> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Vela/0.4 (Android launcher feed reader)")
+                    setRequestProperty(
+                        "Accept",
+                        "application/atom+xml, application/rss+xml, application/feed+json, " +
+                            "application/xml;q=0.9, */*;q=0.8",
+                    )
+                    // With these a server can answer "not modified" instead of sending it all again.
+                    known?.etag?.let { setRequestProperty("If-None-Match", it) }
+                    known?.lastModified?.let { setRequestProperty("If-Modified-Since", it) }
+                }
+                try {
+                    val code = connection.responseCode
+                    if (known != null && code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                        return@runCatching FeedAnswer.Unchanged
+                    }
+                    if (code !in 200..299) error("HTTP $code")
+                    val contentType = connection.contentType
+                    val body = connection.inputStream.use { it.readLimited(MAX_BODY_BYTES) }
+                    FeedAnswer.Stories(
+                        items = parse(source, contentType, body),
+                        etag = connection.getHeaderField("ETag"),
+                        lastModified = connection.getHeaderField("Last-Modified"),
+                    )
+                } finally {
+                    connection.disconnect()
+                }
             }
         }
-    }
 
     /** JSON Feed is recognised by its content type, or by a JSON document where XML was expected. */
     private fun parse(source: FeedSource, contentType: String?, body: ByteArray): List<FeedItem> {
@@ -64,7 +128,10 @@ class FeedLoader {
     private fun InputStream.readLimited(limit: Int): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
+        // The read timeout starts over with every byte, so a server that trickles needs its own limit.
+        val deadline = System.nanoTime() + MAX_BODY_NANOS
         while (out.size() < limit) {
+            if (System.nanoTime() > deadline) error("Timed out")
             val read = read(buffer)
             if (read <= 0) break
             out.write(buffer, 0, minOf(read, limit - out.size()))
@@ -74,6 +141,7 @@ class FeedLoader {
 
     private companion object {
         const val MAX_BODY_BYTES = 2 * 1024 * 1024
+        const val MAX_BODY_NANOS = 30_000_000_000L
     }
 }
 
@@ -82,9 +150,16 @@ class FeedLoader {
  * errors so the reader can say which feed failed instead of silently showing less.
  */
 class FeedStore(
-    private val loader: FeedLoader,
-    private val cache: FeedCache,
+    private val loader: FeedSourceLoader,
+    private val cache: FeedStorage,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+
+    /** Held while a refresh runs, so the panel and the background job never refresh at once. */
+    private val refreshing = Mutex()
+
+    /** The articles as last read from or written to [cache], to tell whether they need saving. */
+    private var onDisk: List<FeedItem>? = null
 
     private val _state = MutableStateFlow(FeedState())
     val state: StateFlow<FeedState> = _state.asStateFlow()
@@ -103,12 +178,18 @@ class FeedStore(
     }
 
     /**
-     * Fetches every source and adds what is new to the articles already kept.
+     * Asks every source for news and adds what is new to the articles already kept, showing each
+     * feed's stories as soon as they arrive so one slow server doesn't hold up the others.
      *
-     * A feed only lists its latest few dozen stories, so the result is merged with what was kept
-     * before rather than replacing it: otherwise the "keep articles" window could never reach past
-     * what the feed happens to list today. Articles go once they are older than [keepDays] or their
-     * feed has been removed, except the starred ones in [keep], which stay until unstarred.
+     * Without [force], feeds checked in the last few minutes are left alone, even if the launcher
+     * was restarted since. A feed only lists its latest few dozen stories, so the result is merged
+     * with what was kept before rather than replacing it: otherwise the "keep articles" window
+     * could never reach past what the feed happens to list today. Articles go once they are older
+     * than [keepDays] or their feed has been removed, except the starred ones in [keep], which stay
+     * until unstarred.
+     *
+     * However it ends, cancelled by Android included, what has arrived is saved and the loading
+     * mark is cleared: left set, it would stop every later refresh until the app restarted.
      */
     suspend fun refresh(
         sources: List<FeedSource>,
@@ -116,44 +197,102 @@ class FeedStore(
         keepDays: Int = 30,
         keep: Set<String> = emptySet(),
     ) {
-        val current = _state.value
         if (sources.isEmpty()) {
-            _state.value = FeedState(
-                items = current.items.filter { it.id in keep },
-                loading = false,
-                lastRefreshedAt = 0L,
-            )
+            _state.value = FeedState(items = _state.value.items.filter { it.id in keep })
             return
         }
-        if (current.loading) return
-        if (!force && current.items.isNotEmpty() &&
-            System.currentTimeMillis() - current.lastRefreshedAt < STALE_AFTER_MS
-        ) {
-            return
+        if (!refreshing.tryLock()) return
+        try {
+            withContext(Dispatchers.Default) { refreshLocked(sources, force, keepDays, keep) }
+        } finally {
+            refreshing.unlock()
         }
+    }
 
-        _state.value = current.copy(loading = true)
-        val results = coroutineScope {
-            sources.map { source -> async { source to loader.load(source) } }.awaitAll()
+    private suspend fun refreshLocked(
+        sources: List<FeedSource>,
+        force: Boolean,
+        keepDays: Int,
+        keep: Set<String>,
+    ) {
+        val now = clock()
+        val saved = withContext(Dispatchers.IO) { cache.readFetches() }
+        val earlier = _state.value.items.ifEmpty {
+            withContext(Dispatchers.IO) { cache.read() }.also { onDisk = it }
         }
-
-        val fresh = ArrayList<FeedItem>(96)
-        val errors = HashMap<String, String>(2)
-        results.forEach { (source, result) ->
-            result.onSuccess(fresh::addAll)
-            result.onFailure { error -> errors[source.id] = error.message ?: "Could not load this feed" }
+        val names = sources.associate { it.id to it.name }
+        // A removed feed's record goes, and so does one for an address since changed.
+        val fetches = HashMap<String, FeedFetch>()
+        sources.forEach { source ->
+            saved[source.id]?.takeIf { it.url == source.url }?.let { fetches[source.id] = it }
         }
+        val due = sources.filter { force || fetches[it.id].isStale(now) }
+        val withStories = earlier.mapTo(HashSet()) { it.sourceId }
 
-        val earlier = current.items.ifEmpty { withContext(Dispatchers.IO) { cache.read() } }
-        val sourceIds = sources.mapTo(HashSet()) { it.id }
-        val kept = mergeArticles(fresh, earlier, sourceIds, keepDays, keep)
-        _state.value = FeedState(
-            items = kept,
-            loading = false,
-            lastRefreshedAt = System.currentTimeMillis(),
-            errors = errors,
-        )
-        withContext(Dispatchers.IO) { cache.write(kept) }
+        var items = mergeArticles(emptyList(), earlier, names.keys, keepDays, keep, now).named(names)
+        _state.update { it.copy(items = items, loading = due.isNotEmpty(), errors = fetches.errors()) }
+        try {
+            coroutineScope {
+                val answers = Channel<Pair<FeedSource, Result<FeedAnswer>>>(Channel.UNLIMITED)
+                due.forEach { source ->
+                    val known = fetches[source.id]
+                        ?.takeIf { source.id in withStories && it.covers(keepDays) }
+                    launch { answers.send(source to loader.load(source, known)) }
+                }
+                repeat(due.size) {
+                    val (source, result) = answers.receive()
+                    val before = fetches[source.id]
+                    fetches[source.id] = result.fold(
+                        onSuccess = { answer ->
+                            when (answer) {
+                                is FeedAnswer.Stories -> {
+                                    items = mergeArticles(answer.items, items, names.keys, keepDays, keep, now)
+                                        .named(names)
+                                    FeedFetch(source.url, now, answer.etag, answer.lastModified, keepDays)
+                                }
+                                FeedAnswer.Unchanged ->
+                                    before?.copy(checkedAt = now, error = null) ?: FeedFetch(source.url, now)
+                            }
+                        },
+                        onFailure = { error ->
+                            (before ?: FeedFetch(source.url, now))
+                                .copy(checkedAt = now, error = error.message ?: "Could not load this feed")
+                        },
+                    )
+                    _state.update { it.copy(items = items, errors = fetches.errors()) }
+                }
+            }
+        } finally {
+            _state.update {
+                it.copy(loading = false, lastRefreshedAt = if (due.isEmpty()) it.lastRefreshedAt else now)
+            }
+            withContext(NonCancellable + Dispatchers.IO) {
+                // The records only count if the stories they stand for were saved: otherwise the
+                // server would answer "nothing new" about stories that are gone.
+                if (items != onDisk && cache.write(items)) onDisk = items
+                if (items == onDisk && fetches != saved) cache.writeFetches(fetches)
+            }
+        }
+    }
+
+    /** Due when never asked, asked a while ago, or asked "later" than now (the clock was changed). */
+    private fun FeedFetch?.isStale(now: Long): Boolean =
+        this == null || now - checkedAt !in 0 until STALE_AFTER_MS
+
+    /**
+     * Whether everything the server last sent that a [keepDays] window wants was kept. After the
+     * window grows it wasn't, so the whole feed is fetched again.
+     */
+    private fun FeedFetch.covers(keepDays: Int): Boolean =
+        this.keepDays == 0 || (keepDays != 0 && this.keepDays >= keepDays)
+
+    private fun Map<String, FeedFetch>.errors(): Map<String, String> =
+        entries.mapNotNull { (id, fetch) -> fetch.error?.let { id to it } }.toMap()
+
+    /** Stories carry their feed's name; a renamed feed's kept stories take the new one. */
+    private fun List<FeedItem>.named(names: Map<String, String>): List<FeedItem> = map { item ->
+        val name = names[item.sourceId]
+        if (name == null || name == item.sourceName) item else item.copy(sourceName = name)
     }
 
     private companion object {

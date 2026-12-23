@@ -153,6 +153,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
         }
     }
     val grid = layout.grid
+    val iconSizes = rememberIconSizes(grid)
     val binder = rememberWidgetBinder(vm, currentPage, grid)
 
     // Which panel, page or menu is open. Nothing else about the home screen is kept here.
@@ -198,8 +199,8 @@ private fun LauncherContent(vm: LauncherViewModel) {
         animationSpec = tween(150),
         label = "drawerSlide",
     )
-    val ghostHalfPx = with(density) { 28.dp.toPx() }
-    val iconPx = with(density) { 56.dp.toPx() }.roundToInt()
+    val ghostHalfPx = with(density) { iconSizes.drawer.toPx() / 2f }
+    val iconPx = with(density) { iconSizes.home.toPx() }.roundToInt()
 
     // The small buzz a long press gives in every launcher, as a menu opens under the finger.
     val haptics = LocalHapticFeedback.current
@@ -457,6 +458,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
             homeItems = layout.homeItems,
             appsByKey = appsByKey,
             grid = grid,
+            iconSize = iconSizes.home,
             locked = homeLocked,
             showLabels = settings.showHomeLabels,
             showDots = settings.notificationDots,
@@ -610,6 +612,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                     tabs = layout.tabs,
                     activeTabId = layout.activeTabId,
                     drawerColumns = grid.drawerColumns,
+                    iconSize = iconSizes.drawer,
                     hiddenKeys = layout.hiddenKeys,
                     profiles = profiles,
                     onSetProfilePaused = vm::setProfilePaused,
@@ -674,7 +677,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                             (drawerDragPos.y - ghostHalfPx).roundToInt(),
                         )
                     }
-                    .size(56.dp)
+                    .size(iconSizes.drawer)
                     .zIndex(20f),
             ) {
                 AppIcon(app, Modifier.fillMaxSize())
@@ -748,6 +751,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
             layout.homeItems.firstOrNull { it.id == id }?.folder?.let { model ->
                 FolderCard(
                     folderId = id,
+                    iconSize = iconSizes.home,
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
@@ -788,6 +792,7 @@ private fun LauncherContent(vm: LauncherViewModel) {
                 val dockIndex = layout.dockSlots.indexOfFirst { it.id == id }
                 FolderCard(
                     folderId = id,
+                    iconSize = iconSizes.home,
                     folder = model,
                     appsByKey = appsByKey,
                     onLaunch = { app -> launch(app) },
