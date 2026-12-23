@@ -55,8 +55,14 @@ the bottom.
 - **Moving between pages.** Held at the side of the screen, anything being dragged turns the page
   after half a second, and can be dropped on the new one. Past the last page a new page appears,
   up to seven, and goes again if nothing is dropped on it.
-- **Widgets.** A widget takes as many cells as its size needs. *Resize widget* in its menu puts a
-  frame around it whose sides can be dragged, as far as there is room; a tap anywhere else ends it. Widgets that have their own setup screen (a weather place, a notes widget's
+- **Empty pages.** A page goes as soon as the last thing on it does, and the pages after it move up.
+  A home screen with nothing on it keeps one.
+- **Widgets.** In the widget picker, tap a widget to put it in the first free space of the page
+  shown, or hold it and drag it out: the picker fades away, the space it will take lights up (the
+  nearest free one), and the sides of the screen turn the page. A widget takes as many cells as its
+  size needs. A widget just added or moved has a frame around it whose sides can be dragged, as far
+  as there is room; *Resize widget* in its menu brings the frame back, and a tap anywhere else ends
+  it. Widgets that have their own setup screen (a weather place, a notes widget's
   note) open it first, and backing out of it leaves the widget out.
 - **Shortcuts from other apps.** When a browser, Contacts or a chat app offers *Add to home
   screen*, Vela asks once and puts the shortcut where there's room.

@@ -84,6 +84,66 @@ fun firstFreeCell(
     return null
 }
 
+/**
+ * The free block nearest to (col, row) on [page] with room for a span: that very one when it is
+ * free, and null when the page has no room at all.
+ */
+fun nearestFreeCell(
+    items: List<HomeItem>,
+    col: Int,
+    row: Int,
+    spanCols: Int,
+    spanRows: Int,
+    columns: Int,
+    rows: Int,
+    page: Int,
+): Pair<Int, Int>? {
+    var best: Pair<Int, Int>? = null
+    var bestDistance = Int.MAX_VALUE
+    for (r in 0..rows - spanRows) {
+        for (c in 0..columns - spanCols) {
+            val distance = (c - col) * (c - col) + (r - row) * (r - row)
+            if (distance >= bestDistance) continue
+            if (items.any { it.page == page && overlaps(it, c, r, spanCols, spanRows) }) continue
+            best = c to r
+            bestDistance = distance
+        }
+    }
+    return best
+}
+
+/** The desktop with its pages numbered from 0 without gaps, and which page each number is. */
+data class TidyPages(val items: List<HomeItem>, val ids: List<Int>)
+
+/**
+ * An id for each of [count] pages, from the ones saved so far: a page keeps its id when the pages
+ * before it go, which is how the screen knows it is still showing the same one. Pages without an id
+ * yet get the next numbers up.
+ */
+fun pageIdsFor(saved: List<Int>, count: Int): List<Int> {
+    val ids = saved.distinct().take(count).toMutableList()
+    while (ids.size < count) ids += (ids.maxOrNull() ?: -1) + 1
+    return ids
+}
+
+/**
+ * Takes out the pages with nothing on them and closes the gaps, keeping the others in order. A
+ * desktop with nothing on it at all keeps one page.
+ */
+fun withoutEmptyPages(items: List<HomeItem>, savedIds: List<Int>): TidyPages {
+    val used = items.map { it.page }.distinct().sorted()
+    val ids = pageIdsFor(savedIds, maxOf(1, (used.lastOrNull() ?: 0) + 1))
+    if (used.isEmpty()) return TidyPages(items, ids.take(1))
+    val newPage = used.withIndex().associate { (index, page) -> page to index }
+    return TidyPages(
+        items = items.map { item ->
+            val page = newPage.getValue(item.page)
+            if (page == item.page) item else item.copy(page = page)
+        },
+        ids = used.map(ids::get),
+    )
+}
+
 /** The most pages the home screen can have. */
 const val MaxHomePages = 7
 
@@ -463,7 +523,7 @@ data class MigratedLayout(val items: List<HomeItem>, val pages: Int)
  *   any page, then onto a new page.
  *
  * Nothing is ever dropped or stacked on top of something else, because a new page always has room.
- * [pages] is how many pages the desktop has now, so empty pages the user made are kept.
+ * [pages] is how many pages the desktop has now.
  */
 fun migrateLayout(
     items: List<HomeItem>,

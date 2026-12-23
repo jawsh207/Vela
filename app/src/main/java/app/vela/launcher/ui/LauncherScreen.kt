@@ -60,6 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -149,6 +152,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     val shortcutIcons by vm.shortcutIcons.collectAsStateWithLifecycle()
     val notifiedPackages by VelaNotificationListener.packages.collectAsStateWithLifecycle()
 
+    // The widget whose resize frame is shown.
+    var resizeFor by remember { mutableStateOf<String?>(null) }
     // While something is dragged past the last page there can be one more page than is saved.
     var dragPages by remember { mutableIntStateOf(0) }
     val pageCount = maxOf(layout.pageCount, dragPages)
@@ -167,7 +172,19 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     }
     val grid = layout.grid
     val iconSizes = rememberIconSizes(grid)
-    val binder = rememberWidgetBinder(vm, currentPage, grid)
+    // A widget just placed, shown with its resize frame as soon as the saved layout has it.
+    var placedWidget by remember { mutableStateOf<String?>(null) }
+    val binder = rememberWidgetBinder(vm, currentPage, grid, onPlaced = { placedWidget = it })
+    LaunchedEffect(placedWidget, layout.homeItems) {
+        val item = layout.homeItems.firstOrNull { it.id == placedWidget } ?: return@LaunchedEffect
+        placedWidget = null
+        resizeFor = item.id
+        if (item.page != pagerState.targetPage) pendingPage = item.page
+    }
+    LaunchedEffect(layout.pageCount) { if (layout.pageCount >= dragPages) dragPages = 0 }
+    // The frame counts only while its widget is on the page shown, so it can never block another.
+    val resizing = resizeFor != null &&
+        layout.homeItems.any { it.id == resizeFor && it.page == pagerState.currentPage }
 
     // Which panel, page or menu is open. Nothing else about the home screen is kept here.
     val drawer = remember(scope) { DrawerSlide(scope) }
@@ -179,6 +196,16 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     val dropBar = remember { DropBarState() }
     // A tab to open the tab editor on, when it was opened from that tab's "+" in the drawer.
     var tabsStartId by remember { mutableStateOf<String?>(null) }
+    // A widget carried out of the picker, and where the finger is.
+    var pickerDrag by remember { mutableStateOf<CarriedWidget?>(null) }
+    var pickerDragPos by remember { mutableStateOf(Offset.Zero) }
+    val pickerFade by animateFloatAsState(
+        targetValue = if (pickerDrag != null) 0f else 1f,
+        animationSpec = tween(150),
+        label = "pickerFade",
+    )
+    // However the picker closed (Back, Home), nothing is carried out of it any more.
+    LaunchedEffect(widgetPickerTarget) { if (widgetPickerTarget == null) pickerDrag = null }
     var externalDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var dockBounds by remember { mutableStateOf(ComposeRect.Zero) }
     var feedOpen by remember { mutableStateOf(false) }
@@ -199,7 +226,6 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     var folderAppMenu by remember { mutableStateOf<AppEntry?>(null) }
     var tabsFor by remember { mutableStateOf<AppEntry?>(null) }
     var movePageFor by remember { mutableStateOf<String?>(null) }
-    var resizeFor by remember { mutableStateOf<String?>(null) }
     var renameFolderFor by remember { mutableStateOf<String?>(null) }
     var notificationAccess by remember { mutableStateOf(VelaNotificationListener.isEnabled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
@@ -450,11 +476,14 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 }
             }
             .homeGestures(
-                enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen && resizeFor == null,
+                enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen && !resizing,
                 // Turned off, it mustn't take the swipe at all: even one that opens nothing hands the
                 // finger's speed to the slide, which carried the feed a little way in and back.
                 feedAllowed = currentPage == 0 && settings.feedEnabled,
-                onPageDrag = { dx -> pagerState.dispatchRawDelta(-dx) },
+                onPageDrag = { dx ->
+                    resizeFor = null
+                    pagerState.dispatchRawDelta(-dx)
+                },
                 onPageSettle = { velocityX ->
                     // Where the pages are now, as a page number with a fraction; a flick goes on
                     // to the next page in its direction, anything else to the nearest one.
@@ -509,7 +538,15 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             onFoldHomeIntoDock = vm::foldHomeIntoDock,
             onMoveHomeToDock = vm::moveHomeToDock,
             onDockBounds = { dockBounds = it },
-            externalDragPoint = { if (drawerDragApp != null) drawerDragPos else null },
+            externalDragPoint = {
+                when {
+                    drawerDragApp != null -> drawerDragPos
+                    pickerDrag != null -> pickerDragPos
+                    else -> null
+                }
+            },
+            externalDragSpan = { pickerDrag?.let { binder.spanFor(it.info) } },
+            pageKey = layout::pageId,
             onExternalDropCell = { externalDropCell = it },
             onOpenDrawer = { openDrawer() },
             onOpenFolder = { item -> folderTargetId = item.id },
@@ -534,6 +571,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             onDragBegan = {
                 itemMenuId = null
                 dockSheetTarget = null
+                resizeFor = null
             },
             dropBar = dropBar,
             canUninstall = { app -> canUninstall(context, app) },
@@ -541,6 +579,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             resizingId = resizeFor,
             onResizeWidget = { item, block -> vm.resizeWidget(item.id, block) },
             onResizeDone = { resizeFor = null },
+            // As in Loom, a widget just moved can be resized straight away.
+            onWidgetDropped = { item -> resizeFor = item.id },
             onNewPage = { draggedId ->
                 val pages = pagerState.pageCount
                 canAddPageFor(layout.homeItems, pages, draggedId).also { add -> if (add) dragPages = pages + 1 }
@@ -1024,11 +1064,6 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 anchor = lastTouch,
                 locked = homeLocked,
                 lockEnabled = settings.homeLock,
-                pageCount = pageCount,
-                onAddPage = {
-                    homeMenuOpen = false
-                    vm.addPage { page -> pendingPage = page }
-                },
                 onAddWidget = {
                     homeMenuOpen = false
                     if (!vm.refuseWhenLocked()) widgetPickerTarget = WidgetTarget.Home
@@ -1058,25 +1093,60 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         }
 
         widgetPickerTarget?.let { target ->
-            WidgetPickerScreen(
-                manager = binder.manager,
-                hasWidget = target == WidgetTarget.Feed && layout.feedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID,
-                revision = packagesRevision,
-                subtitle = stringResource(
-                    if (target == WidgetTarget.Feed) R.string.widget_picker_feed else R.string.widget_picker_home,
-                ),
-                onSelect = { info ->
-                    widgetPickerTarget = null
-                    binder.bind(info, target)
-                },
-                onRemove = {
-                    if (target == WidgetTarget.Feed) {
-                        binder.clearFeed(layout.feedWidgetId)
+            // Unseen while a widget is carried out of it, but still there: the finger is on it.
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = pickerFade }) {
+                WidgetPickerScreen(
+                    manager = binder.manager,
+                    hasWidget = target == WidgetTarget.Feed && layout.feedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID,
+                    revision = packagesRevision,
+                    subtitle = stringResource(
+                        if (target == WidgetTarget.Feed) R.string.widget_picker_feed else R.string.widget_picker_home,
+                    ),
+                    onSelect = { info ->
                         widgetPickerTarget = null
-                    }
-                },
-                onDismiss = { widgetPickerTarget = null },
-            )
+                        binder.bind(info, target)
+                    },
+                    carry = if (target != WidgetTarget.Home) {
+                        null
+                    } else {
+                        WidgetCarryEvents(
+                            onPickUp = { widget, finger ->
+                                buzz()
+                                externalDropCell = null
+                                pickerDragPos = finger
+                                pickerDrag = widget
+                            },
+                            onCarry = { finger -> pickerDragPos = finger },
+                            onLetGo = {
+                                val info = pickerDrag?.info
+                                val cell = externalDropCell
+                                pickerDrag = null
+                                widgetPickerTarget = null
+                                if (info != null && cell != null) {
+                                    binder.bind(info, WidgetTarget.Cell(pagerState.targetPage, cell.first, cell.second))
+                                } else {
+                                    toast(UiText.Res(R.string.msg_widget_no_room))
+                                }
+                            },
+                        )
+                    },
+                    onRemove = {
+                        if (target == WidgetTarget.Feed) {
+                            binder.clearFeed(layout.feedWidgetId)
+                            widgetPickerTarget = null
+                        }
+                    },
+                    onDismiss = { widgetPickerTarget = null },
+                )
+            }
+        }
+
+        pickerDrag?.let { widget ->
+            Canvas(Modifier.fillMaxSize().zIndex(20f)) {
+                translate(pickerDragPos.x - widget.size.width / 2f, pickerDragPos.y - widget.size.height / 2f) {
+                    drawLayer(widget.picture)
+                }
+            }
         }
 
         appSheetTarget?.let { target ->

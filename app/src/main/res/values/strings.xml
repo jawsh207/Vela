@@ -79,7 +79,6 @@
     <string name="move_right">Move right</string>
     <string name="remove_folder">Remove folder</string>
     <string name="add_widget">Add a widget</string>
-    <string name="add_page">Add a page</string>
     <string name="set_wallpaper">Wallpaper</string>
     <string name="open_drawer">Open the app drawer</string>
     <string name="home_settings">Home settings</string>
@@ -94,7 +93,7 @@
     <string name="msg_no_wallpaper_picker">This phone has no wallpaper picker.</string>
     <string name="share_article">Share article</string>
     <string name="widget_picker_feed">It will sit at the top of the feed.</string>
-    <string name="widget_picker_home">It will take the first free space on the home screen that fits its size.</string>
+    <string name="widget_picker_home">Tap a widget to add it to this page, or hold it and drag it where you want it.</string>
     <string name="off">Off</string>
     <string name="settings_section_home">Home screen</string>
     <string name="settings_section_drawer_feed">Drawer, feed and gestures</string>

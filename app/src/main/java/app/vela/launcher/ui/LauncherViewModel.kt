@@ -220,6 +220,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
+        edit { tidyPages() }
+
         // Pinned shortcuts' icons come from their apps, so they're asked again after any install.
         viewModelScope.launch {
             combine(
@@ -400,13 +402,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             if (!prefs.resizeHomeItem(id, block)) say(R.string.msg_widget_no_room_resize)
         }
-    }
-
-    fun addPage(onAdded: (Int) -> Unit) {
-        if (refuseWhenLocked()) return
-        val next = layout.value.pageCount
-        edit { setHomePages(next + 1) }
-        onAdded(next)
     }
 
     fun setHomeFolderSmart(id: String, smart: Boolean) {
@@ -688,8 +683,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         edit { updateHome { list -> list.map { if (it.id == itemId) it.copy(appWidgetId = appWidgetId) else it } } }
     }
 
-    /** Stores a widget on the desktop; false when no page has room for its size. */
-    suspend fun placeHomeWidget(appWidgetId: Int, provider: String, page: Int, cols: Int, rows: Int): Boolean =
-        prefs.placeHomeWidget(appWidgetId, page, cols, rows, provider)
+    /** Puts a widget on the desktop; see [Prefs.placeHomeWidget]. */
+    suspend fun placeHomeWidget(
+        appWidgetId: Int,
+        provider: String,
+        page: Int,
+        cols: Int,
+        rows: Int,
+        near: Pair<Int, Int>?,
+    ): String? = prefs.placeHomeWidget(appWidgetId, page, cols, rows, provider, near)
 
 }

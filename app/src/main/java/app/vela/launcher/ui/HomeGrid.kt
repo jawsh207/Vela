@@ -84,6 +84,7 @@ import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
 import app.vela.launcher.data.IconSizing
+import app.vela.launcher.data.nearestFreeCell
 import kotlin.math.roundToInt
 
 /** The space between the desktop's cells. */
@@ -117,6 +118,8 @@ fun HomeGrid(
      * as a function so following the finger never recomposes the page.
      */
     dragPoint: () -> Offset? = { null },
+    /** How many cells what is carried in takes, when it is a widget from the picker. */
+    dragSpan: () -> WidgetSpan? = { null },
     onDragCell: (Pair<Int, Int>?) -> Unit = {},
     /** The dock's top edge in window coordinates; a tile carried below it is dropped there. */
     dockTop: Float? = null,
@@ -147,6 +150,8 @@ fun HomeGrid(
     resizingId: String? = null,
     onResizeWidget: (HomeItem, CellBlock) -> Unit = { _, _ -> },
     onResizeDone: () -> Unit = {},
+    /** A widget was dragged and let go on its own page: its resize frame can show. */
+    onWidgetDropped: (HomeItem) -> Unit = {},
 ) {
     val dropAway by rememberUpdatedState(onDropAway)
     val dropItem by rememberUpdatedState(onDropItem)
@@ -157,6 +162,9 @@ fun HomeGrid(
     val openFolder by rememberUpdatedState(onOpenFolder)
     val dragCell by rememberUpdatedState(onDragCell)
     val carriedPoint by rememberUpdatedState(dragPoint)
+    val carriedSpan by rememberUpdatedState(dragSpan)
+    val widgetDropped by rememberUpdatedState(onWidgetDropped)
+    val itemsNow by rememberUpdatedState(items)
     val dragDockTop by rememberUpdatedState(dockTop)
     val dropOnDock by rememberUpdatedState(onDropOnDock)
     val uninstall by rememberUpdatedState(onUninstall)
@@ -263,6 +271,7 @@ fun HomeGrid(
                 dropAway(item, col, row, pageOrigin() + Offset(col * stepX, row * stepY))
                 return
             }
+            if (item.kind == HomeItemKind.WIDGET) widgetDropped(item)
             val (col, row) = cellFor(dropX, dropY, item.spanCols, item.spanRows)
             if (col != item.col || row != item.row) {
                 glide(item.id, Offset(dropX, dropY), Offset(col * stepX, row * stepY))
@@ -272,16 +281,29 @@ fun HomeGrid(
             }
         }
 
-        // Where a shortcut dragged in from the drawer would land, if the pointer is over the grid.
+        // Where something carried in would land, if the pointer is over the grid: an icon in the
+        // cell under it, a widget on the nearest space that is free.
         // Changes only when the finger crosses into another cell, so the highlight redraws then.
         val externalCell by remember(stepX, stepY, gridWidthPx, gridHeightPx, columns, rows) {
             derivedStateOf {
                 carriedPoint()?.let { point ->
                     val local = point - pageOrigin()
-                    if (local.x in 0f..gridWidthPx && local.y in 0f..gridHeightPx) {
-                        cellFor(local.x, local.y, 1, 1)
+                    if (local.x !in 0f..gridWidthPx || local.y !in 0f..gridHeightPx) return@let null
+                    val span = carriedSpan()
+                    val cols = span?.cols ?: 1
+                    val rowsTaken = span?.rows ?: 1
+                    // It is held by its middle, and a cell is counted from its corner.
+                    val (col, row) = cellFor(
+                        local.x - (stepX * cols - gapPx) / 2f,
+                        local.y - (stepY * rowsTaken - gapPx) / 2f,
+                        cols,
+                        rowsTaken,
+                    )
+                    if (span == null) {
+                        col to row
                     } else {
-                        null
+                        val page = itemsNow.firstOrNull()?.page ?: 0
+                        nearestFreeCell(itemsNow, col, row, cols, rowsTaken, columns, rows, page)
                     }
                 }
             }
@@ -301,12 +323,13 @@ fun HomeGrid(
         )
 
         externalCell?.let { (col, row) ->
+            val span = carriedSpan()
             Box(
                 Modifier
                     .offset { IntOffset((col * stepX).roundToInt(), (row * stepY).roundToInt()) }
                     .size(
-                        with(density) { (columnPx - gapPx).coerceAtLeast(0f).toDp() },
-                        with(density) { (rowPx - gapPx).coerceAtLeast(0f).toDp() },
+                        with(density) { (stepX * (span?.cols ?: 1) - 2 * gapPx).coerceAtLeast(0f).toDp() },
+                        with(density) { (stepY * (span?.rows ?: 1) - 2 * gapPx).coerceAtLeast(0f).toDp() },
                     )
                     .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),

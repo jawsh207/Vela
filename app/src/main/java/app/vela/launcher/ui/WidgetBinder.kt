@@ -40,6 +40,9 @@ import kotlin.math.ceil
 /** The launcher's one widget host; its id must stay the same so placed widgets keep working. */
 const val WIDGET_HOST_ID = 0x56454C41
 
+/** How many cells a widget takes. */
+data class WidgetSpan(val cols: Int, val rows: Int)
+
 /** Where a widget that is being placed should end up. */
 sealed interface WidgetTarget {
     /** The slot at the top of the feed. */
@@ -47,6 +50,9 @@ sealed interface WidgetTarget {
 
     /** The first free space on the desktop page being shown. */
     data object Home : WidgetTarget
+
+    /** Where it was dropped on the desktop: the free space nearest to that cell. */
+    data class Cell(val page: Int, val col: Int, val row: Int) : WidgetTarget
 
     /** A placeholder a restored backup left on the desktop, by its item id. */
     data class Placeholder(val itemId: String) : WidgetTarget
@@ -67,6 +73,8 @@ class WidgetBinder internal constructor(
     internal var grid: GridConfig = GridConfig()
     internal var screenWidthDp: Int = 0
     internal var screenHeightDp: Int = 0
+    /** Called with the new item's id once a widget is on the desktop. */
+    internal var onPlaced: (String) -> Unit = {}
     internal var bindLauncher: ActivityResultLauncher<Intent>? = null
 
     /** A message for the feed's widget slot when placing its widget failed. */
@@ -157,15 +165,22 @@ class WidgetBinder internal constructor(
                 feedError = null
                 vm.setFeedWidget(id)
             }
-            WidgetTarget.Home -> scope.launch {
-                val (cols, rows) = spanFor(info)
-                val placed = vm.placeHomeWidget(id, info.provider.flattenToString(), currentPage, cols, rows)
-                if (!placed) {
-                    release(id)
-                    fail(target, UiText.Res(R.string.msg_widget_no_room))
-                }
-            }
+            WidgetTarget.Home -> placeOnHome(target, id, info, currentPage, near = null)
+            is WidgetTarget.Cell -> placeOnHome(target, id, info, target.page, near = target.col to target.row)
             is WidgetTarget.Placeholder -> vm.fillWidgetPlaceholder(target.itemId, id)
+        }
+    }
+
+    private fun placeOnHome(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo, page: Int, near: Pair<Int, Int>?) {
+        scope.launch {
+            val (cols, rows) = spanFor(info)
+            val placed = vm.placeHomeWidget(id, info.provider.flattenToString(), page, cols, rows, near)
+            if (placed != null) {
+                onPlaced(placed)
+            } else {
+                release(id)
+                fail(target, UiText.Res(R.string.msg_widget_no_room))
+            }
         }
     }
 
@@ -192,7 +207,7 @@ class WidgetBinder internal constructor(
      * How many cells a widget asks for, from its provider's minimum size against the cells this
      * screen gives the grid: Loom's rule for laying a widget out at its own size.
      */
-    private fun spanFor(info: AppWidgetProviderInfo): Pair<Int, Int> {
+    fun spanFor(info: AppWidgetProviderInfo): WidgetSpan {
         val gap = 6f
         val cellWidth = ((screenWidthDp - 2 * 16 - gap * (grid.columns - 1)) / grid.columns).coerceAtLeast(24f)
         // The top bar, page dots, dock and paddings take roughly this much before the grid starts.
@@ -201,13 +216,18 @@ class WidgetBinder internal constructor(
             .coerceAtLeast(cellWidth + 18f)
         val cols = ceil((info.minWidth + gap) / (cellWidth + gap)).toInt().coerceIn(1, grid.columns)
         val rows = ceil((info.minHeight + gap) / (cellHeight + gap)).toInt().coerceIn(1, grid.rows)
-        return cols to rows
+        return WidgetSpan(cols, rows)
     }
 }
 
 /** The screen's [WidgetBinder], with its host listening while the screen is shown. */
 @Composable
-fun rememberWidgetBinder(vm: LauncherViewModel, currentPage: Int, grid: GridConfig): WidgetBinder {
+fun rememberWidgetBinder(
+    vm: LauncherViewModel,
+    currentPage: Int,
+    grid: GridConfig,
+    onPlaced: (String) -> Unit,
+): WidgetBinder {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
@@ -223,6 +243,7 @@ fun rememberWidgetBinder(vm: LauncherViewModel, currentPage: Int, grid: GridConf
         )
     }
     binder.currentPage = currentPage
+    binder.onPlaced = onPlaced
     binder.grid = grid
     binder.screenWidthDp = configuration.screenWidthDp
     binder.screenHeightDp = configuration.screenHeightDp

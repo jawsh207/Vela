@@ -9,11 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.math.hypot
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -113,13 +115,11 @@ fun Modifier.tileGestures(
 }
 
 /**
- * Long press and long-press drag for a hosted widget. Unlike [tileGestures] the press is left
- * entirely to the widget: taps, buttons inside it keep working, and only a long press that turns
- * into movement is consumed by the grid. A long press without movement still opens the tile's menu.
- *
- * The finger may start moving before the long-press timeout; that movement is not thrown away. It
- * is carried into the drag, so pressing and dragging a widget feels the same as dragging an icon.
- * A widget that consumed a vertical movement (a list scrolling) keeps its gesture.
+ * Long press and long-press drag for a hosted widget. Unlike [tileGestures] the press is left to the
+ * widget at first: its taps, buttons and lists keep working, and a swipe that starts on it still
+ * turns the page. Once the press has been held, the touch is the grid's alone, and the widget is told
+ * its press was cancelled. Without that, letting go counted as a tap on the widget too, which opened
+ * its app over the menu.
  */
 @Composable
 fun Modifier.widgetGestures(
@@ -128,7 +128,7 @@ fun Modifier.widgetGestures(
     onDragStart: () -> Unit,
     onDrag: (position: Offset, delta: Offset) -> Unit,
     onDragEnd: () -> Unit,
-    dragThreshold: Dp = 4.dp,
+    dragThreshold: Dp = 6.dp,
 ): Modifier {
     val longPress = rememberUpdatedState(onLongPress)
     val dragStart = rememberUpdatedState(onDragStart)
@@ -136,70 +136,113 @@ fun Modifier.widgetGestures(
     val dragEnd = rememberUpdatedState(onDragEnd)
     return pointerInput(key) {
         val threshold = dragThreshold.toPx()
-        val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            if (!awaitHold(down)) return@awaitEachGesture
 
-            var movedX = 0f
-            var movedY = 0f
-            var lifted = false
-            var widgetScrolled = false
-            var lastPosition = down.position
-
-            val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) {
-                        lifted = true
-                        break
-                    }
-                    val delta = change.position - change.previousPosition
-                    movedX += delta.x
-                    movedY += delta.y
-                    lastPosition = change.position
-                    if (change.isConsumed && abs(movedY) > abs(movedX) &&
-                        hypot(movedX, movedY) > slop
-                    ) {
-                        widgetScrolled = true
-                        break
-                    }
-                }
-                !lifted
-            }
-
-            if (widgetScrolled) return@awaitEachGesture
-            // A tap belongs to the widget itself.
-            if (held == false) return@awaitEachGesture
-
-            var dragging = hypot(movedX, movedY) > threshold
-            if (dragging) {
-                dragStart.value()
-                drag.value(lastPosition, Offset(movedX, movedY))
-            }
-
+            var moved = Offset.Zero
+            var dragging = false
+            var menuShown = false
             while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
+                val next = if (dragging || menuShown) {
+                    Held(awaitClaimed(down.id))
+                } else {
+                    withTimeoutOrNull(MENU_DELAY_MILLIS) { Held(awaitClaimed(down.id)) }
+                }
+                if (next == null) {
+                    // Held still: the menu opens under the finger, as it does for icons. Moving after
+                    // that still picks the widget up, which closes the menu again.
+                    menuShown = true
+                    longPress.value()
+                    continue
+                }
+                val change = next.change ?: break
                 val delta = change.position - change.previousPosition
-                if (!dragging) {
-                    movedX += delta.x
-                    movedY += delta.y
-                    if (hypot(movedX, movedY) > threshold) {
+                if (dragging) {
+                    drag.value(change.position, delta)
+                } else {
+                    moved += delta
+                    if (moved.getDistance() > threshold) {
                         dragging = true
                         dragStart.value()
-                        drag.value(change.position, Offset(movedX, movedY))
+                        drag.value(change.position, moved)
                     }
-                } else {
-                    change.consume()
-                    drag.value(change.position, delta)
                 }
             }
-            if (dragging) dragEnd.value() else longPress.value()
+            when {
+                dragging -> dragEnd.value()
+                !menuShown -> longPress.value()
+            }
         }
     }
 }
+
+/**
+ * Tap, or press and hold to pick something up at once and carry it: for the widget picker, where
+ * nothing else belongs to a long press. Positions are inside this element. A swipe before the press
+ * has been held is left to the list.
+ */
+@Composable
+fun Modifier.pickUpGestures(
+    key: Any?,
+    onTap: () -> Unit,
+    onPickUp: (Offset) -> Unit,
+    onCarry: (Offset) -> Unit,
+    onLetGo: () -> Unit,
+): Modifier {
+    val tap = rememberUpdatedState(onTap)
+    val pickUp = rememberUpdatedState(onPickUp)
+    val carry = rememberUpdatedState(onCarry)
+    val letGo = rememberUpdatedState(onLetGo)
+    return pointerInput(key) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!awaitHold(down, onTap = { tap.value() })) return@awaitEachGesture
+            pickUp.value(down.position)
+            while (true) {
+                val change = awaitClaimed(down.id) ?: break
+                carry.value(change.position)
+            }
+            letGo.value()
+        }
+    }
+}
+
+/**
+ * Waits for the press that began with [down] to be held for the long-press time. False when it was
+ * lifted first (then [onTap] is called) or moved away, which a swipe does.
+ */
+private suspend fun AwaitPointerEventScope.awaitHold(down: PointerInputChange, onTap: () -> Unit = {}): Boolean {
+    val slop = viewConfiguration.touchSlop
+    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        var moved = Offset.Zero
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                onTap()
+                break
+            }
+            moved += change.position - change.previousPosition
+            if (moved.getDistance() > slop) break
+        }
+        true
+    }
+    return ended == null
+}
+
+/**
+ * The next event of the finger [id], taken before anything inside this element sees it; null once it
+ * is lifted. A consumed change still has its positions, so they can be read afterwards.
+ */
+private suspend fun AwaitPointerEventScope.awaitClaimed(id: PointerId): PointerInputChange? {
+    val event = awaitPointerEvent(PointerEventPass.Initial)
+    val change = event.changes.firstOrNull { it.id == id }
+    event.changes.forEach { it.consume() }
+    return change?.takeIf { it.pressed }
+}
+
+/** An event that came in time, told apart from none having come: [change] is null for a lift. */
+private class Held(val change: PointerInputChange?)
 
 /** How long a long press may stay still before its menu opens without waiting for the lift. */
 private const val MENU_DELAY_MILLIS = 350L

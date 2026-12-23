@@ -61,7 +61,7 @@ class Prefs(private val context: Context) {
     /** Applies a change to the desktop in one read-modify-write so quick drags cannot interleave. */
     suspend fun updateHome(transform: (List<HomeItem>) -> List<HomeItem>) {
         context.velaStore.edit { prefs ->
-            prefs[KEY_HOME] = encodeHome(transform(decodeHome(prefs[KEY_HOME])))
+            prefs.saveHome(transform(decodeHome(prefs[KEY_HOME])))
         }
     }
 
@@ -107,12 +107,10 @@ class Prefs(private val context: Context) {
         val grid = decodeGrid(prefs)
         val dock = decodeDock(prefs[KEY_DOCK])
         val overflow = dock.drop(grid.dock).mapNotNull(::dockSlotAsHomeItem)
-        val pages = (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1)
-        val result = migrateLayout(decodeHome(prefs[KEY_HOME]), grid, pages, overflow)
-        prefs[KEY_HOME] = encodeHome(result.items)
+        val home = decodeHome(prefs[KEY_HOME])
+        val result = migrateLayout(home, grid, pagesUsed(home), overflow)
+        prefs.saveHome(result.items)
         if (dock.size > grid.dock) prefs[KEY_DOCK] = encodeDock(dock.take(grid.dock))
-        // A layout that needed a new page keeps it, even past the seven pages the menu can add.
-        if (result.pages > pages) prefs[KEY_HOME_PAGES] = result.pages
     }
 
     /** Moves any dock slots the dock has no room for onto the desktop. Does nothing otherwise. */
@@ -185,7 +183,8 @@ class Prefs(private val context: Context) {
             )
             put("home", encodeHome(home))
             put("dock", dockToJson(decodeDock(prefs[KEY_DOCK])))
-            put("homePages", prefs[KEY_HOME_PAGES] ?: 1)
+            // Only read by versions before 0.3.5: pages now follow from what is on them.
+            put("homePages", pagesUsed(home))
             put("tabs", prefs[KEY_TABS] ?: "[]")
             put("feeds", prefs[KEY_FEEDS] ?: "[]")
             put("labels", prefs[KEY_LABELS] ?: "{}")
@@ -252,8 +251,8 @@ class Prefs(private val context: Context) {
             prefs[KEY_GRID_ROWS] = grid.rows
             prefs[KEY_GRID_DOCK] = grid.dock
             prefs[KEY_GRID_DRAWER] = grid.drawerColumns
-            prefs[KEY_HOME] = encodeHome(restoredHome)
-            prefs[KEY_HOME_PAGES] = root.optInt("homePages", 1).coerceIn(1, MaxHomePages)
+            prefs.remove(KEY_PAGE_IDS)
+            prefs.saveHome(restoredHome)
             root.optJSONArray("dock")?.let { array ->
                 prefs[KEY_DOCK] = encodeDock(dockFromJson(array))
             }
@@ -309,7 +308,7 @@ class Prefs(private val context: Context) {
             val current = decodeHome(prefs[KEY_HOME])
             val grid = decodeGrid(prefs)
             val cell = firstFreeCell(current, 1, 1, grid.columns, grid.rows, page) ?: return@edit
-            prefs[KEY_HOME] = encodeHome(
+            prefs.saveHome(
                 current + HomeItem(
                     id = UUID.randomUUID().toString(),
                     kind = HomeItemKind.APP,
@@ -351,10 +350,8 @@ class Prefs(private val context: Context) {
             val grid = decodeGrid(prefs)
             val w = item.spanCols.coerceIn(1, grid.columns)
             val h = item.spanRows.coerceIn(1, grid.rows)
-            val pages = maxOf(
-                (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1),
-                (current.maxOfOrNull { it.page } ?: 0) + 1,
-            )
+            // The preferred page can be a new one that nothing is on yet.
+            val pages = maxOf(pagesUsed(current), minOf(preferredPage + 1, MaxHomePages))
             val start = preferredPage.coerceIn(0, pages - 1)
             val order = (start until pages) + (0 until start)
             var spot: Triple<Int, Int, Int>? = null
@@ -364,11 +361,10 @@ class Prefs(private val context: Context) {
                 break
             }
             val (page, col, row) = spot ?: Triple(pages, 0, 0)
-            if (page >= pages) prefs[KEY_HOME_PAGES] = page + 1
-            prefs[KEY_HOME] = encodeHome(
+            val placed = prefs.saveHome(
                 current + item.copy(page = page, col = col, row = row, spanCols = w, spanRows = h),
             )
-            landed = page
+            landed = placed.lastOrNull()?.page ?: page
         }
         return landed
     }
@@ -384,7 +380,7 @@ class Prefs(private val context: Context) {
             val item = current.firstOrNull { it.id == itemId } ?: return@edit
             val grid = decodeGrid(prefs)
             if (!fitsBlock(current, item, block, grid.columns, grid.rows)) return@edit
-            prefs[KEY_HOME] = encodeHome(
+            prefs.saveHome(
                 current.map {
                     if (it.id == itemId) {
                         it.copy(col = block.col, row = block.row, spanCols = block.spanCols, spanRows = block.spanRows)
@@ -408,7 +404,7 @@ class Prefs(private val context: Context) {
             val others = current.filterNot { it.id == itemId }
             val cell = firstFreeCell(others, item.spanCols, item.spanRows, grid.columns, grid.rows, page)
                 ?: return@edit
-            prefs[KEY_HOME] = encodeHome(
+            prefs.saveHome(
                 others + item.copy(page = page, col = cell.first, row = cell.second),
             )
             moved = true
@@ -431,7 +427,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun forgetPackage(packageName: String, serial: Long?) {
         context.velaStore.edit { prefs ->
-            prefs[KEY_HOME] = encodeHome(withoutPackage(decodeHome(prefs[KEY_HOME]), packageName, serial))
+            prefs.saveHome(withoutPackage(decodeHome(prefs[KEY_HOME]), packageName, serial))
             prefs[KEY_DOCK] = encodeDock(dockWithoutPackage(decodeDock(prefs[KEY_DOCK]), packageName, serial))
         }
     }
@@ -467,11 +463,11 @@ class Prefs(private val context: Context) {
                         slots.map { if (it.id == folderId) it.copy(folder = folder.copy(appKeys = remaining)) else it }
                     },
                 )
-                prefs[KEY_HOME] = encodeHome(next)
+                prefs.saveHome(next)
             } else {
                 val next = moveFolderAppToHome(home, folderId, appKey, page, col, row, grid.columns, grid.rows)
                     ?: return@edit
-                prefs[KEY_HOME] = encodeHome(next)
+                prefs.saveHome(next)
             }
             moved = true
         }
@@ -497,35 +493,41 @@ class Prefs(private val context: Context) {
                 grid.columns,
                 grid.rows,
             ) ?: return@edit
-            prefs[KEY_HOME] = encodeHome(next)
+            prefs.saveHome(next)
             added = true
         }
         return added
     }
 
     /**
-     * Binds a freshly created widget id into the first free block of [page] that fits the span its
-     * provider asks for (see [app.vela.launcher.ui.widgetSpan]), the way Loom lays widgets out by
-     * their minimum size rather than a fixed card.
+     * Puts a freshly created widget on [page], as many cells big as its provider asks for: on the
+     * block nearest to [near] (a column and row) when it was dropped somewhere, otherwise on the
+     * first free one. Returns the new item's id, or null when that page has no room.
      */
     suspend fun placeHomeWidget(
         appWidgetId: Int,
-        page: Int = 0,
+        page: Int,
         spanCols: Int,
         spanRows: Int,
-        provider: String? = null,
-    ): Boolean {
-        var placed = false
+        provider: String?,
+        near: Pair<Int, Int>? = null,
+    ): String? {
+        var placed: String? = null
         context.velaStore.edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val grid = decodeGrid(prefs)
             val cols = spanCols.coerceIn(1, grid.columns)
             val rows = spanRows.coerceIn(1, grid.rows)
-            val cell = firstFreeCell(current, cols, rows, grid.columns, grid.rows, page)
-                ?: return@edit
-            prefs[KEY_HOME] = encodeHome(
+            val (nearCol, nearRow) = near ?: (0 to 0)
+            val cell = if (near == null) {
+                firstFreeCell(current, cols, rows, grid.columns, grid.rows, page)
+            } else {
+                nearestFreeCell(current, nearCol, nearRow, cols, rows, grid.columns, grid.rows, page)
+            } ?: return@edit
+            val id = UUID.randomUUID().toString()
+            prefs.saveHome(
                 current + HomeItem(
-                    id = UUID.randomUUID().toString(),
+                    id = id,
                     kind = HomeItemKind.WIDGET,
                     col = cell.first,
                     row = cell.second,
@@ -536,9 +538,18 @@ class Prefs(private val context: Context) {
                     widgetProvider = provider,
                 ),
             )
-            placed = true
+            placed = id
         }
         return placed
+    }
+
+    /** Takes out empty pages kept by versions before 0.3.5, or left by anything else. */
+    suspend fun tidyPages() {
+        context.velaStore.edit { prefs ->
+            // Nothing read may also mean it couldn't be read: that is never saved over.
+            val home = decodeHome(prefs[KEY_HOME])
+            if (home.isNotEmpty()) prefs.saveHome(home)
+        }
     }
 
     /**
@@ -707,14 +718,14 @@ class Prefs(private val context: Context) {
                 }
                 if (placed == null) return@edit
                 prefs[KEY_DOCK] = encodeDock(slots.filterNot { it.id == slotId })
-                prefs[KEY_HOME] = encodeHome(current + placed)
+                prefs.saveHome(current + placed)
                 result = DropResult.Landed
                 return@edit
             }
             // Dropped on an icon: the two become one folder in that cell.
             val folded = foldKeysInto(target, dockSlotAppKeys(slot)) ?: return@edit
             prefs[KEY_DOCK] = encodeDock(slots.filterNot { it.id == slotId })
-            prefs[KEY_HOME] = encodeHome(
+            prefs.saveHome(
                 current.map { item -> if (item.id == target.id) folded else item },
             )
             result = DropResult.Landed
@@ -764,7 +775,7 @@ class Prefs(private val context: Context) {
                     if (other.id == slotId) DockSlot(id = other.id, folder = folder) else other
                 },
             )
-            prefs[KEY_HOME] = encodeHome(current.filterNot { it.id == itemId })
+            prefs.saveHome(current.filterNot { it.id == itemId })
             result = DropResult.Landed
         }
         return result
@@ -802,7 +813,7 @@ class Prefs(private val context: Context) {
             val next = slots.toMutableList()
             next.add(index.coerceIn(0, next.size), slot)
             prefs[KEY_DOCK] = encodeDock(next)
-            prefs[KEY_HOME] = encodeHome(current.filterNot { it.id == itemId })
+            prefs.saveHome(current.filterNot { it.id == itemId })
             result = DropResult.Landed
         }
         return result
@@ -888,10 +899,6 @@ class Prefs(private val context: Context) {
         context.velaStore.edit { prefs ->
             prefs[KEY_DOCK] = encodeDock(decodeDock(prefs[KEY_DOCK]).filterNot { it.id == id })
         }
-    }
-
-    suspend fun setHomePages(count: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_HOME_PAGES] = count.coerceIn(1, MaxHomePages) }
     }
 
     suspend fun setFeedEnabled(enabled: Boolean) {
@@ -993,7 +1000,7 @@ class Prefs(private val context: Context) {
         val KEY_ROTATE = booleanPreferencesKey("rotate_home")
         val KEY_HOME_LOCK = booleanPreferencesKey("home_lock")
         val KEY_HOME_LABELS = booleanPreferencesKey("show_home_labels")
-        val KEY_HOME_PAGES = intPreferencesKey("home_pages")
+        val KEY_PAGE_IDS = stringPreferencesKey("home_page_ids")
         val KEY_FIVE_COLUMNS = booleanPreferencesKey("five_column_default")
         val KEY_FEED_ENABLED = booleanPreferencesKey("feed_enabled")
         val KEY_FEED_IMAGES = booleanPreferencesKey("feed_large_images")
@@ -1029,20 +1036,39 @@ class Prefs(private val context: Context) {
             loaded = true,
         )
 
-        fun decodeLayout(prefs: Preferences): LayoutData = LayoutData(
-            grid = decodeGrid(prefs),
-            homeItems = decodeHome(prefs[KEY_HOME]),
-            homePages = (prefs[KEY_HOME_PAGES] ?: 1).coerceAtLeast(1),
-            dockSlots = decodeDock(prefs[KEY_DOCK]),
-            dockSeeded = prefs[KEY_DOCK] != null,
-            tabs = decodeTabs(prefs[KEY_TABS]),
-            activeTabId = prefs[KEY_ACTIVE_TAB],
-            labels = decodeLabels(prefs[KEY_LABELS]),
-            hiddenKeys = prefs[KEY_HIDDEN] ?: emptySet(),
-            feeds = prefs[KEY_FEEDS]?.let(::decodeFeeds).orEmpty(),
-            feedWidgetId = prefs[KEY_WIDGET_ID] ?: AppWidgetManager.INVALID_APPWIDGET_ID,
-            loaded = true,
-        )
+        /** How many pages [items] reach: one at least. */
+        fun pagesUsed(items: List<HomeItem>): Int = (items.maxOfOrNull { it.page } ?: 0) + 1
+
+        fun decodePageIds(raw: String?): List<Int> = raw?.split(',')?.mapNotNull(String::toIntOrNull).orEmpty()
+
+        /**
+         * The one way the desktop is saved: pages left with nothing on them go, and the rest close
+         * up (see [withoutEmptyPages]). Returns the items as saved, in the order given.
+         */
+        fun MutablePreferences.saveHome(items: List<HomeItem>): List<HomeItem> {
+            val tidy = withoutEmptyPages(items, decodePageIds(this[KEY_PAGE_IDS]))
+            this[KEY_HOME] = encodeHome(tidy.items)
+            this[KEY_PAGE_IDS] = tidy.ids.joinToString(",")
+            return tidy.items
+        }
+
+        fun decodeLayout(prefs: Preferences): LayoutData {
+            val home = decodeHome(prefs[KEY_HOME])
+            return LayoutData(
+                grid = decodeGrid(prefs),
+                homeItems = home,
+                pageIds = pageIdsFor(decodePageIds(prefs[KEY_PAGE_IDS]), pagesUsed(home)),
+                dockSlots = decodeDock(prefs[KEY_DOCK]),
+                dockSeeded = prefs[KEY_DOCK] != null,
+                tabs = decodeTabs(prefs[KEY_TABS]),
+                activeTabId = prefs[KEY_ACTIVE_TAB],
+                labels = decodeLabels(prefs[KEY_LABELS]),
+                hiddenKeys = prefs[KEY_HIDDEN] ?: emptySet(),
+                feeds = prefs[KEY_FEEDS]?.let(::decodeFeeds).orEmpty(),
+                feedWidgetId = prefs[KEY_WIDGET_ID] ?: AppWidgetManager.INVALID_APPWIDGET_ID,
+                loaded = true,
+            )
+        }
 
         fun decodeGrid(prefs: Preferences): GridConfig = GridConfig(
             columns = (prefs[KEY_GRID_COLUMNS] ?: 5).coerceIn(GridConfig.Columns),

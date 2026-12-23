@@ -52,6 +52,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.toSize
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -327,6 +343,16 @@ fun HomeWidgetView(
     }
 }
 
+/** A widget being carried out of the picker, and a picture of its preview to draw under the finger. */
+class CarriedWidget(val info: AppWidgetProviderInfo, val picture: GraphicsLayer, val size: Size)
+
+/** What the picker tells the screen while a widget is carried out of it; positions are in window coordinates. */
+class WidgetCarryEvents(
+    val onPickUp: (widget: CarriedWidget, finger: Offset) -> Unit,
+    val onCarry: (finger: Offset) -> Unit,
+    val onLetGo: () -> Unit,
+)
+
 /** One app's widgets, listed together under the app's name. */
 private class WidgetGroup(
     val packageName: String,
@@ -347,6 +373,8 @@ fun WidgetPickerScreen(
     revision: Int,
     subtitle: String,
     onSelect: (AppWidgetProviderInfo) -> Unit,
+    /** Set when a widget can be held and dragged out; the picker must stay, unseen, until it is let go. */
+    carry: WidgetCarryEvents?,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -403,7 +431,7 @@ fun WidgetPickerScreen(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     items(groups, key = { it.packageName }) { group ->
-                        WidgetGroupHeader(group = group, onSelect = onSelect)
+                        WidgetGroupHeader(group = group, onSelect = onSelect, carry = carry)
                     }
                 }
             }
@@ -424,6 +452,7 @@ fun WidgetPickerScreen(
 private fun WidgetGroupHeader(
     group: WidgetGroup,
     onSelect: (AppWidgetProviderInfo) -> Unit,
+    carry: WidgetCarryEvents?,
 ) {
     val context = LocalContext.current
     val appIcon = remember(group.packageName) {
@@ -459,6 +488,7 @@ private fun WidgetGroupHeader(
                     WidgetPreviewCard(
                         provider = provider,
                         onSelect = onSelect,
+                        carry = carry,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -473,6 +503,7 @@ private fun WidgetGroupHeader(
 private fun WidgetPreviewCard(
     provider: AppWidgetProviderInfo,
     onSelect: (AppWidgetProviderInfo) -> Unit,
+    carry: WidgetCarryEvents?,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -484,40 +515,75 @@ private fun WidgetPreviewCard(
         val minHeight = provider.minHeight.coerceAtLeast(1).toFloat()
         (minWidth / minHeight).coerceIn(0.7f, 2.2f)
     }
-    Column(
+    val picture = rememberGraphicsLayer()
+    var previewSize by remember { mutableStateOf(Size.Zero) }
+    var corner by remember { mutableStateOf(Offset.Zero) }
+    // Recorded only once it is picked up: from then on the picture is what is drawn here too.
+    var pickedUp by remember { mutableStateOf(false) }
+    // The preview is a picture here, not a working widget: this lies over it and takes every touch.
+    val touches = if (carry == null) {
+        Modifier.clickable { onSelect(provider) }
+    } else {
+        Modifier
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                role = Role.Button
+                onClick {
+                    onSelect(provider)
+                    true
+                }
+            }
+            .pickUpGestures(
+                key = provider.provider,
+                onTap = { onSelect(provider) },
+                onPickUp = { at ->
+                    pickedUp = true
+                    carry.onPickUp(CarriedWidget(provider, picture, previewSize), corner + at)
+                },
+                onCarry = { at -> carry.onCarry(corner + at) },
+                onLetGo = {
+                    pickedUp = false
+                    carry.onLetGo()
+                },
+            )
+    }
+    Box(
         modifier
             .clip(RoundedCornerShape(18.dp))
-            .clickable { onSelect(provider) }
-            .padding(bottom = 2.dp),
+            .onGloballyPositioned { corner = it.positionInRoot() },
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspect),
-            shape = RoundedCornerShape(16.dp),
-            color = searchBarColor(),
-        ) {
-            Box(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(bottom = 2.dp)) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(aspect)
+                    .onSizeChanged { previewSize = it.toSize() }
+                    .drawWithContent {
+                        if (pickedUp) {
+                            picture.record { this@drawWithContent.drawContent() }
+                            drawLayer(picture)
+                        } else {
+                            drawContent()
+                        }
+                    },
+                shape = RoundedCornerShape(16.dp),
+                color = searchBarColor(),
+            ) {
                 WidgetPreview(
                     provider = provider,
                     modifier = Modifier.fillMaxSize().padding(8.dp),
                 )
-                // The preview is a picture here, not a working widget: taps choose it.
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .clickable { onSelect(provider) },
-                )
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = label,
+                modifier = Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(Modifier.matchParentSize().then(touches))
     }
 }
 

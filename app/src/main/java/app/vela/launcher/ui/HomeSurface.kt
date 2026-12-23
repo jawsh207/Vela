@@ -151,6 +151,12 @@ fun HomeSurface(
     resizingId: String? = null,
     onResizeWidget: (HomeItem, CellBlock) -> Unit = { _, _ -> },
     onResizeDone: () -> Unit = {},
+    /** A widget was dragged and let go, on whichever page: its resize frame can show. */
+    onWidgetDropped: (HomeItem) -> Unit = {},
+    /** How many cells the widget at [externalDragPoint] takes; null when that is an app. */
+    externalDragSpan: () -> WidgetSpan? = { null },
+    /** What stays the same about a page when the ones before it go, so it stays on screen. */
+    pageKey: (Int) -> Int = { it },
     /**
      * Something is held at the right of the last page: adds a page if it should have one, and
      * answers whether it did. Given the dragged tile's id, or null for an app or dock icon.
@@ -181,6 +187,9 @@ fun HomeSurface(
         dockPlacesPx(density, dockRect.width, shownDockSlots(dockSlots, appsByKey).size, grid.columns, iconSize)
     val pageTopPx = with(density) { PageTop.toPx() }
     val edgePx = with(density) { TurnEdge.toPx() }
+    val widgetEdgePx = with(density) { WidgetTurnEdge.toPx() }
+    val carriedSpan by rememberUpdatedState(externalDragSpan)
+    val pageKeyNow by rememberUpdatedState(pageKey)
 
     // Whatever is in the air, held at a side of the screen between the bar at the top and the dock,
     // turns the page.
@@ -191,11 +200,13 @@ fun HomeSurface(
                 dockCarryApp != null -> dockCarryPointer
                 else -> externalDragPoint()
             }
+            val widget = carry.item?.kind == HomeItemKind.WIDGET || carriedSpan() != null
+            val edge = if (widget) widgetEdgePx else edgePx
             when {
                 point == null || point.y !in pagerRect.top..pagerRect.bottom -> 0
                 dropBar?.hot != null -> 0
-                point.x < pagerRect.left + edgePx -> -1
-                point.x > pagerRect.right - edgePx -> 1
+                point.x < pagerRect.left + edge -> -1
+                point.x > pagerRect.right - edge -> 1
                 else -> 0
             }
         }
@@ -203,7 +214,12 @@ fun HomeSurface(
     TurnPageAtEdge(
         pagerState,
         side = { heldSide },
-        onTurn = { carry.leavePage() },
+        onTurn = {
+            carry.leavePage()
+            // The next page works out its own landing cell, and says nothing when it has none.
+            dropCell = null
+            onExternalDropCell(null)
+        },
         onNewPage = { onNewPage(carry.item?.id) },
     )
     val inAir by remember { derivedStateOf { carry.item != null || dockCarryApp != null || externalDragPoint() != null } }
@@ -221,10 +237,14 @@ fun HomeSurface(
                 if (carry.landing && carry.holds(item.id)) carry.corner = at
             }
             // Folded into another tile it is gone; refused, it is back on its own page after a moment.
-            withTimeoutOrNull(DropConfirmMillis) {
-                snapshotFlow { items.firstOrNull { it.id == item.id } }
-                    .first { now -> now == null || (now.page == page && now.col == col && now.row == row) }
+            // Its page is looked up again each time: it moves up when the one it left was emptied.
+            val landed = withTimeoutOrNull(DropConfirmMillis) {
+                snapshotFlow { items.firstOrNull { it.id == item.id } to pagerState.targetPage }
+                    .first { (now, shown) ->
+                        now == null || (now.page == shown && now.col == col && now.row == row)
+                    }
             }
+            if (landed?.first?.kind == HomeItemKind.WIDGET) onWidgetDropped(item)
             if (carry.landing && carry.holds(item.id)) carry.finish()
         }
     }
@@ -248,6 +268,7 @@ fun HomeSurface(
             ) {
                 HorizontalPager(
                     state = pagerState,
+                    key = { index -> pageKeyNow(index) },
                     // Page swipes go through the home gesture layer, which also owns the feed drag;
                     // leaving the pager's own dragging on would fight it for the same touch.
                     userScrollEnabled = false,
@@ -292,6 +313,8 @@ fun HomeSurface(
                         resizingId = resizingId,
                         onResizeWidget = onResizeWidget,
                         onResizeDone = onResizeDone,
+                        onWidgetDropped = onWidgetDropped,
+                        dragSpan = externalDragSpan,
                         dragPoint = {
                             if (index != pagerState.targetPage) {
                                 null
@@ -456,6 +479,9 @@ private val PageTop = 12.dp
 
 /** How near a side of the pages something is held to turn them; the margin beside them counts too. */
 private val TurnEdge = 6.dp
+
+/** The same for a widget, which is held by its middle and so hard to get right to the side. */
+private val WidgetTurnEdge = 20.dp
 
 /** The room around a dock icon that lights up when a drop would fold onto it. */
 private val DockTileExtra = 8.dp

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fixed: letting go of a long-pressed widget also tapped it, which opened its app and got in the way
+  of resizing it. A slow page swipe that starts on a widget no longer picks the widget up either.
+- A widget can be resized as soon as it is added or moved: the frame shows by itself.
+- Widgets can be held and dragged out of the widget picker to any spot on any page, or to a new page
+  past the last one.
+- A home screen page with nothing left on it is removed. "Add a page" is gone from the menu: drag
+  something past the last page to make a new one.
+- Icons dragged out of the drawer or dock land in the cell under your finger. They could land one
+  cell to the right or below.
+
 ## 0.3.4
 
 - Home settings has an Open source licences page: what Vela is built with, who made it, and the

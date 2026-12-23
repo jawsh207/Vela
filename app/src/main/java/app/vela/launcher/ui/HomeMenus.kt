@@ -86,7 +86,6 @@ import app.vela.launcher.R
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.AppShortcut
 import app.vela.launcher.data.DrawerTab
-import app.vela.launcher.data.MaxHomePages
 import app.vela.launcher.data.HomeFolder
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
@@ -252,9 +251,7 @@ fun HomeMenu(
     anchor: Offset?,
     locked: Boolean,
     lockEnabled: Boolean,
-    pageCount: Int,
     onAddWidget: () -> Unit,
-    onAddPage: () -> Unit,
     onWallpaper: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -265,7 +262,6 @@ fun HomeMenu(
     AnchoredPopup(anchor, onDismiss) {
         if (!locked) {
             PopupAction(Icons.Rounded.Widgets, stringResource(R.string.add_widget), onClick = onAddWidget)
-            if (pageCount < MaxHomePages) PopupAction(Icons.Rounded.Add, stringResource(R.string.add_page), onClick = onAddPage)
         }
         PopupAction(Icons.Rounded.Wallpaper, stringResource(R.string.set_wallpaper), onClick = onWallpaper)
         PopupAction(Icons.Rounded.Apps, stringResource(R.string.open_drawer), onClick = onOpenDrawer)

@@ -47,8 +47,8 @@ data class LauncherSettings(
 data class LayoutData(
     val grid: GridConfig = GridConfig(),
     val homeItems: List<HomeItem> = emptyList(),
-    /** How many desktop pages exist; items on higher pages keep their page visible too. */
-    val homePages: Int = 1,
+    /** An id for each desktop page, which stays the page's own when the ones before it go. */
+    val pageIds: List<Int> = listOf(0),
     /** The dock's slots in the order the user arranged them. */
     val dockSlots: List<DockSlot> = emptyList(),
     /** False until the dock has been filled once, so an emptied dock is never refilled. */
@@ -65,6 +65,9 @@ data class LayoutData(
     /** False until the settings file has been read once. */
     val loaded: Boolean = false,
 ) {
-    /** Pages to show: at least the ones the user made, and any page something sits on. */
-    val pageCount: Int get() = maxOf(homePages, (homeItems.maxOfOrNull { it.page } ?: 0) + 1)
+    /** Pages to show: the ones something is on, or a single empty one. */
+    val pageCount: Int get() = pageIds.size
+
+    /** The id of page [index], also for one that is shown but not saved yet: the id it would get. */
+    fun pageId(index: Int): Int = pageIdsFor(pageIds, maxOf(pageCount, index + 1))[index]
 }

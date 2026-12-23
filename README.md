@@ -12,7 +12,8 @@ gesture away.
   search, and tabs you name and fill yourself — the **+** at the end of the tab strip adds one,
   and the **Add apps** tile at the end of a tab chooses the apps in it. Home settings › Drawer tabs
   puts tabs in order: drag one by its handle.
-- **Desktop pages.** Long-press empty wallpaper to add a page, a widget or the drawer. Swipe between
+- **Desktop pages.** Drag something past the last page to make a new one; a
+  page with nothing left on it goes. Long-press empty wallpaper to add a widget or open the drawer. Swipe between
   pages; the dots above the dock show where you are. Drag a tile to the side of the screen to carry
   it to another page, or long-press it to pick one.
 - **Drag and drop everywhere.** A long press lifts an icon: drop it on a free cell, or on another
@@ -70,8 +71,8 @@ gesture away.
   and an app installed in both keeps a separate icon, place and name for each. A switch at the end
   of *All apps* pauses work apps. Private Space has its own section there: locked, it shows only
   its row; unlocked, its apps. Its apps never appear in tabs or search.
-- **Widgets.** A desktop widget takes the cells its size asks for; *Resize widget* in its menu lets
-  you drag its edges.
+- **Widgets.** Hold a widget in the picker and drag it onto any page. It takes the cells its size
+  asks for, and its edges can be dragged once it lands, or later with *Resize widget* in its menu.
 - **Looks like the rest of the family.** Settings, sheets and lists use the same grouped cards,
   headings, search bar and colours as Calendar, Contacts, Dialtone and Notes.
 - **Icons.** Every icon (home screen, dock, drawer, folders, shortcuts) takes the shape picked in
