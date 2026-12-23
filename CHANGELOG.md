@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: with the feed page turned off, swiping right on the first page could still pull it out a
+  little way.
+
 ## 0.3.3
 
 - Search in the app drawer finds every app, whichever tab it is in. It only looked in the open tab.
