@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.5
+
 - Fixed: letting go of a long-pressed widget also tapped it, which opened its app and got in the way
   of resizing it. A slow page swipe that starts on a widget no longer picks the widget up either.
 - A widget can be resized as soon as it is added or moved: the frame shows by itself.
