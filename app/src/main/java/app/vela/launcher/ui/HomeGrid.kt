@@ -83,7 +83,8 @@ import app.vela.launcher.data.HomeItemKind
 import app.vela.launcher.data.IconSizing
 import kotlin.math.roundToInt
 
-private val CellGap = 6.dp
+/** The space between the desktop's cells. */
+internal val CellGap = 6.dp
 
 /** The space between an icon and its name. */
 private val LabelGap = 6.dp

@@ -10,6 +10,8 @@
 - App icons are the same size as in Loom on the same phone and grid, on the home screen, in the
   dock, folders and the app drawer. They were noticeably smaller. On grids with many rows they
   shrink to leave room for their names.
+- The dock has the same space at its sides as the home screen: its first and last icons line up with
+  the outer columns above, and the others are spread evenly between them.
 
 ## 0.3.0
 

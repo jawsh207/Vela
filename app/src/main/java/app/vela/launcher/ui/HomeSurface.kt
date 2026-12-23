@@ -63,10 +63,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.data.AppEntry
+import app.vela.launcher.data.DockPlaces
 import app.vela.launcher.data.DockSlot
 import app.vela.launcher.data.GridConfig
 import app.vela.launcher.data.HomeItem
@@ -149,8 +151,10 @@ fun HomeSurface(
     // The cell under whatever is in the air, whichever container it came from.
     var dropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val ghostHalfPx = with(LocalDensity.current) { iconSize.toPx() / 2f }
-    val dockPadPx = with(LocalDensity.current) { DockPadding.toPx() }
     val dockFoldRadiusPx = ghostHalfPx
+    val density = LocalDensity.current
+    fun dockPlaces(): DockPlaces =
+        dockPlacesPx(density, dockRect.width, shownDockSlots(dockSlots, appsByKey).size, grid.columns, iconSize)
     LaunchedEffect(dockRect) { if (dockRect.height > 0f) onDockBounds(dockRect) }
 
     Box(Modifier.fillMaxSize()) {
@@ -227,7 +231,7 @@ fun HomeSurface(
                                 dockRect,
                                 x,
                                 y,
-                                dockPadPx,
+                                dockPlaces(),
                                 dockFoldRadiusPx,
                             )
                             if (slot != null) {
@@ -235,7 +239,7 @@ fun HomeSurface(
                             } else {
                                 onMoveHomeToDock(
                                     id,
-                                    dockDropIndex(dockSlots, appsByKey, dockRect, x, dockPadPx),
+                                    dockDropIndex(dockSlots, appsByKey, dockRect, x, dockPlaces()),
                                 )
                             }
                         },
@@ -308,6 +312,7 @@ fun HomeSurface(
                     dots = dots,
                     onDragBegan = onDragBegan,
                     iconSize = iconSize,
+                    columns = grid.columns,
                     dropBar = dropBar,
                     canUninstall = canUninstall,
                     onRemove = onRemoveDockSlot,
@@ -360,8 +365,14 @@ private fun WallpaperBackdrop() {
     )
 }
 
-/** The pill's inner side margin, shared by the row's padding and the slot hit-testing below. */
-private val DockPadding = 6.dp
+/** The room around a dock icon that lights up when a drop would fold onto it. */
+private val DockTileExtra = 8.dp
+
+/** Where [count] dock icons sit in a dock [widthPx] wide, in pixels: in line with the desktop's columns. */
+private fun dockPlacesPx(density: Density, widthPx: Float, count: Int, columns: Int, iconSize: Dp): DockPlaces =
+    with(density) {
+        DockPlaces(widthPx, count, columns, CellGap.toPx(), (iconSize + DockTileExtra).toPx())
+    }
 
 /** The slots with something installed to draw; a slot for a removed app is kept but hidden. */
 private fun shownDockSlots(slots: List<DockSlot>, appsByKey: Map<String, AppEntry>): List<DockSlot> =
@@ -373,7 +384,7 @@ private fun shownDockSlots(slots: List<DockSlot>, appsByKey: Map<String, AppEntr
 /**
  * The dock slot whose icon is under ([x], [y]), or null in the gaps between icons or outside the
  * pill. A drop here folds; a drop in a gap reorders or inserts, so both halves of the dock's hit
- * testing use the same slot geometry.
+ * testing use the same [DockPlaces].
  */
 private fun dockIconAt(
     slots: List<DockSlot>,
@@ -381,17 +392,14 @@ private fun dockIconAt(
     bounds: Rect,
     x: Float,
     y: Float,
-    paddingPx: Float,
+    places: DockPlaces,
     foldRadiusPx: Float,
 ): DockSlot? {
     if (y < bounds.top || y > bounds.bottom) return null
     val shown = shownDockSlots(slots, appsByKey)
     if (shown.isEmpty()) return null
-    val slotPx = (bounds.width - 2 * paddingPx) / shown.size
-    if (slotPx <= 0f) return null
-    val innerLeft = bounds.left + paddingPx
     shown.forEachIndexed { index, slot ->
-        val center = innerLeft + slotPx * (index + 0.5f)
+        val center = bounds.left + places.center(index)
         if (abs(x - center) <= foldRadiusPx) return slot
     }
     return null
@@ -407,13 +415,11 @@ private fun dockDropIndex(
     appsByKey: Map<String, AppEntry>,
     bounds: Rect,
     x: Float,
-    paddingPx: Float,
+    places: DockPlaces,
 ): Int {
     val shown = shownDockSlots(slots, appsByKey)
     if (shown.isEmpty()) return slots.size
-    val slotPx = (bounds.width - 2 * paddingPx) / shown.size
-    if (slotPx <= 0f) return slots.size
-    val at = ((x - bounds.left - paddingPx) / slotPx).roundToInt().coerceIn(0, shown.size)
+    val at = places.insertAt(x - bounds.left)
     val neighbour = if (at == shown.size) shown.last() else shown[at]
     val stored = slots.indexOfFirst { it.id == neighbour.id }
     return if (at == shown.size) stored + 1 else stored
@@ -452,6 +458,8 @@ private fun Dock(
     onDragBegan: () -> Unit,
     /** The home screen's icon size, which the dock matches as in a classic launcher. */
     iconSize: Dp,
+    /** The desktop's columns, whose outer two the dock's outer icons line up with. */
+    columns: Int,
     dropBar: DropBarState?,
     canUninstall: (AppEntry) -> Boolean,
     /** A slot dropped on Remove: it leaves the dock. */
@@ -473,9 +481,8 @@ private fun Dock(
     var pending by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(ids) { pending = null }
 
-    val dockPadPx = with(LocalDensity.current) { DockPadding.toPx() }
-    val innerLeftPx = rowBounds.left + dockPadPx
-    val slotPx = if (shown.isEmpty()) 0f else (rowBounds.width - 2 * dockPadPx) / shown.size
+    val density = LocalDensity.current
+    val places = dockPlacesPx(density, rowBounds.width, shown.size, columns, iconSize)
     val aboveDockPx = with(LocalDensity.current) { 4.dp.toPx() }
 
     val dragging = dragId
@@ -494,12 +501,11 @@ private fun Dock(
         gapAt = hoverAt
     }
 
-    fun placeAt(x: Float): Int =
-        if (slotPx <= 0f) 0 else ((x - innerLeftPx) / slotPx).toInt().coerceIn(0, shown.lastIndex)
+    fun placeAt(x: Float): Int = places.placeAt(x - rowBounds.left)
 
     fun onIconCore(x: Float, place: Int): Boolean {
-        val center = innerLeftPx + slotPx * (place + 0.5f)
-        return abs(x - center) <= slotPx * DockFoldCore
+        val center = rowBounds.left + places.center(place)
+        return abs(x - center) <= places.slotWidth * DockFoldCore
     }
 
     // The classic dock: icons straight on the wallpaper, no bar behind them. Tapping the space
@@ -516,11 +522,7 @@ private fun Dock(
             ),
         color = Color.Transparent,
     ) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = DockPadding),
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             if (shown.isEmpty()) {
                 Text(
                     text = stringResource(R.string.loading_apps),
@@ -531,8 +533,9 @@ private fun Dock(
                     color = Color.White.copy(alpha = 0.8f),
                 )
             }
-            val slotWidth = if (shown.isEmpty()) maxWidth else maxWidth / shown.size
-            val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
+            // Measured here rather than from rowBounds, which is only known after the first layout.
+            val drawn = dockPlacesPx(density, constraints.maxWidth.toFloat(), shown.size, columns, iconSize)
+            val slotWidth = with(density) { drawn.slotWidth.toDp() }
             shown.forEachIndexed { index, slot ->
                 val folder = slot.folder
                 val folderApps = folder?.appKeys.orEmpty().mapNotNull(appsByKey::get)
@@ -565,7 +568,7 @@ private fun Dock(
                 val place = if (isDragging) index else order.indexOf(slot.id).coerceAtLeast(0)
                 key(slot.id) {
                     val x by animateFloatAsState(
-                        targetValue = place * slotWidthPx,
+                        targetValue = drawn.center(place) - drawn.slotWidth / 2f,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "dockSlot",
                     )
@@ -581,7 +584,7 @@ private fun Dock(
                     ) {
                         Box(
                             Modifier
-                                .size(iconSize + 8.dp)
+                                .size(iconSize + DockTileExtra)
                                 .background(
                                     color = if (foldAt >= 0 && order.getOrNull(foldAt) == slot.id) {
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)

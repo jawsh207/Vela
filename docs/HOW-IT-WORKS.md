@@ -47,7 +47,9 @@ the bottom.
   in folders go from the home screen and the dock; a folder left empty goes too. An update doesn't
   count as a removal, and apps that are only unavailable for a while (a paused work profile, a
   locked Private Space) keep their places.
-- **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them.
+- **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them. The
+  first and last line up with the home screen's outer columns and the others are spread evenly
+  between them; a dock too full for that uses some of the space at its sides.
 - **Widgets.** A widget takes as many cells as its size needs. Its menu changes its width and
   height in cells. Widgets that have their own setup screen (a weather place, a notes widget's
   note) open it first, and backing out of it leaves the widget out.
