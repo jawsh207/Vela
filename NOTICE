@@ -6,6 +6,7 @@ Vela is licensed under the Apache License, Version 2.0 (see LICENSE).
 This product includes the following third-party work:
 
 Loom
+Copyright (C) 2026 The Folio Authors
 Parts of the article reader and of reading aloud, and the colourful icons for GrapheneOS's apps, come
 from or closely follow the parts of Loom (https://github.com/jawsh207/loom) written for Loom itself,
 licensed under the Apache License, Version 2.0.
