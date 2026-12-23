@@ -533,34 +533,6 @@ fun MovePageDialog(pageCount: Int, current: Int, onPick: (Int) -> Unit, onDismis
     )
 }
 
-/** A widget's width and height in cells, within the grid. */
-@Composable
-fun WidgetSizeDialog(item: HomeItem, grid: GridConfig, onResize: (Int, Int) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.resize_widget)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(true, false).forEach { wide ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val label = stringResource(if (wide) R.string.widget_width else R.string.widget_height)
-                        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        SizeStepper(
-                            value = if (wide) item.spanCols else item.spanRows,
-                            range = 1..(if (wide) grid.columns else grid.rows),
-                            label = label,
-                            onChange = { next ->
-                                if (wide) onResize(next, item.spanRows) else onResize(item.spanCols, next)
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
-    )
-}
-
 /** A minus, a number and a plus, for picking a count within [range]. */
 @Composable
 fun SizeStepper(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {

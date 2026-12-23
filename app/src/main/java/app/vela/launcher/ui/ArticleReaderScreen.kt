@@ -36,12 +36,13 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +67,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -80,13 +83,17 @@ import app.vela.launcher.feed.ArticleHtml
 import app.vela.launcher.feed.ReaderArticle
 import app.vela.launcher.feed.ReaderBlock
 import app.vela.launcher.feed.ReaderExtractor
+import app.vela.launcher.util.Passage
 import app.vela.launcher.util.RemoteImages
 import app.vela.launcher.util.Speaker
 import app.vela.launcher.util.formatRelative
+import kotlin.math.roundToInt
 
 private sealed interface ReaderState {
     data object Loading : ReaderState
-    data class Ready(val article: ReaderArticle) : ReaderState
+
+    /** The article; [fromFeed] when its page couldn't be read and this is what the feed says of it. */
+    data class Ready(val article: ReaderArticle, val fromFeed: Boolean = false) : ReaderState
     data object Failed : ReaderState
 }
 
@@ -102,6 +109,8 @@ fun ArticleReaderScreen(
     onShare: () -> Unit,
     onSetStar: (Boolean) -> Unit,
     onSetRead: (Boolean) -> Unit,
+    /** Fetches the story's text from its feed, for when its web page can't be read. */
+    feedText: suspend (FeedItem) -> String?,
 ) {
     val context = LocalContext.current
     val byPrefix = stringResource(R.string.reader_by)
@@ -110,14 +119,13 @@ fun ArticleReaderScreen(
 
     var state by remember(item.id) { mutableStateOf<ReaderState>(ReaderState.Loading) }
     LaunchedEffect(item.id) {
-        val link = item.link
-        state = if (link == null) {
-            ReaderState.Failed
+        val page = item.link?.let { ReaderExtractor.load(it).getOrNull() }
+        state = if (page != null) {
+            ReaderState.Ready(page)
         } else {
-            ReaderExtractor.load(link).fold(
-                onSuccess = { ReaderState.Ready(it) },
-                onFailure = { ReaderState.Failed },
-            )
+            ReaderExtractor.fromFeed(item.title, feedText(item), item.summary, item.link)
+                ?.let { ReaderState.Ready(it, fromFeed = true) }
+                ?: ReaderState.Failed
         }
     }
 
@@ -151,16 +159,26 @@ fun ArticleReaderScreen(
                     if (reading != null) {
                         IconButton(
                             onClick = {
-                                if (speaker.speaking) {
-                                    speaker.stop()
-                                } else {
-                                    speaker.speak(listenText(item, reading.article, blocks, byPrefix))
+                                when {
+                                    speaker.speaking -> speaker.pause()
+                                    speaker.started -> speaker.resume()
+                                    else -> speaker.start(passagesOf(item, reading.article, blocks, byPrefix))
                                 }
                             },
                         ) {
                             Icon(
-                                if (speaker.speaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver,
-                                contentDescription = stringResource(if (speaker.speaking) R.string.stop_reading else R.string.listen),
+                                when {
+                                    speaker.speaking -> Icons.Rounded.Pause
+                                    speaker.started -> Icons.Rounded.PlayArrow
+                                    else -> Icons.Rounded.RecordVoiceOver
+                                },
+                                contentDescription = stringResource(
+                                    when {
+                                        speaker.speaking -> R.string.pause_reading
+                                        speaker.started -> R.string.resume_reading
+                                        else -> R.string.listen
+                                    },
+                                ),
                             )
                         }
                     }
@@ -224,50 +242,80 @@ fun ArticleReaderScreen(
                     },
                 )
 
-                is ReaderState.Ready -> SelectionContainer {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(
-                                start = PageGutter,
-                                end = PageGutter,
-                                top = 8.dp,
-                                bottom = 40.dp,
-                            ),
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = 26.sp * textScale,
-                                lineHeight = 32.sp * textScale,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = buildString {
-                                append(item.sourceName)
-                                current.article.byline?.let { byline ->
-                                    append("  ·  ")
-                                    append(byline)
-                                }
-                                item.publishedAt?.let { published ->
-                                    append("  ·  ")
-                                    append(formatRelative(context, published, System.currentTimeMillis()))
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(16.dp))
-
-                        val body = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 17.sp * textScale,
-                            lineHeight = 26.sp * textScale,
-                        )
-                        blocks.forEach { block -> ReaderBlockView(block, body, linkColor, textScale) }
+                is ReaderState.Ready -> Box(Modifier.fillMaxSize()) {
+                    val scroll = rememberScrollState()
+                    // Where each block sits in the article, to keep the one being read on screen.
+                    val places = remember(item.id) { HashMap<Int, IntRange>() }
+                    LaunchedEffect(speaker.block, speaker.speaking) {
+                        if (!speaker.speaking) return@LaunchedEffect
+                        if (speaker.block < 0) {
+                            scroll.animateScrollTo(0)
+                            return@LaunchedEffect
+                        }
+                        val place = places[speaker.block] ?: return@LaunchedEffect
+                        val seen = scroll.value..scroll.value + scroll.viewportSize
+                        if (place.first !in seen || place.last !in seen) scroll.animateScrollTo(place.first)
                     }
+                    SelectionContainer {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scroll)
+                                .padding(
+                                    start = PageGutter,
+                                    end = PageGutter,
+                                    top = 8.dp,
+                                    bottom = 88.dp,
+                                ),
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 26.sp * textScale,
+                                    lineHeight = 32.sp * textScale,
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = buildString {
+                                    append(item.sourceName)
+                                    current.article.byline?.let { byline ->
+                                        append("  ·  ")
+                                        append(byline)
+                                    }
+                                    item.publishedAt?.let { published ->
+                                        append("  ·  ")
+                                        append(formatRelative(context, published, System.currentTimeMillis()))
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            if (current.fromFeed) FromFeedNote(onOpenOriginal.takeIf { item.link != null })
+
+                            val body = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 17.sp * textScale,
+                                lineHeight = 26.sp * textScale,
+                            )
+                            blocks.forEachIndexed { index, block ->
+                                Box(
+                                    Modifier.onPlaced { at ->
+                                        val top = at.positionInParent().y.roundToInt()
+                                        places[index] = top..top + at.size.height
+                                    },
+                                ) {
+                                    ReaderBlockView(block, body, linkColor, textScale)
+                                }
+                            }
+                        }
+                    }
+                    BackToTopButton(
+                        position = { scroll.value.toLong() },
+                        onTop = { scroll.animateScrollTo(0) },
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
                 }
             }
         }
@@ -448,29 +496,45 @@ private fun ReaderImage(
     }
 }
 
-private fun listenText(
+/** Says that this is the feed's own text rather than the page's, with a way to the page. */
+@Composable
+private fun FromFeedNote(onOpenOriginal: (() -> Unit)?) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (onOpenOriginal == null) 14.dp else 4.dp)) {
+            Text(stringResource(R.string.reader_from_feed), style = MaterialTheme.typography.bodyMedium)
+            if (onOpenOriginal != null) {
+                TextButton(onClick = onOpenOriginal) { Text(stringResource(R.string.open_original)) }
+            }
+        }
+    }
+}
+
+/**
+ * What to read out: the title with the author, then every block that has words worth hearing. Code,
+ * tables and pictures are left out.
+ */
+private fun passagesOf(
     item: FeedItem,
     article: ReaderArticle,
     blocks: List<ReaderBlock>,
     /** "By %1\$s" in the phone's language. */
     byPrefix: String,
-): String = buildString {
-    append(item.title)
-    append(". ")
-    article.byline?.let { byline ->
-        append(byPrefix.format(byline))
-        append(". ")
-    }
-    blocks.forEach { block ->
+): List<Passage> = buildList {
+    val byline = article.byline?.let { ". " + byPrefix.format(it) }.orEmpty()
+    add(Passage(-1, item.title + byline))
+    blocks.forEachIndexed { index, block ->
         when (block) {
-            is ReaderBlock.Paragraph -> append(block.text.text)
-            is ReaderBlock.Heading -> append(block.text.text)
-            is ReaderBlock.Quote -> append(block.text.text)
-            is ReaderBlock.ListItem -> append(block.text.text)
+            is ReaderBlock.Paragraph -> add(Passage(index, block.text.text))
+            is ReaderBlock.Heading -> add(Passage(index, block.text.text))
+            is ReaderBlock.Quote -> add(Passage(index, block.text.text))
+            is ReaderBlock.ListItem -> add(Passage(index, block.text.text))
             is ReaderBlock.Code, is ReaderBlock.Table, is ReaderBlock.Image,
             is ReaderBlock.Embed, ReaderBlock.Divider -> Unit
         }
-        append(' ')
-        if (length > 20_000) return@buildString
     }
 }

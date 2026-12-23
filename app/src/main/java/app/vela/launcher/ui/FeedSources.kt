@@ -69,12 +69,14 @@ fun FeedSourcesScreen(
     onAdd: (name: String, url: String, folder: String?) -> Unit,
     onRemove: (FeedSource) -> Unit,
     onSetFolder: (FeedSource, String?) -> Unit,
+    onRename: (FeedSource, String) -> Unit,
     onRestoreDefaults: () -> Unit,
     onImportOpml: (Uri) -> Unit,
     onExportOpml: (Uri) -> Unit,
 ) {
     var adding by remember { mutableStateOf(false) }
     var folderTarget by remember { mutableStateOf<FeedSource?>(null) }
+    var renaming by remember { mutableStateOf<FeedSource?>(null) }
 
     val exportOpml = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/x-opml"),
@@ -135,6 +137,7 @@ fun FeedSourcesScreen(
                                 summary = hostOf(feed.url),
                                 shape = segmentShape(index, sources.size),
                                 icon = Icons.Rounded.RssFeed,
+                                onClick = { renaming = feed },
                                 trailing = {
                                     IconButton(onClick = { folderTarget = feed }) {
                                         Icon(
@@ -209,6 +212,21 @@ fun FeedSourcesScreen(
                 adding = false
                 onAdd(name, url, folder)
             },
+        )
+    }
+
+    renaming?.let { feed ->
+        TextInputDialog(
+            title = stringResource(R.string.sources_rename),
+            initial = feed.name,
+            fieldLabel = stringResource(R.string.sources_name),
+            confirmLabel = stringResource(R.string.save),
+            hint = hostOf(feed.url),
+            onConfirm = { name ->
+                renaming = null
+                onRename(feed, name)
+            },
+            onDismiss = { renaming = null },
         )
     }
 

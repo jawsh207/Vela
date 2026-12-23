@@ -31,6 +31,12 @@ object FeedParser {
     private val TAGS = Regex("(?s)<[^>]+>")
     private val SPACES = Regex("\\s+")
 
+    /** Enough of any one field to show in the list. */
+    private const val MAX_TEXT = 6_000
+
+    /** Enough for a very long article. */
+    private const val MAX_CONTENT = 200_000
+
     private val FALLBACK_DATE_FORMATS = listOf(
         "EEE, dd MMM yyyy HH:mm:ss Z",
         "EEE, d MMM yyyy HH:mm:ss Z",
@@ -87,6 +93,7 @@ object FeedParser {
                 summary = summary,
                 imageUrl = image,
                 publishedAt = parseDate(published),
+                content = content.ifBlank { rawSummary }.takeIf { it.isNotBlank() },
             )
         }
         return out
@@ -99,6 +106,7 @@ object FeedParser {
         var title = ""
         var link: String? = null
         var summary: String? = null
+        var content: String? = null
         var publishedRaw: String? = null
         var imageUrl: String? = null
         var guid: String? = null
@@ -131,8 +139,10 @@ object FeedParser {
                     if (publishedRaw == null) publishedRaw = readText(parser)
 
                 "description", "summary", "encoded", "content" -> {
-                    val raw = readText(parser)
-                    if (summary.isNullOrBlank() && raw.isNotBlank()) summary = raw
+                    val raw = readText(parser, MAX_CONTENT)
+                    if (summary.isNullOrBlank() && raw.isNotBlank()) summary = raw.take(MAX_TEXT)
+                    // A feed can give both a teaser and the whole article; the longer is the article.
+                    if (raw.length > content.orEmpty().length) content = raw
                     if (imageUrl == null) {
                         imageUrl = IMG_SRC.find(raw)?.groupValues?.getOrNull(1)
                     }
@@ -169,11 +179,12 @@ object FeedParser {
             summary = cleanSummary,
             imageUrl = imageUrl,
             publishedAt = publishedAt,
+            content = content,
         )
     }
 
-    /** Reads a text-only element and leaves the parser on its end tag. */
-    private fun readText(parser: XmlPullParser): String {
+    /** Reads a text-only element, up to [limit] characters, and leaves the parser on its end tag. */
+    private fun readText(parser: XmlPullParser, limit: Int = MAX_TEXT): String {
         val depth = parser.depth
         val builder = StringBuilder()
         while (true) {
@@ -182,7 +193,7 @@ object FeedParser {
             if (event == XmlPullParser.END_TAG && parser.depth == depth) break
             if (event == XmlPullParser.TEXT) {
                 builder.append(parser.text)
-                if (builder.length > 6_000) break
+                if (builder.length > limit) break
             }
         }
         return builder.toString().trim()

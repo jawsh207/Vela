@@ -374,23 +374,24 @@ class Prefs(private val context: Context) {
     }
 
     /**
-     * Gives a desktop item a new size in cells, keeping its top-left corner where it is when the
-     * room is free, otherwise sliding it left and up within its page. False when it doesn't fit.
+     * Makes a desktop item fill [block] on the page it is on. False, with nothing changed, when that
+     * is off the grid or something else is there.
      */
-    suspend fun resizeHomeItem(itemId: String, spanCols: Int, spanRows: Int): Boolean {
+    suspend fun resizeHomeItem(itemId: String, block: CellBlock): Boolean {
         var resized = false
         context.velaStore.edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val item = current.firstOrNull { it.id == itemId } ?: return@edit
             val grid = decodeGrid(prefs)
-            val w = spanCols.coerceIn(1, grid.columns)
-            val h = spanRows.coerceIn(1, grid.rows)
-            val others = current.filter { it.id != itemId && it.page == item.page }
-            val col = item.col.coerceAtMost(grid.columns - w)
-            val row = item.row.coerceAtMost(grid.rows - h)
-            if (others.any { overlaps(it, col, row, w, h) }) return@edit
+            if (!fitsBlock(current, item, block, grid.columns, grid.rows)) return@edit
             prefs[KEY_HOME] = encodeHome(
-                current.map { if (it.id == itemId) it.copy(col = col, row = row, spanCols = w, spanRows = h) else it },
+                current.map {
+                    if (it.id == itemId) {
+                        it.copy(col = block.col, row = block.row, spanCols = block.spanCols, spanRows = block.spanRows)
+                    } else {
+                        it
+                    }
+                },
             )
             resized = true
         }
@@ -613,6 +614,15 @@ class Prefs(private val context: Context) {
                     folder = folder?.trim()?.takeIf { it.isNotEmpty() },
                 ),
             )
+        }
+    }
+
+    /** Gives a feed another name; a blank one is ignored, since the lists would show nothing. */
+    suspend fun renameFeed(id: String, name: String) {
+        val shown = name.trim().ifEmpty { return }
+        context.velaStore.edit { prefs ->
+            val raw = prefs[KEY_FEEDS] ?: return@edit
+            prefs[KEY_FEEDS] = encodeFeeds(decodeFeeds(raw).map { if (it.id == id) it.copy(name = shown) else it })
         }
     }
 

@@ -28,6 +28,7 @@ import app.vela.launcher.R
 import app.vela.launcher.data.AgendaItem
 import app.vela.launcher.data.AppEntry
 import app.vela.launcher.data.AppShortcut
+import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.DefaultFeeds
 import app.vela.launcher.data.DropResult
 import app.vela.launcher.data.FeedItem
@@ -393,11 +394,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Widens or narrows a widget; refused with a message when the space it needs is taken. */
-    fun resizeWidget(id: String, spanCols: Int, spanRows: Int) {
+    /** Makes a widget fill [block]; refused with a message when the space it needs is taken. */
+    fun resizeWidget(id: String, block: CellBlock) {
         if (refuseWhenLocked()) return
         viewModelScope.launch {
-            if (!prefs.resizeHomeItem(id, spanCols, spanRows)) say(R.string.msg_widget_no_room_resize)
+            if (!prefs.resizeHomeItem(id, block)) say(R.string.msg_widget_no_room_resize)
         }
     }
 
@@ -606,6 +607,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeFeed(id: String) {
         edit { removeFeed(id) }
+    }
+
+    fun renameFeed(id: String, name: String) {
+        edit { renameFeed(id, name) }
+    }
+
+    /** A story's whole text as its feed gives it, for when its web page can't be read. */
+    suspend fun feedText(item: FeedItem): String? {
+        val source = layout.value.feeds.firstOrNull { it.id == item.sourceId } ?: return null
+        return graph.feedStore.fullText(source, item)
     }
 
     fun setFeedFolder(id: String, folder: String?) {

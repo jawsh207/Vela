@@ -53,11 +53,7 @@ class FeedRefreshTest {
     private fun store(answer: suspend (FeedSource) -> FeedAnswer) = FeedStore(
         loader = { source, known ->
             asked += source.id to known
-            try {
-                Result.success(answer(source))
-            } catch (failure: IllegalStateException) {
-                Result.failure(failure)
-            }
+            answer(source)
         },
         cache = storage,
         clock = { now },
@@ -147,7 +143,7 @@ class FeedRefreshTest {
     @Test
     fun aFailedFeedSaysWhyAndKeepsItsStories() = runBlocking {
         store(::stories).refresh(listOf(a))
-        val store = store { error("HTTP 500") }
+        val store = store { FeedAnswer.Failed("HTTP 500") }
         store.refresh(listOf(a), force = true)
         assertEquals(mapOf("a" to "HTTP 500"), store.state.value.errors)
         assertEquals(listOf("a1"), store.state.value.items.map { it.id })
@@ -166,5 +162,19 @@ class FeedRefreshTest {
         assertEquals(listOf("Renamed"), store.state.value.items.map { it.sourceName })
         assertEquals(1, storage.items.size)
         assertEquals(setOf("a"), storage.fetches.keys)
+    }
+
+    @Test
+    fun theFullTextIsFetchedWhenAskedForAndNeverSaved() = runBlocking {
+        val full = story("a1", a).copy(content = "<p>All of it</p>")
+        val store = store { FeedAnswer.Stories(listOf(full, story("a2", a))) }
+        store.refresh(listOf(a))
+        val kept = store.state.value.items.first { it.id == "a1" }
+        assertNull(kept.content)
+        assertNull(storage.items.first { it.id == "a1" }.content)
+        assertEquals("<p>All of it</p>", store.fullText(a, kept))
+        assertNull(asked.last().second)
+        assertNull("no text given", store.fullText(a, story("a2", a)))
+        assertNull("not listed any more", store.fullText(a, story("gone", a)))
     }
 }

@@ -245,7 +245,10 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                     notificationAccess = VelaNotificationListener.isEnabled(context)
                 }
                 // Leaving home, or the screen going off, ends a temporary unlock (Loom's rule).
-                Lifecycle.Event.ON_PAUSE -> vm.onLeftHome()
+                Lifecycle.Event.ON_PAUSE -> {
+                    vm.onLeftHome()
+                    resizeFor = null
+                }
                 else -> Unit
             }
         }
@@ -331,7 +334,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         when (dropBar.finish(drawerDragPos)) {
             DropAction.REMOVE -> removeFromFolder()
             DropAction.UNINSTALL -> uninstallApp(context, app)
-            null -> if (cell != null) move(currentPage, cell.first, cell.second)
+            null -> if (cell != null) move(pagerState.targetPage, cell.first, cell.second)
         }
     }
 
@@ -403,7 +406,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         enabled = overlay != Overlay.NONE || folderTargetId != null || dockFolderId != null ||
             itemMenuId != null || homeMenuOpen || appSheetTarget != null || dockSheetTarget != null ||
             folderAppMenu != null ||
-            renamingApp != null || widgetPickerTarget != null || drawer.isOpen || feedOpen ||
+            renamingApp != null || widgetPickerTarget != null || drawer.isOpen || feedOpen || resizeFor != null ||
             readerArticle != null,
     ) { closeEverything() }
 
@@ -439,7 +442,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 }
             }
             .homeGestures(
-                enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen,
+                enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen && resizeFor == null,
                 feedAllowed = currentPage == 0,
                 onPageDrag = { dx -> pagerState.dispatchRawDelta(-dx) },
                 onPageSettle = { velocityX ->
@@ -493,7 +496,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             onReorderDock = vm::moveDockSlotTo,
             onFoldDock = vm::foldDockSlots,
             onOpenDockFolder = { slot -> dockFolderId = slot.id },
-            onMoveDockToHome = { slotId, col, row -> vm.moveDockToHome(slotId, currentPage, col, row) },
+            onMoveDockToHome = { slotId, col, row -> vm.moveDockToHome(slotId, pagerState.targetPage, col, row) },
             onFoldHomeIntoDock = vm::foldHomeIntoDock,
             onMoveHomeToDock = vm::moveHomeToDock,
             onDockBounds = { dockBounds = it },
@@ -526,6 +529,9 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             dropBar = dropBar,
             canUninstall = { app -> canUninstall(context, app) },
             onUninstall = { app -> uninstallApp(context, app) },
+            resizingId = resizeFor,
+            onResizeWidget = { item, block -> vm.resizeWidget(item.id, block) },
+            onResizeDone = { resizeFor = null },
             onRemoveDockSlot = { slot ->
                 val key = slot.appKey
                 if (key != null) vm.removeFromDock(key) else vm.removeDockFolder(slot.id)
@@ -593,6 +599,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                         onOpenOriginal = { article.link?.let { link -> openExternal(context, link) } },
                         onSetStar = { star -> vm.setStarred(article, star) },
                         onSetRead = { isRead -> vm.setRead(article, isRead) },
+                        feedText = vm::feedText,
                         onShare = {
                             article.link?.let { link ->
                                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -677,7 +684,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                         if (dropBar.finish(drawerDragPos) == DropAction.UNINSTALL) {
                             uninstallApp(context, app)
                         } else if (cell != null) {
-                            vm.dropAppFromDrawer(app, currentPage, cell.first, cell.second) { drawer.close() }
+                            vm.dropAppFromDrawer(app, pagerState.targetPage, cell.first, cell.second) { drawer.close() }
                         }
                     },
                     onDragCancel = {
@@ -744,6 +751,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 onAdd = vm::addFeed,
                 onRemove = { feed -> vm.removeFeed(feed.id) },
                 onSetFolder = { feed, folder -> vm.setFeedFolder(feed.id, folder) },
+                onRename = { feed, name -> vm.renameFeed(feed.id, name) },
                 onRestoreDefaults = vm::restoreDefaultFeeds,
                 onImportOpml = vm::importOpml,
                 onExportOpml = vm::exportOpml,
@@ -936,7 +944,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 },
                 onResize = {
                     itemMenuId = null
-                    resizeFor = item.id
+                    if (!vm.refuseWhenLocked()) resizeFor = item.id
                 },
                 onSetUpWidget = placeholderInfo?.let { info ->
                     {
@@ -972,15 +980,6 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                     vm.moveItemToPage(id, page)
                 },
                 onDismiss = { movePageFor = null },
-            )
-        }
-
-        resizeFor?.let { id -> layout.homeItems.firstOrNull { it.id == id } }?.let { item ->
-            WidgetSizeDialog(
-                item = item,
-                grid = grid,
-                onResize = { cols, rows -> vm.resizeWidget(item.id, cols, rows) },
-                onDismiss = { resizeFor = null },
             )
         }
 

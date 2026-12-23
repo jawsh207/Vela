@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.vela.launcher.data.AppEntry
+import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
 import app.vela.launcher.data.IconSizing
@@ -132,7 +135,20 @@ fun HomeGrid(
     onUninstall: (HomeItem) -> Unit = {},
     /** The home screen's icon size; see [rememberIconSizes]. */
     homeIconSize: Dp,
+    /** The dragged tile, shared by all pages so it can go from one to another. */
+    carry: TileCarry,
+    /** Where a page's grid starts, in window coordinates, once the pages are still. */
+    pageOrigin: () -> Offset,
+    /** Whether this is the page on screen, or the one being turned to. */
+    isShown: () -> Boolean,
+    /** A tile that has left its page was let go over that cell of the page on screen. */
+    onDropAway: (item: HomeItem, col: Int, row: Int, landsAt: Offset) -> Unit,
+    /** The widget being resized, if any, and what its frame reports. */
+    resizingId: String? = null,
+    onResizeWidget: (HomeItem, CellBlock) -> Unit = { _, _ -> },
+    onResizeDone: () -> Unit = {},
 ) {
+    val dropAway by rememberUpdatedState(onDropAway)
     val dropItem by rememberUpdatedState(onDropItem)
     val longPressItem by rememberUpdatedState(onLongPressItem)
     val longPressEmpty by rememberUpdatedState(onLongPressEmpty)
@@ -171,8 +187,6 @@ fun HomeGrid(
         var dragId by remember { mutableStateOf<String?>(null) }
         var dragDx by remember { mutableFloatStateOf(0f) }
         var dragDy by remember { mutableFloatStateOf(0f) }
-        // Where the finger is inside the dragged tile, so a drop past the grid can be placed too.
-        var dragPointer by remember { mutableStateOf<Offset?>(null) }
         // Each tile's drawn position. Tiles glide to their cell rather than jump: after a drop, a
         // grid change or another tile's fold. [homes] is each tile's saved cell as last laid out.
         val scope = rememberCoroutineScope()
@@ -209,14 +223,15 @@ fun HomeGrid(
         fun finishDrag(item: HomeItem) {
             val dropX = item.col * stepX + dragDx
             val dropY = item.row * stepY + dragDy
-            val pointer = dragPointer
-            val pointerX = pointer?.let { gridOrigin.x + dropX + it.x }
-            val pointerY = pointer?.let { gridOrigin.y + dropY + it.y }
+            val pointerX = carry.finger?.x
+            val pointerY = carry.finger?.y
+            val away = carry.away
+            // Kept by the carry when it lands on another page, until the layout has it there.
+            if (!away) carry.finish()
             val dockY = dragDockTop
             dragId = null
             dragDx = 0f
             dragDy = 0f
-            dragPointer = null
             // Dropped on the bar at the top: removed, or handed to Android to uninstall (the tile
             // goes back to its cell meanwhile, and leaves only if the app does).
             val barAction = dropBar?.finish(
@@ -224,10 +239,12 @@ fun HomeGrid(
             )
             when (barAction) {
                 DropAction.REMOVE -> {
+                    carry.finish()
                     removeItem(item.id)
                     return
                 }
                 DropAction.UNINSTALL -> {
+                    carry.finish()
                     glide(item.id, Offset(dropX, dropY), Offset(item.col * stepX, item.row * stepY))
                     uninstall(item)
                     return
@@ -236,7 +253,14 @@ fun HomeGrid(
             }
             // Carried below the grid and into the dock: it moves there instead of inside a page.
             if (pointerX != null && pointerY != null && dockY != null && pointerY >= dockY) {
+                carry.finish()
                 dropOnDock(item.id, pointerX, pointerY)
+                return
+            }
+            if (away) {
+                val local = carry.corner - pageOrigin()
+                val (col, row) = cellFor(local.x, local.y, item.spanCols, item.spanRows)
+                dropAway(item, col, row, pageOrigin() + Offset(col * stepX, row * stepY))
                 return
             }
             val (col, row) = cellFor(dropX, dropY, item.spanCols, item.spanRows)
@@ -253,7 +277,7 @@ fun HomeGrid(
         val externalCell by remember(stepX, stepY, gridWidthPx, gridHeightPx, columns, rows) {
             derivedStateOf {
                 carriedPoint()?.let { point ->
-                    val local = point - gridOrigin
+                    val local = point - pageOrigin()
                     if (local.x in 0f..gridWidthPx && local.y in 0f..gridHeightPx) {
                         cellFor(local.x, local.y, 1, 1)
                     } else {
@@ -289,12 +313,25 @@ fun HomeGrid(
             )
         }
 
-        val draggedItem = items.firstOrNull { it.id == dragId }
+        // The tile being dragged in this page, or one from another page that was carried here.
+        val visitor = carry.away && !carry.landing && isShown()
+        val draggedItem = if (carry.away) {
+            carry.item.takeIf { visitor }
+        } else {
+            items.firstOrNull { it.id == dragId }
+        }
         // Worked out from the finger as derived values: the grid redraws only when the landing
         // cell changes, not on every pixel of the drag.
-        val dragBlock by remember(draggedItem, stepX, stepY, columns, rows) {
+        val dragBlock by remember(draggedItem, visitor, stepX, stepY, columns, rows) {
             derivedStateOf {
-                draggedItem?.let { cellFor(it.col * stepX + dragDx, it.row * stepY + dragDy, it.spanCols, it.spanRows) }
+                draggedItem?.let {
+                    if (visitor) {
+                        val local = carry.corner - pageOrigin()
+                        cellFor(local.x, local.y, it.spanCols, it.spanRows)
+                    } else {
+                        cellFor(it.col * stepX + dragDx, it.row * stepY + dragDy, it.spanCols, it.spanRows)
+                    }
+                }
             }
         }
         if (draggedItem != null) {
@@ -341,6 +378,8 @@ fun HomeGrid(
                 DisposableEffect(item.id) {
                     positions[item.id] = position
                     onDispose {
+                        // Gone in mid-drag (uninstalled, say): its drag will never end by itself.
+                        if (dragId == item.id) carry.finish()
                         positions.remove(item.id)
                         homes.remove(item.id)
                     }
@@ -364,9 +403,20 @@ fun HomeGrid(
                         .size(width, height)
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer {
-                            if (isDragging) {
-                                scaleX = 1.06f
-                                scaleY = 1.06f
+                            // Not once it is drawn by the carry: it would skew the finger's position.
+                            if (isDragging && !carry.away) {
+                                scaleX = TileLift
+                                scaleY = TileLift
+                            }
+                        }
+                        .drawWithContent {
+                            // A dragged tile is recorded from the start, so its picture is ready
+                            // when a page turns; from then on only the picture is seen.
+                            if (carry.holds(item.id)) {
+                                carry.picture.record { this@drawWithContent.drawContent() }
+                                if (!carry.away) drawLayer(carry.picture)
+                            } else {
+                                drawContent()
                             }
                         },
                 ) {
@@ -384,7 +434,7 @@ fun HomeGrid(
                         dragId = item.id
                         dragDx = 0f
                         dragDy = 0f
-                        dragPointer = null
+                        carry.start(item, Size(tileWidthPx(item), tileHeightPx(item)))
                         dropBar?.start(
                             Carried(
                                 source = DragSource.HOME,
@@ -396,10 +446,11 @@ fun HomeGrid(
                         Unit
                     }
                     val moveBy: (Offset, Offset) -> Unit = { position, delta ->
-                        dragPointer = position
                         dragDx += delta.x
                         dragDy += delta.y
-                        dropBar?.track(gridOrigin + home + Offset(dragDx, dragDy) + position)
+                        val corner = gridOrigin + home + Offset(dragDx, dragDy)
+                        carry.moved(delta, cornerNow = corner, fingerNow = corner + position)
+                        carry.finger?.let { finger -> dropBar?.track(finger) }
                     }
                     val moveModifier = when {
                         // A widget takes its own touches; only the long press belongs to the grid.
@@ -452,14 +503,30 @@ fun HomeGrid(
                 }
             }
         }
+
+        items.firstOrNull { it.id == resizingId }?.let { widgetItem ->
+            Box(Modifier.matchParentSize().zIndex(2f)) {
+                WidgetResizeFrame(
+                    item = widgetItem,
+                    items = items,
+                    columns = columns,
+                    rows = rows,
+                    stepX = stepX,
+                    stepY = stepY,
+                    gapPx = gapPx,
+                    onResize = { block -> onResizeWidget(widgetItem, block) },
+                    onDone = onResizeDone,
+                )
+            }
+        }
     }
 }
 
 /** How tiles glide into place: quick, with no bounce past the cell. */
-private val TileSpring = spring<Offset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+internal val TileSpring = spring<Offset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
 /** How long a dropped tile waits for the saved layout before gliding back to its own cell. */
-private const val DropConfirmMillis = 700L
+internal const val DropConfirmMillis = 700L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

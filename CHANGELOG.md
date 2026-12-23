@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Search in the app drawer finds every app, whichever tab it is in. It only looked in the open tab.
+  Names that start with what you type come first, and the keyboard's search key opens the first one.
+- Icons, folders and widgets can be dragged from one home screen page to another: hold them at the
+  side of the screen until the page turns. It works from the dock, the drawer and folders too.
+- Widgets are resized by dragging their edges. The size dialog is gone.
+- When an article's web page can't be read, the reader shows the text its feed gives instead of an
+  error, with a button for the original page.
+- Feeds, articles and pictures with an old http:// address, or that are redirected between http and
+  https, now load, always over https. Before, they failed.
+- Listen can pause and carry on from the same paragraph, and the article scrolls along with it.
+- Feeds can be renamed: tap one in Feed sources.
+- A Back to top button appears when you scroll back up in the feed or an article.
+
 ## 0.3.2
 
 - The app drawer's tabs are centred, as in Loom. When there are more than fit they scroll as before.

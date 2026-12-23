@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * A deliberately small image loader for feed pictures: download and decode on IO at no more than
@@ -41,10 +40,9 @@ object RemoteImages {
         return withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
             runCatching {
-                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connection = Http.open(url) {
                     connectTimeout = 8_000
                     readTimeout = 10_000
-                    instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "Vela (Android launcher)")
                 }
                 val bytes = connection!!.inputStream.use { stream -> readLimited(stream) } ?: return@runCatching null

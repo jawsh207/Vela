@@ -7,6 +7,7 @@ package app.vela.launcher.feed
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import app.vela.launcher.data.FeedState
+import app.vela.launcher.util.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -22,7 +23,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * What Vela remembers about the last time it asked for one feed, so the next refresh can skip a
@@ -53,12 +53,15 @@ sealed interface FeedAnswer {
 
     /** Nothing changed since the copy Vela already has, so nothing was downloaded. */
     data object Unchanged : FeedAnswer
+
+    /** The feed couldn't be had, and why. */
+    data class Failed(val reason: String) : FeedAnswer
 }
 
 /** Gets one feed; [FeedLoader] does it over HTTP, and tests stand in for it. */
 fun interface FeedSourceLoader {
     /** Asks for [source]; with [known], only if it changed since that fetch. */
-    suspend fun load(source: FeedSource, known: FeedFetch?): Result<FeedAnswer>
+    suspend fun load(source: FeedSource, known: FeedFetch?): FeedAnswer
 }
 
 /** Where the articles and fetch records are kept; [FeedCache] keeps them in files. */
@@ -77,13 +80,12 @@ interface FeedStorage {
 /** Fetches one feed over HTTP with sane timeouts and a polite user agent. */
 class FeedLoader : FeedSourceLoader {
 
-    override suspend fun load(source: FeedSource, known: FeedFetch?): Result<FeedAnswer> =
+    override suspend fun load(source: FeedSource, known: FeedFetch?): FeedAnswer =
         withContext(Dispatchers.IO) {
             runCatching {
-                val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
+                val connection = Http.open(source.url) {
                     connectTimeout = 15_000
                     readTimeout = 15_000
-                    instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "Vela/0.4 (Android launcher feed reader)")
                     setRequestProperty(
                         "Accept",
@@ -110,7 +112,7 @@ class FeedLoader : FeedSourceLoader {
                 } finally {
                     connection.disconnect()
                 }
-            }
+            }.getOrElse { FeedAnswer.Failed(it.message ?: "Could not load this feed") }
         }
 
     /** JSON Feed is recognised by its content type, or by a JSON document where XML was expected. */
@@ -233,32 +235,27 @@ class FeedStore(
         _state.update { it.copy(items = items, loading = due.isNotEmpty(), errors = fetches.errors()) }
         try {
             coroutineScope {
-                val answers = Channel<Pair<FeedSource, Result<FeedAnswer>>>(Channel.UNLIMITED)
+                val answers = Channel<Pair<FeedSource, FeedAnswer>>(Channel.UNLIMITED)
                 due.forEach { source ->
                     val known = fetches[source.id]
                         ?.takeIf { source.id in withStories && it.covers(keepDays) }
                     launch { answers.send(source to loader.load(source, known)) }
                 }
                 repeat(due.size) {
-                    val (source, result) = answers.receive()
+                    val (source, answer) = answers.receive()
                     val before = fetches[source.id]
-                    fetches[source.id] = result.fold(
-                        onSuccess = { answer ->
-                            when (answer) {
-                                is FeedAnswer.Stories -> {
-                                    items = mergeArticles(answer.items, items, names.keys, keepDays, keep, now)
-                                        .named(names)
-                                    FeedFetch(source.url, now, answer.etag, answer.lastModified, keepDays)
-                                }
-                                FeedAnswer.Unchanged ->
-                                    before?.copy(checkedAt = now, error = null) ?: FeedFetch(source.url, now)
-                            }
-                        },
-                        onFailure = { error ->
-                            (before ?: FeedFetch(source.url, now))
-                                .copy(checkedAt = now, error = error.message ?: "Could not load this feed")
-                        },
-                    )
+                    fetches[source.id] = when (answer) {
+                        is FeedAnswer.Stories -> {
+                            // The full text would swell the saved stories; see [fullText].
+                            val stories = answer.items.map { it.copy(content = null) }
+                            items = mergeArticles(stories, items, names.keys, keepDays, keep, now).named(names)
+                            FeedFetch(source.url, now, answer.etag, answer.lastModified, keepDays)
+                        }
+                        FeedAnswer.Unchanged ->
+                            before?.copy(checkedAt = now, error = null) ?: FeedFetch(source.url, now)
+                        is FeedAnswer.Failed ->
+                            (before ?: FeedFetch(source.url, now)).copy(checkedAt = now, error = answer.reason)
+                    }
                     _state.update { it.copy(items = items, errors = fetches.errors()) }
                 }
             }
@@ -273,6 +270,16 @@ class FeedStore(
                 if (items == onDisk && fetches != saved) cache.writeFetches(fetches)
             }
         }
+    }
+
+    /**
+     * The whole text [source] gives for [item], as HTML, for when its web page can't be read. It
+     * isn't kept with the story, since most stories never need it, so the feed is asked again; null
+     * when the feed can't be reached, no longer lists the story or gives no text.
+     */
+    suspend fun fullText(source: FeedSource, item: FeedItem): String? {
+        val answer = loader.load(source, known = null) as? FeedAnswer.Stories
+        return answer?.items?.firstOrNull { it.id == item.id }?.content?.takeIf { it.isNotBlank() }
     }
 
     /** Due when never asked, asked a while ago, or asked "later" than now (the clock was changed). */

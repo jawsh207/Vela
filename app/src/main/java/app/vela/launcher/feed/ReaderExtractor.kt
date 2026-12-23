@@ -3,9 +3,9 @@
  */
 package app.vela.launcher.feed
 
+import app.vela.launcher.util.Http
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +14,7 @@ import net.dankito.readability4j.Readability4J
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Entities
 
 /** An article pulled out of its page: the readable HTML, ready to be turned into blocks. */
 data class ReaderArticle(
@@ -46,6 +47,17 @@ object ReaderExtractor {
             val doc = Jsoup.parse(page.body.inputStream(), page.charset?.name(), page.url)
             extract(doc, page.url) ?: error("This page has no readable text")
         }
+    }
+
+    /**
+     * An article from the text its feed carries, for when the web page can't be read: [html] as the
+     * feed gives it, or else the plain [summary] shown in the list. Null when there is neither.
+     */
+    fun fromFeed(title: String, html: String?, summary: String?, baseUrl: String?): ReaderArticle? {
+        val body = html?.takeIf { it.isNotBlank() }
+            ?: summary?.takeIf { it.isNotBlank() }?.let { "<p>${Entities.escape(it)}</p>" }
+            ?: return null
+        return ReaderArticle(title = title, byline = null, html = body, baseUrl = baseUrl.orEmpty())
     }
 
     fun extract(html: String, baseUrl: String): ReaderArticle? =
@@ -143,10 +155,9 @@ object ReaderExtractor {
     private class Page(val body: ByteArray, val charset: Charset?, val url: String)
 
     private fun fetch(url: String): Page? = runCatching {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        val connection = Http.open(url) {
             connectTimeout = 15_000
             readTimeout = 20_000
-            instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Vela (Android launcher feed reader)")
             setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
         }

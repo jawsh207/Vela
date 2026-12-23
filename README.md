@@ -13,7 +13,8 @@ gesture away.
   and the **Add apps** tile at the end of a tab chooses the apps in it. Home settings › Drawer tabs
   puts tabs in order: drag one by its handle.
 - **Desktop pages.** Long-press empty wallpaper to add a page, a widget or the drawer. Swipe between
-  pages; the dots above the dock show where you are. Long-press a tile to move it to another page.
+  pages; the dots above the dock show where you are. Drag a tile to the side of the screen to carry
+  it to another page, or long-press it to pick one.
 - **Drag and drop everywhere.** A long press lifts an icon: drop it on a free cell, or on another
   icon to fold the two into a folder. While it's in the air a bar across the top offers *Remove*
   (off the home screen, out of the dock or out of its folder) and *Uninstall* (apps that aren't
@@ -60,7 +61,7 @@ gesture away.
   there the moment it opens. Stories stay for the window you choose, a week to a year, even after
   their feed stops listing them; starred stories stay until you unstar them.
 - **Reading.** Filter to all, unread or starred, and narrow by folder. Star, share, mark read, or
-  listen through the system's text-to-speech. Articles open in a reader with headings, quotes,
+  listen through the system's text-to-speech. Listening can pause and picks up where it left off. Articles open in a reader with headings, quotes,
   pictures and selectable text at a size you choose; if a page can't be read, the original is one
   tap away.
   A widget with its own setup screen (a weather place, a note) opens it before it is
@@ -69,8 +70,8 @@ gesture away.
   and an app installed in both keeps a separate icon, place and name for each. A switch at the end
   of *All apps* pauses work apps. Private Space has its own section there: locked, it shows only
   its row; unlocked, its apps. Its apps never appear in tabs or search.
-- **Widgets.** A desktop widget takes the cells its size asks for; its menu changes its width and
-  height in cells.
+- **Widgets.** A desktop widget takes the cells its size asks for; *Resize widget* in its menu lets
+  you drag its edges.
 - **Looks like the rest of the family.** Settings, sheets and lists use the same grouped cards,
   headings, search bar and colours as Calendar, Contacts, Dialtone and Notes.
 - **Icons.** Every icon (home screen, dock, drawer, folders, shortcuts) takes the shape picked in

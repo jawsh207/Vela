@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import app.vela.launcher.data.ProfileKind
+import app.vela.launcher.data.searchByName
 import app.vela.launcher.data.ProfileInfo
 import app.vela.launcher.R
 import androidx.compose.ui.res.stringResource
@@ -149,7 +150,8 @@ fun AppDrawer(
         if (query.isBlank() || showingHidden) {
             base
         } else {
-            base.filter { it.label.contains(query.trim(), ignoreCase = true) }
+            // Every app, whichever tab it is in: someone searching wants the app, not its tab.
+            searchByName(apps.filter { it.key !in hiddenKeys }, query) { it.label }
         }
     }
 
@@ -283,6 +285,9 @@ fun AppDrawer(
                     trailingIcon = Icons.Rounded.Settings,
                     trailingDescription = stringResource(R.string.home_settings),
                     onTrailingClick = onOpenSettings,
+                    onSearch = {
+                        if (query.isNotBlank() && !showingHidden) visibleApps.firstOrNull()?.let(onLaunch)
+                    },
                 )
 
                 Spacer(Modifier.height(12.dp))

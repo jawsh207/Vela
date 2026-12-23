@@ -368,6 +368,8 @@ fun SearchPill(
     trailingIcon: ImageVector? = null,
     trailingDescription: String? = null,
     onTrailingClick: (() -> Unit)? = null,
+    /** The keyboard's search key; left out, it just puts the keyboard away. */
+    onSearch: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     TextField(
@@ -419,7 +421,12 @@ fun SearchPill(
             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                focus.clearFocus()
+                onSearch?.invoke()
+            },
+        ),
     )
 }
 

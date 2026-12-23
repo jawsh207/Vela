@@ -13,64 +13,101 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+
+/** One piece of an article to read out, and the article block it came from (-1 for its title). */
+data class Passage(val block: Int, val text: String)
 
 /**
  * Reads an article aloud with the system's default text-to-speech engine (the one chosen in
  * Settings › Accessibility › Text-to-speech output), the way Loom's FeedSpeaker does.
  *
- * Three details make the difference between speaking and silence:
- * - the text is queued in sentence-sized chunks, because one long utterance exceeds the engine's
- *   input limit and is rejected outright;
+ * The article is spoken a passage at a time, so reading can pause and pick up again at the same
+ * paragraph, and the reader can follow along ([block]). Three details make the difference between
+ * speaking and silence:
+ * - long passages are cut into sentence-sized chunks, because one long utterance exceeds the
+ *   engine's input limit and is rejected outright;
  * - no language is forced, so the engine's own default voice is used instead of failing when that
  *   voice has no data for the phone's locale;
  * - the first utterance is watched, so an engine that accepts text but never starts reading says
- *   so instead of leaving the button stuck on "Stop reading".
+ *   so instead of leaving the button stuck on "Pause".
  */
 class Speaker(context: Context) {
 
+    /** Whether it is speaking right now: false while paused, and before and after an article. */
     var speaking by mutableStateOf(false)
+        private set
+
+    /** Whether an article is under way, speaking or paused. */
+    var started by mutableStateOf(false)
+        private set
+
+    /** The article block being read, -1 for the title. */
+    var block by mutableIntStateOf(-1)
         private set
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var ready = false
-    private var pending: List<String> = emptyList()
-    private var unavailable: (() -> Unit)? = null
+    private var passages: List<Passage> = emptyList()
+
+    /** The passage being read, or to read next. */
+    private var next = 0
     private var heard = false
 
     private val watchdog = Runnable {
-        if (!speaking || heard) return@Runnable
-        stop()
-        Toast.makeText(
-            appContext,
-            appContext.getString(R.string.tts_not_started),
-            Toast.LENGTH_LONG,
-        ).show()
+        if (speaking && !heard) {
+            stop()
+            tell(R.string.tts_not_started)
+        }
     }
 
-    fun speak(text: String, onUnavailable: () -> Unit = {}) {
-        val chunks = chunksOf(text)
-        if (chunks.isEmpty()) return
-        unavailable = onUnavailable
+    /** Reads [text] from the start, for a story without blocks to follow. */
+    fun speak(text: String) = start(listOf(Passage(-1, text)))
+
+    /** Reads an article's [passages] from the start. */
+    fun start(passages: List<Passage>) {
+        stop()
+        this.passages = passages.flatMap { passage -> chunksOf(passage.text).map { Passage(passage.block, it) } }
+        if (this.passages.isEmpty()) return
+        block = this.passages.first().block
+        started = true
+        speaking = true
+        speakFromNext()
+    }
+
+    /** Falls silent, keeping its place. */
+    fun pause() {
+        if (!speaking) return
+        speaking = false
         main.removeCallbacks(watchdog)
         engine?.stop()
-        pending = chunks
-        heard = false
-        speaking = true
-        if (ready) speakPending() else ensureEngine()
     }
 
+    /** Reads on from the start of the paragraph it was paused in. */
+    fun resume() {
+        if (!started || speaking) return
+        speaking = true
+        // Long paragraphs are read in several chunks; go back to this one's first.
+        while (next > 0 && passages[next - 1].block == passages[next].block) next--
+        speakFromNext()
+    }
+
+    /** Falls silent and forgets the article. */
     fun stop() {
         main.removeCallbacks(watchdog)
-        pending = emptyList()
         speaking = false
-        heard = false
+        started = false
+        passages = emptyList()
+        next = 0
+        block = -1
         engine?.stop()
     }
 
+    /** Stops, and lets the engine go. */
     fun shutdown() {
         stop()
         engine?.shutdown()
@@ -84,89 +121,78 @@ class Speaker(context: Context) {
         engine = TextToSpeech(appContext) { status ->
             main.post {
                 if (status != TextToSpeech.SUCCESS) {
-                    engine?.shutdown()
-                    engine = null
-                    ready = false
-                    speaking = false
-                    pending = emptyList()
-                    Toast.makeText(
-                        appContext,
-                        appContext.getString(R.string.tts_missing),
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    shutdown()
+                    tell(R.string.tts_missing)
                     runCatching {
                         appContext.startActivity(
                             Intent("com.android.settings.TTS_SETTINGS")
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
-                    unavailable?.invoke()
                     return@post
                 }
                 ready = true
                 engine?.setOnUtteranceProgressListener(progress)
-                if (pending.isNotEmpty()) speakPending()
+                if (speaking) speakFromNext()
             }
         }
     }
 
-    /** Queues every chunk: flush the queue for the first, add the rest behind it. */
-    private fun speakPending() {
-        val engine = engine ?: return
-        val chunks = pending
-        if (chunks.isEmpty()) return
+    /**
+     * Queues everything from [next] on, flushing the queue for the first. Waits for the engine if it
+     * isn't up yet, which then calls this again. An utterance's id is its passage's index.
+     */
+    private fun speakFromNext() {
+        val engine = engine?.takeIf { ready } ?: return ensureEngine()
         engine.stop()
         heard = false
         main.removeCallbacks(watchdog)
         main.postDelayed(watchdog, SILENCE_MS)
-        chunks.forEachIndexed { index, chunk ->
-            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            val result = engine.speak(chunk, mode, Bundle(), index.toString())
-            if (result == TextToSpeech.ERROR && index == 0) {
-                main.removeCallbacks(watchdog)
-                speaking = false
-                pending = emptyList()
-                Toast.makeText(
-                    appContext,
-                    appContext.getString(R.string.tts_rejected),
-                    Toast.LENGTH_LONG,
-                ).show()
-                unavailable?.invoke()
+        for (index in next until passages.size) {
+            val mode = if (index == next) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val result = engine.speak(passages[index].text, mode, Bundle(), index.toString())
+            if (result == TextToSpeech.ERROR) {
+                if (index == next) {
+                    stop()
+                    tell(R.string.tts_rejected)
+                }
+                return
             }
         }
+    }
+
+    private fun tell(message: Int) {
+        Toast.makeText(appContext, appContext.getString(message), Toast.LENGTH_LONG).show()
     }
 
     private val progress = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) {
-            main.post { heard = true }
+            val index = utteranceId?.toIntOrNull() ?: return
+            main.post {
+                heard = true
+                if (speaking && index in passages.indices) {
+                    next = index
+                    block = passages[index].block
+                }
+            }
         }
 
         override fun onDone(utteranceId: String?) {
-            main.post {
-                if (utteranceId?.toIntOrNull() != pending.lastIndex) return@post
-                main.removeCallbacks(watchdog)
-                speaking = false
-                pending = emptyList()
-            }
+            val index = utteranceId?.toIntOrNull() ?: return
+            main.post { if (speaking && index == passages.lastIndex) stop() }
         }
 
         @Deprecated("Deprecated in Java")
         override fun onError(utteranceId: String?) {
-            main.post { fail() }
+            main.post { if (speaking) stop() }
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
-            main.post { fail() }
+            main.post { if (speaking) stop() }
         }
 
-        // Interrupted by stop(): nothing to add.
+        // Interrupted by pause() or stop(): the place is kept or forgotten there.
         override fun onStop(utteranceId: String?, interrupted: Boolean) {}
-    }
-
-    private fun fail() {
-        main.removeCallbacks(watchdog)
-        speaking = false
-        pending = emptyList()
     }
 
     private companion object {

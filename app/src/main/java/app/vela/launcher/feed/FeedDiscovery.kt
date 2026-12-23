@@ -3,11 +3,11 @@
  */
 package app.vela.launcher.feed
 
+import app.vela.launcher.util.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.URL
 
 /**
@@ -53,10 +53,9 @@ object FeedDiscovery {
     }
 
     private fun fetch(url: String): String? = runCatching {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        val connection = Http.open(url) {
             connectTimeout = 10_000
             readTimeout = 10_000
-            instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Vela/0.4 (Android launcher feed reader)")
             setRequestProperty(
                 "Accept",

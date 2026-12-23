@@ -44,7 +44,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -68,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.data.AppEntry
+import app.vela.launcher.data.CellBlock
 import app.vela.launcher.data.DockPlaces
 import app.vela.launcher.data.DockSlot
 import app.vela.launcher.data.GridConfig
@@ -79,7 +83,12 @@ import app.vela.launcher.data.HomeItemKind
 import app.vela.launcher.data.moveKeyTo
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
 
@@ -138,8 +147,16 @@ fun HomeSurface(
     onRemoveDockSlot: (DockSlot) -> Unit = {},
     /** The size of icons on the desktop and in the dock; see [rememberIconSizes]. */
     iconSize: Dp,
+    /** The widget being resized, if any, and what its frame reports. */
+    resizingId: String? = null,
+    onResizeWidget: (HomeItem, CellBlock) -> Unit = { _, _ -> },
+    onResizeDone: () -> Unit = {},
 ) {
-    val currentPage = pagerState.currentPage
+    val scope = rememberCoroutineScope()
+    val items by rememberUpdatedState(homeItems)
+    // A home screen tile being dragged, and where the pages are, to carry it from one to another.
+    val carry = rememberTileCarry()
+    var pagerRect by remember { mutableStateOf(Rect.Zero) }
 
     // A dock slot being carried: the dock reports the finger's position, this layer draws the icon
     // under it and hands the point to the grid so the cell it would land on lights up.
@@ -155,6 +172,48 @@ fun HomeSurface(
     val density = LocalDensity.current
     fun dockPlaces(): DockPlaces =
         dockPlacesPx(density, dockRect.width, shownDockSlots(dockSlots, appsByKey).size, grid.columns, iconSize)
+    val pageTopPx = with(density) { PageTop.toPx() }
+    val edgePx = with(density) { TurnEdge.toPx() }
+
+    // Whatever is in the air, held at a side of the screen between the bar at the top and the dock,
+    // turns the page.
+    val heldSide by remember(density) {
+        derivedStateOf {
+            val point = when {
+                carry.item != null -> carry.finger.takeIf { !carry.landing }
+                dockCarryApp != null -> dockCarryPointer
+                else -> externalDragPoint()
+            }
+            when {
+                point == null || point.y !in pagerRect.top..pagerRect.bottom -> 0
+                dropBar?.hot != null -> 0
+                point.x < pagerRect.left + edgePx -> -1
+                point.x > pagerRect.right - edgePx -> 1
+                else -> 0
+            }
+        }
+    }
+    TurnPageAtEdge(pagerState, pages, side = { heldSide }, onTurn = { carry.leavePage() })
+
+    /** Glides a tile dropped on another page into its cell, and shows it there once it is saved. */
+    fun land(item: HomeItem, col: Int, row: Int, landsAt: Offset) {
+        val page = pagerState.targetPage
+        carry.landing = true
+        onDropItem(item.id, col, row, page)
+        scope.launch {
+            animate(Offset.VectorConverter, carry.corner, landsAt, animationSpec = TileSpring) { at, _ ->
+                // Another tile may have been picked up meanwhile; this one just stops gliding then.
+                if (carry.landing && carry.holds(item.id)) carry.corner = at
+            }
+            // Folded into another tile it is gone; refused, it is back on its own page after a moment.
+            withTimeoutOrNull(DropConfirmMillis) {
+                snapshotFlow { items.firstOrNull { it.id == item.id } }
+                    .first { now -> now == null || (now.page == page && now.col == col && now.row == row) }
+            }
+            if (carry.landing && carry.holds(item.id)) carry.finish()
+        }
+    }
+
     LaunchedEffect(dockRect) { if (dockRect.height > 0f) onDockBounds(dockRect) }
 
     Box(Modifier.fillMaxSize()) {
@@ -169,13 +228,16 @@ fun HomeSurface(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .onGloballyPositioned { pagerRect = it.boundsInRoot() },
             ) {
                 HorizontalPager(
                     state = pagerState,
                     // Page swipes go through the home gesture layer, which also owns the feed drag;
                     // leaving the pager's own dragging on would fight it for the same touch.
                     userScrollEnabled = false,
+                    // A dragged tile's own page must stay while others are shown, or the drag ends.
+                    beyondViewportPageCount = if (carry.away) pages else 0,
                     modifier = Modifier.fillMaxSize(),
                 ) { index ->
                     HomeGrid(
@@ -196,7 +258,7 @@ fun HomeSurface(
                         onRemoveItem = onRemoveItem,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = 12.dp),
+                            .padding(top = PageTop),
                         widget = widget,
                         onLaunchShortcut = onLaunchShortcut,
                         shortcutIcon = shortcutIcon,
@@ -208,8 +270,15 @@ fun HomeSurface(
                         },
                         onUninstall = { item -> item.appKey?.let(appsByKey::get)?.let(onUninstall) },
                         homeIconSize = iconSize,
+                        carry = carry,
+                        pageOrigin = { pagerRect.topLeft + Offset(0f, pageTopPx) },
+                        isShown = { index == pagerState.targetPage },
+                        onDropAway = { item, col, row, landsAt -> land(item, col, row, landsAt) },
+                        resizingId = resizingId,
+                        onResizeWidget = onResizeWidget,
+                        onResizeDone = onResizeDone,
                         dragPoint = {
-                            if (index != pagerState.currentPage) {
+                            if (index != pagerState.targetPage) {
                                 null
                             } else if (dockCarryApp != null) {
                                 dockCarryPointer
@@ -218,7 +287,7 @@ fun HomeSurface(
                             }
                         },
                         onDragCell = { cell ->
-                            if (index == currentPage) {
+                            if (index == pagerState.targetPage) {
                                 dropCell = cell
                                 onExternalDropCell(cell)
                             }
@@ -322,6 +391,8 @@ fun HomeSurface(
             Spacer(Modifier.height(12.dp))
         }
 
+        TileCarryPicture(carry, Modifier.fillMaxSize().zIndex(20f))
+
         // The carried icon floats over everything, so it stays visible outside the dock's pill.
         dockCarryApp?.let { app ->
             Box(
@@ -364,6 +435,12 @@ private fun WallpaperBackdrop() {
             ),
     )
 }
+
+/** The space above each page's grid. */
+private val PageTop = 12.dp
+
+/** How near a side of the pages something is held to turn them; the margin beside them counts too. */
+private val TurnEdge = 6.dp
 
 /** The room around a dock icon that lights up when a drop would fold onto it. */
 private val DockTileExtra = 8.dp

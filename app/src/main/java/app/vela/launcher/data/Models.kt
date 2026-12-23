@@ -101,6 +101,8 @@ data class FeedItem(
     val summary: String?,
     val imageUrl: String?,
     val publishedAt: Long?,
+    /** The feed's own text for the article, as HTML; only set on a story fresh from its feed. */
+    val content: String? = null,
 )
 
 /** Whether a Coming up row is the next alarm or a calendar event. */

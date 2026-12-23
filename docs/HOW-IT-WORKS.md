@@ -50,8 +50,10 @@ the bottom.
 - **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them. The
   first and last line up with the home screen's outer columns and the others are spread evenly
   between them; a dock too full for that uses some of the space at its sides.
-- **Widgets.** A widget takes as many cells as its size needs. Its menu changes its width and
-  height in cells. Widgets that have their own setup screen (a weather place, a notes widget's
+- **Moving between pages.** Held at the side of the screen, anything being dragged turns the page
+  after half a second, and can be dropped on the new one.
+- **Widgets.** A widget takes as many cells as its size needs. *Resize widget* in its menu puts a
+  frame around it whose sides can be dragged, as far as there is room; a tap anywhere else ends it. Widgets that have their own setup screen (a weather place, a notes widget's
   note) open it first, and backing out of it leaves the widget out.
 - **Shortcuts from other apps.** When a browser, Contacts or a chat app offers *Add to home
   screen*, Vela asks once and puts the shortcut where there's room.
@@ -80,6 +82,8 @@ Loom's.
   drawer. In Home settings › Drawer tabs, a tab is dragged by its handle to change the order (with
   *Move up* and *Move down* for TalkBack). Tabs remember the app, not one of its screens, so an
   app stays in its tab after an update.
+- **Search** looks through every app, whichever tab it is in, and puts names that start with what
+  you typed first. The keyboard's search key opens the first one.
 - **Rename and hide apps.** Touch and hold an app to give it a name of your own, or to hide it.
   Typing **hidden** in the search lists hidden apps so you can bring them back.
 - **Work apps.** They sit with the rest, marked with a briefcase. An app installed both personally
@@ -114,13 +118,17 @@ Off by default. When it's on, dragging right from the first home screen page ope
 reading websites' RSS, Atom and JSON feeds. Its right-hand corners are rounded and the home screen
 fades out behind it, like the app drawer.
 
-- You add a feed (or just a website's address, and Vela finds its feed), sort feeds into folders,
-  and import or export them as an OPML file.
+- You add a feed (or just a website's address, and Vela finds its feed), rename feeds, sort them
+  into folders, and import or export them as an OPML file.
 - Opening a story shows it inside the same panel, with the list kept in place behind it. It is just
   the article, pulled out of the web page the way Firefox's Reader View does. Its text can be
   selected and copied.
-- Stories can be starred, shared, marked read, filtered to unread or starred, and read aloud with
-  the phone's text-to-speech engine.
+- If the page can't be read, the story shows the text its feed gives instead, and says so.
+- **Listen** reads an article aloud with the phone's text-to-speech engine, scrolling along; it can
+  be paused and picks up at the same paragraph.
+- Web addresses are always opened over https, including old http ones and any a website redirects to.
+- A **Back to top** button shows when scrolling back up in the list or an article.
+- Stories can be starred, shared, marked read, and filtered to unread or starred.
 - Stories stay for the time you choose (a week to a year), even after their website stops listing
   them. Starred stories stay until you unstar them.
 - **At the top** can sit a widget of your choice and a **Coming up** card: your next alarm and the
@@ -193,6 +201,11 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | The Remove / Uninstall bar shown while dragging | `ui/DropBar.kt` |
 | Naming dialogs (apps, folders, tabs) | `ui/AppDialogs.kt` |
 | Rounded corners and backdrop of the drawer and feed | `ui/Sheets.kt` |
+| Carrying a tile to another page, turning pages at the edge | `ui/TileCarry.kt` |
+| Resizing widgets by their edges | `ui/WidgetResize.kt` |
+| App search | `data/AppSearch.kt` |
+| Back to top button | `ui/BackToTop.kt` |
+| Opening web addresses over https | `util/Http.kt` |
 | The app drawer, work and Private Space rows | `ui/AppDrawer.kt`, `ui/DrawerSlide.kt` |
 | Drawer tabs screen | `ui/TabEditor.kt` |
 | Installed apps, profiles, app shortcuts | `data/AppRepository.kt` |

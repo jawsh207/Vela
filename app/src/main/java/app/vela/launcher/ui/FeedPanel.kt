@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,6 +110,9 @@ import app.vela.launcher.util.formatDayHeader
 import app.vela.launcher.util.formatRelative
 
 private enum class FeedFilter { ALL, UNREAD, STARRED }
+
+/** More pixels than any one item in the list is tall, to turn "item and offset" into one number. */
+private const val LIST_ITEM_STEP = 1_000_000L
 
 /** The feed panel: the widget and Coming up card at the top, then stories grouped by day. */
 @Composable
@@ -222,7 +226,9 @@ fun FeedPanel(
                     val now = remember(feedState.lastRefreshedAt) { System.currentTimeMillis() }
                     val rows = remember(visible) { buildFeedRows(context, visible) }
 
+                    val listState = rememberLazyListState()
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = PageGutter,
@@ -342,6 +348,17 @@ fun FeedPanel(
                             }
                         }
                     }
+                    BackToTopButton(
+                        position = {
+                            listState.firstVisibleItemIndex * LIST_ITEM_STEP + listState.firstVisibleItemScrollOffset
+                        },
+                        onTop = {
+                            // From far down, jump most of the way first so it doesn't take ages.
+                            if (listState.firstVisibleItemIndex > 12) listState.scrollToItem(6)
+                            listState.animateScrollToItem(0)
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
                 }
             }
             article?.invoke()

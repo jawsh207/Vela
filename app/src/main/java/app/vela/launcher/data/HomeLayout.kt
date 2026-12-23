@@ -5,6 +5,8 @@
  */
 package app.vela.launcher.data
 
+import kotlin.math.abs
+
 import java.util.UUID
 
 /**
@@ -80,6 +82,49 @@ fun firstFreeCell(
         }
     }
     return null
+}
+
+/** A rectangle of cells on a page: its top-left cell and its size. */
+data class CellBlock(val col: Int, val row: Int, val spanCols: Int, val spanRows: Int)
+
+/** The side of a widget being dragged to resize it. */
+enum class ResizeEdge { LEFT, TOP, RIGHT, BOTTOM }
+
+/** Whether [item] could fill [block] on its page: inside the grid, with nothing else there. */
+fun fitsBlock(items: List<HomeItem>, item: HomeItem, block: CellBlock, columns: Int, rows: Int): Boolean =
+    block.spanCols >= 1 && block.spanRows >= 1 && block.col >= 0 && block.row >= 0 &&
+        block.col + block.spanCols <= columns && block.row + block.spanRows <= rows &&
+        items.none {
+            it.id != item.id && it.page == item.page &&
+                overlaps(it, block.col, block.row, block.spanCols, block.spanRows)
+        }
+
+/**
+ * The cells [item] fills after its [edge] is dragged by [cells] (right and down are positive). The
+ * other three sides stay put. It goes as far as it can: down to one cell, and out until it meets the
+ * edge of the grid or another item.
+ */
+fun resizedBlock(
+    items: List<HomeItem>,
+    item: HomeItem,
+    edge: ResizeEdge,
+    cells: Int,
+    columns: Int,
+    rows: Int,
+): CellBlock {
+    val step = if (cells < 0) -1 else 1
+    var block = CellBlock(item.col, item.row, item.spanCols, item.spanRows)
+    repeat(abs(cells)) {
+        val next = when (edge) {
+            ResizeEdge.LEFT -> block.copy(col = block.col + step, spanCols = block.spanCols - step)
+            ResizeEdge.TOP -> block.copy(row = block.row + step, spanRows = block.spanRows - step)
+            ResizeEdge.RIGHT -> block.copy(spanCols = block.spanCols + step)
+            ResizeEdge.BOTTOM -> block.copy(spanRows = block.spanRows + step)
+        }
+        if (!fitsBlock(items, item, next, columns, rows)) return block
+        block = next
+    }
+    return block
 }
 
 /**

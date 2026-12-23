@@ -73,8 +73,6 @@
     <string name="remove_widget">Remove widget</string>
     <string name="remove_from_home">Remove from home screen</string>
     <string name="move_to_page">Move to page</string>
-    <string name="widget_width">Width</string>
-    <string name="widget_height">Height</string>
     <string name="fewer">Fewer: %1$s</string>
     <string name="more">More: %1$s</string>
     <string name="move_left">Move left</string>
@@ -207,7 +205,7 @@
     <string name="pin_add">Add</string>
     <string name="pin_added">Added to the home screen.</string>
     <string name="pin_locked">The home screen is locked. Unlock it from Home settings to add shortcuts.</string>
-    <string name="sources_intro">RSS, Atom and JSON feeds, read over the network. Long-press a story in the feed to star, share or listen to it.</string>
+    <string name="sources_intro">RSS, Atom and JSON feeds, read over the network. Tap a feed to rename it. Long-press a story in the feed to star, share or listen to it.</string>
     <string name="sources_empty">No sources</string>
     <string name="sources_empty_body">Without sources the feed has nothing to show. Add one with the button below.</string>
     <string name="sources_unfiled">Unfiled</string>
@@ -218,6 +216,7 @@
     <string name="sources_export">Export OPML</string>
     <string name="sources_opml_summary">Move your whole list of feeds to or from another reader.</string>
     <string name="sources_restore_defaults">Add the suggested feeds</string>
+    <string name="sources_rename">Rename feed</string>
     <string name="sources_add">Add a feed</string>
     <string name="sources_name">Name</string>
     <string name="sources_folder_optional">Folder (optional)</string>
@@ -240,6 +239,10 @@
     <string name="tabs_rename">Rename tab</string>
     <string name="stop_reading">Stop reading</string>
     <string name="listen">Listen</string>
+    <string name="pause_reading">Pause reading</string>
+    <string name="resume_reading">Carry on reading</string>
+    <string name="back_to_top">Back to top</string>
+    <string name="reader_from_feed">The page couldn\'t be read, so this is the text the feed itself gives.</string>
     <string name="unstar">Remove star</string>
     <string name="star">Star</string>
     <string name="share">Share</string>
@@ -310,6 +313,11 @@
     <string name="cover_folder_on">Show as cover folder</string>
     <string name="cover_folder_off">Show as a normal folder</string>
     <string name="resize_widget">Resize widget</string>
+    <string name="resize_widget_hint">Resizing widget. Drag its edges.</string>
+    <string name="resize_wider">Wider</string>
+    <string name="resize_narrower">Narrower</string>
+    <string name="resize_taller">Taller</string>
+    <string name="resize_shorter">Shorter</string>
     <string name="remove_from_this_folder">Remove from folder</string>
     <string name="done">Done</string>
     <string name="page_number">Page %1$d</string>
