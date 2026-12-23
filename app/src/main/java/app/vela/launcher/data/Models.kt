@@ -28,6 +28,8 @@ data class AppEntry(
     val profileKind: ProfileKind = ProfileKind.PERSONAL,
     /** True while the app's profile is paused (work apps off) or locked (Private Space). */
     val paused: Boolean = false,
+    /** The app's own name; [label] is the one shown, which can be the user's. */
+    val ownLabel: String = label,
 ) {
     val key: String get() = appKey(packageName, activityName, profileSerial)
 
@@ -40,6 +42,13 @@ data class AppEntry(
     /** True for apps installed in a work profile, Private Space or another profile. */
     val isManagedProfile: Boolean get() = profileSerial != null
 }
+
+/**
+ * What to save when an app's name is set to [typed]: null, for no name of the user's own, when that
+ * is blank or the app's own name ([AppEntry.ownLabel]).
+ */
+fun customLabel(typed: String, ownLabel: String): String? =
+    typed.trim().takeIf { it.isNotEmpty() && it != ownLabel }
 
 /** The kinds of profile a launcher shows apps from. */
 enum class ProfileKind { PERSONAL, WORK, PRIVATE, OTHER }

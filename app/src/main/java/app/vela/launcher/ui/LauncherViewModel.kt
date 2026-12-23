@@ -44,6 +44,7 @@ import app.vela.launcher.data.ProfileInfo
 import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.data.dockAppKeys
 import app.vela.launcher.data.dockDefaults
+import app.vela.launcher.data.overfillsFolder
 import app.vela.launcher.data.removeFolderApp
 import app.vela.launcher.data.resolveHomeDrop
 import app.vela.launcher.feed.FeedDiscovery
@@ -366,7 +367,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun dropHomeItem(id: String, col: Int, row: Int, page: Int) {
         if (refuseWhenLocked()) return
         val grid = layout.value.grid
-        edit { updateHome { list -> resolveHomeDrop(list, id, col, row, grid.columns, grid.rows, page) } }
+        viewModelScope.launch {
+            var full = false
+            prefs.updateHome { list ->
+                full = overfillsFolder(list, id, col, row, page)
+                resolveHomeDrop(list, id, col, row, grid.columns, grid.rows, page)
+            }
+            if (full) say(R.string.msg_folder_full)
+        }
     }
 
     /** Removes a desktop tile. A widget's host id is released by the caller, which owns the host. */
@@ -405,10 +413,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setHomeFolderSmart(id: String, smart: Boolean) {
+        if (refuseWhenLocked()) return
         edit { updateHomeFolder(id) { it.copy(smart = smart) } }
     }
 
     fun renameHomeFolder(id: String, name: String) {
+        if (refuseWhenLocked()) return
         edit { updateHomeFolder(id) { it.copy(name = name) } }
     }
 
@@ -417,7 +427,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * folder on the desktop, or in the dock when [inDock]; only apps it already holds are kept.
      */
     fun reorderFolder(id: String, inDock: Boolean, appKeys: List<String>) {
-        if (!inDock && refuseWhenLocked()) return
+        if (refuseWhenLocked()) return
         val reorder: (HomeFolder) -> HomeFolder = { folder ->
             val ordered = appKeys.filter { it in folder.appKeys }
             folder.copy(appKeys = ordered + folder.appKeys.filterNot { it in ordered })
@@ -441,30 +451,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ---- dock --------------------------------------------------------------------------------
 
     fun moveDockSlotTo(from: String, to: String) {
+        if (refuseWhenLocked()) return
         edit { moveDockSlotTo(from, to) }
     }
 
     fun foldDockSlots(dragged: String, target: String) {
-        edit { foldDockSlots(dragged, target) }
+        if (refuseWhenLocked()) return
+        viewModelScope.launch {
+            if (!prefs.foldDockSlots(dragged, target)) say(R.string.msg_folder_full)
+        }
     }
 
     fun moveDockSlot(id: String, delta: Int) {
+        if (refuseWhenLocked()) return
         edit { moveDockSlot(id, delta) }
     }
 
     fun updateDockFolder(id: String, transform: (HomeFolder) -> HomeFolder) {
+        if (refuseWhenLocked()) return
         edit { updateDockFolder(id, transform) }
     }
 
     fun removeDockFolder(id: String) {
+        if (refuseWhenLocked()) return
         edit { removeDockFolder(id) }
     }
 
     fun removeFromDock(appKey: String) {
+        if (refuseWhenLocked()) return
         edit { removeFromDock(appKey) }
     }
 
     fun toggleDock(app: AppEntry) {
+        if (refuseWhenLocked()) return
         viewModelScope.launch {
             if (app.key in dockAppKeys(layout.value.dockSlots)) {
                 prefs.removeFromDock(app.key)
@@ -625,7 +644,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun importOpml(uri: Uri) {
         viewModelScope.launch {
-            val imported = TextFiles.read(context, uri).getOrNull()?.let(Opml::read).orEmpty()
+            // Any file can be picked, and one that isn't a feed list can't be read as one.
+            val imported = TextFiles.read(context, uri).mapCatching(Opml::read).getOrDefault(emptyList())
             if (imported.isEmpty()) {
                 say(R.string.msg_opml_empty)
             } else {

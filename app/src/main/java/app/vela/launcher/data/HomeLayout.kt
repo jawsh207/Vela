@@ -204,7 +204,7 @@ fun resizedBlock(
  * - empty space: the tile moves there, if its whole span fits;
  * - app on app, app on folder, folder on app or folder on folder: the two become one folder in the
  *   target's cell, which is what makes "drag icons into each other" create folders;
- * - anything involving a widget: no-op.
+ * - anything involving a widget, or more apps than a folder holds: no-op.
  */
 fun resolveHomeDrop(
     items: List<HomeItem>,
@@ -244,7 +244,11 @@ fun resolveHomeDrop(
     if (!dragged.foldable || !target.foldable) return items
 
     val draggedKeys = itemAppKeys(dragged)
-    if ((itemAppKeys(target) + draggedKeys).distinct().isEmpty()) return items
+    val together = (itemAppKeys(target) + draggedKeys).distinct()
+    // Too many for one folder: refused, rather than leaving some of them out.
+    if (together.isEmpty() || together.size > MaxFolderApps) return items
+    // Two icons of the same app have nothing to group.
+    if (target.kind == HomeItemKind.APP && together.size == 1) return items
     val folder = foldInto(target, draggedKeys)
 
     return items.mapNotNull { item ->
@@ -254,6 +258,20 @@ fun resolveHomeDrop(
             else -> item
         }
     }
+}
+
+/** The most apps a folder holds. */
+const val MaxFolderApps = 12
+
+/**
+ * Whether dropping [draggedId] on (col, row) of [page] would put more apps in a folder than it
+ * holds, which is why [resolveHomeDrop] refuses it.
+ */
+fun overfillsFolder(items: List<HomeItem>, draggedId: String, col: Int, row: Int, page: Int): Boolean {
+    val dragged = items.firstOrNull { it.id == draggedId }?.takeIf { it.foldable } ?: return false
+    val target = items.firstOrNull { it.id != draggedId && it.page == page && it.covers(col, row) }
+        ?.takeIf { it.foldable } ?: return false
+    return (itemAppKeys(target) + itemAppKeys(dragged)).distinct().size > MaxFolderApps
 }
 
 /** True for the tiles that can become or join a folder: apps and folders. */
@@ -268,8 +286,7 @@ private fun itemAppKeys(item: HomeItem): List<String> = when (item.kind) {
 }
 
 /**
- * [target] with [extra] apps folded into it: one folder in its cell, capped at twelve apps, keeping
- * the target's id, name and cover mode so adding to a folder never turns it back into a plain one.
+ * [target] with [extra] apps folded into it: one folder in its cell, keeping the target's id, name and cover mode so adding to a folder never turns it back into a plain one.
  */
 private fun foldInto(target: HomeItem, extra: List<String>): HomeItem = HomeItem(
     id = if (target.kind == HomeItemKind.FOLDER) target.id else UUID.randomUUID().toString(),
@@ -279,7 +296,7 @@ private fun foldInto(target: HomeItem, extra: List<String>): HomeItem = HomeItem
     page = target.page,
     folder = HomeFolder(
         name = target.folder?.name ?: "Folder",
-        appKeys = (itemAppKeys(target) + extra).distinct().take(12),
+        appKeys = (itemAppKeys(target) + extra).distinct(),
         smart = target.folder?.smart ?: false,
     ),
 )
@@ -292,7 +309,7 @@ fun foldKeysInto(target: HomeItem, extra: List<String>): HomeItem? {
     if (!target.foldable) return null
     val existing = itemAppKeys(target)
     val added = extra.filterNot { it in existing }
-    if (added.isEmpty() || existing.size + added.size > 12) return null
+    if (added.isEmpty() || existing.size + added.size > MaxFolderApps) return null
     return foldInto(target, added)
 }
 
@@ -330,7 +347,7 @@ fun dropAppOnHome(
     // Already inside that folder: nothing to change, but the drop still belongs there.
     if (appKey in existing) return items
     // A folder holds twelve apps at most, so a thirteenth has nowhere to go.
-    if (existing.size >= 12) return null
+    if (existing.size >= MaxFolderApps) return null
 
     val folder = foldInto(target, listOf(appKey))
     return items.map { item -> if (item.id == target.id) folder else item }
@@ -365,7 +382,8 @@ enum class DropResult {
 /**
  * Drops one dock slot on another, the dock's version of [resolveHomeDrop]: two apps, an app and a
  * folder, or two folders become one folder in the target's place, and the dragged slot disappears.
- * A folder that is the target keeps its name and cover mode, as on the desktop.
+ * A folder that is the target keeps its name and cover mode, as on the desktop. Unchanged when
+ * together they are more than a folder holds.
  */
 fun dockFold(slots: List<DockSlot>, draggedId: String, targetId: String): List<DockSlot> {
     if (draggedId == targetId) return slots
@@ -373,8 +391,8 @@ fun dockFold(slots: List<DockSlot>, draggedId: String, targetId: String): List<D
     val target = slots.firstOrNull { it.id == targetId } ?: return slots
     val draggedKeys = dragged.folder?.appKeys ?: listOfNotNull(dragged.appKey)
     val targetKeys = target.folder?.appKeys ?: listOfNotNull(target.appKey)
-    val merged = (targetKeys + draggedKeys).distinct().take(12)
-    if (merged.isEmpty()) return slots
+    val merged = (targetKeys + draggedKeys).distinct()
+    if (merged.isEmpty() || merged.size > MaxFolderApps) return slots
 
     val folder = DockSlot(
         id = target.id,

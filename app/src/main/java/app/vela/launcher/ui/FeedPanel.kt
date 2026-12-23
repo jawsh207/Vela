@@ -104,6 +104,7 @@ import app.vela.launcher.data.FeedSource
 import app.vela.launcher.data.FeedState
 import app.vela.launcher.util.RemoteImages
 import app.vela.launcher.util.Speaker
+import app.vela.launcher.util.formatAgendaDay
 import app.vela.launcher.util.formatAgendaTime
 import app.vela.launcher.util.formatCountdown
 import app.vela.launcher.util.formatDayHeader
@@ -533,14 +534,6 @@ private fun AgendaCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!hasCalendar) {
-                    TextButton(
-                        onClick = onGrantCalendar,
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.coming_up_connect))
-                    }
-                }
             } else {
                 agenda.forEachIndexed { index, item ->
                     if (index > 0) {
@@ -550,6 +543,15 @@ private fun AgendaCard(
                         )
                     }
                     AgendaRow(item)
+                }
+            }
+            // Also under an alarm, which shows without the calendar.
+            if (!hasCalendar) {
+                TextButton(
+                    onClick = onGrantCalendar,
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) {
+                    Text(stringResource(R.string.coming_up_connect))
                 }
             }
         }
@@ -591,11 +593,21 @@ private fun AgendaRow(item: AgendaItem) {
                 )
             }
         }
-        Text(
-            text = formatAgendaTime(context, item.startMillis, item.allDay),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(Modifier.width(12.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = formatAgendaTime(context, item.startMillis, item.allDay),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            formatAgendaDay(context, item.startMillis)?.let { day ->
+                Text(
+                    text = day,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

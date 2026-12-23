@@ -13,6 +13,10 @@ import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import app.vela.launcher.data.AgendaItem
 import app.vela.launcher.data.AgendaKind
+import app.vela.launcher.data.StoredEvent
+import app.vela.launcher.data.inAgendaOrder
+import app.vela.launcher.data.upcomingEvents
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -29,10 +33,8 @@ class AgendaStore(private val context: Context) {
     ) == PackageManager.PERMISSION_GRANTED
 
     suspend fun load(): List<AgendaItem> = withContext(Dispatchers.IO) {
-        buildList {
-            nextAlarm()?.let(::add)
-            addAll(calendarEvents())
-        }.sortedBy { it.startMillis }
+        val items = listOfNotNull(nextAlarm()) + calendarEvents()
+        inAgendaOrder(items, System.currentTimeMillis(), ZoneId.systemDefault())
     }
 
     private fun nextAlarm(): AgendaItem? {
@@ -54,7 +56,8 @@ class AgendaStore(private val context: Context) {
         val now = System.currentTimeMillis()
         val windowEnd = now + LOOKAHEAD_MS
         val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
-        ContentUris.appendId(builder, now)
+        // From a day earlier: all-day events are stored in UTC, so today's can seem to be over.
+        ContentUris.appendId(builder, now - DAY_MS)
         ContentUris.appendId(builder, windowEnd)
 
         val projection = arrayOf(
@@ -66,12 +69,19 @@ class AgendaStore(private val context: Context) {
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
         )
 
-        val events = ArrayList<AgendaItem>(6)
+        // Some sync apps leave the attendee status empty, and in SQL "empty != declined" isn't true,
+        // so an empty one is allowed for by name.
+        val shown = "${CalendarContract.Instances.VISIBLE} = 1 AND " +
+            "(${CalendarContract.Instances.SELF_ATTENDEE_STATUS} IS NULL OR " +
+            "${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != " +
+            "${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED})"
+
+        val events = ArrayList<StoredEvent>()
         runCatching {
             context.contentResolver.query(
                 builder.build(),
                 projection,
-                null,
+                shown,
                 null,
                 CalendarContract.Instances.BEGIN + " ASC",
             )?.use { cursor ->
@@ -83,31 +93,25 @@ class AgendaStore(private val context: Context) {
                 val calendarIndex =
                     cursor.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
 
-                while (cursor.moveToNext() && events.size < MAX_EVENTS) {
-                    val begin = cursor.getLong(beginIndex)
-                    val allDay = cursor.getInt(allDayIndex) == 1
-                    // Keep an event that started up to 30 minutes ago; it is still "up next".
-                    if (begin < now - GRACE_MS) continue
-                    val title = cursor.getString(titleIndex)?.takeIf { it.isNotBlank() } ?: context.getString(R.string.untitled_event)
-                    val detail = cursor.getString(locationIndex)?.takeIf { it.isNotBlank() }
-                        ?: cursor.getString(calendarIndex)
-                    events += AgendaItem(
-                        kind = AgendaKind.EVENT,
-                        title = title,
-                        detail = detail,
-                        startMillis = begin,
+                while (cursor.moveToNext()) {
+                    events += StoredEvent(
+                        title = cursor.getString(titleIndex)?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.untitled_event),
+                        detail = cursor.getString(locationIndex)?.takeIf { it.isNotBlank() }
+                            ?: cursor.getString(calendarIndex),
+                        beginMillis = cursor.getLong(beginIndex),
                         endMillis = cursor.getLong(endIndex),
-                        allDay = allDay,
+                        allDay = cursor.getInt(allDayIndex) == 1,
                     )
                 }
             }
         }
-        return events
+        return upcomingEvents(events, now, windowEnd, ZoneId.systemDefault(), MAX_EVENTS)
     }
 
     private companion object {
-        const val LOOKAHEAD_MS = 7L * 24 * 60 * 60 * 1000
-        const val GRACE_MS = 30L * 60 * 1000
+        const val DAY_MS = 24L * 60 * 60 * 1000
+        const val LOOKAHEAD_MS = 7 * DAY_MS
         const val MAX_EVENTS = 5
     }
 }

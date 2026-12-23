@@ -9,6 +9,7 @@ import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import app.vela.launcher.R
+import app.vela.launcher.data.agendaDay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -38,6 +39,19 @@ fun formatDayHeader(context: Context, millis: Long, now: Long): String {
 /** Compact time for the Coming up card: the clock time, or "All day" for all-day events. */
 fun formatAgendaTime(context: Context, millis: Long, allDay: Boolean): String =
     if (allDay) context.getString(R.string.all_day) else formatClock(context, millis)
+
+/** The day beside a Coming up row: "Tomorrow", then "Fri, Dec 25". Null for today, which goes unsaid. */
+fun formatAgendaDay(context: Context, startMillis: Long, now: Long = System.currentTimeMillis()): String? {
+    val today = Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
+    return when (val day = agendaDay(startMillis, now, zone())) {
+        today -> null
+        today.plusDays(1) -> context.getString(R.string.tomorrow)
+        else -> {
+            val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd")
+            day.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+        }
+    }
+}
 
 /**
  * How long ago a story came out, kept short because it sits in a dense list: "5 min. ago",

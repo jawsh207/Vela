@@ -142,7 +142,8 @@ fades out behind it, like the app drawer.
 - Stories stay for the time you choose (a week to a year), even after their website stops listing
   them. Starred stories stay until you unstar them.
 - **At the top** can sit a widget of your choice and a **Coming up** card: your next alarm and the
-  coming week's calendar events, updated as soon as they change. Calendar access is asked for
+  coming week's calendar events with the day of any that aren't today, updated as soon as they
+  change. Hidden calendars and events you declined are left out. Calendar access is asked for
   from the card; without it the card shows just the alarm.
 - Vela checks for new stories in the background, from every hour to once a day (or only when the
   feed opens), optionally only on Wi-Fi. This is the only part of Vela that uses the internet.
@@ -241,7 +242,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Background refresh | `feed/FeedRefreshService.kt` |
 | Article reader | `ui/ArticleReaderScreen.kt`, `feed/ReaderExtractor.kt`, `feed/ReaderBlocks.kt`, `util/RemoteImages.kt` |
 | Reading aloud | `util/Speaker.kt` |
-| Coming up card | `feed/AgendaStore.kt` |
+| Coming up card | `feed/AgendaStore.kt`, `data/ComingUp.kt` |
 | Times and dates | `util/Formatters.kt` |
 
 ## How it's tested

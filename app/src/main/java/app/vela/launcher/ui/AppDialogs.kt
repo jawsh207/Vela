@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.vela.launcher.R
 import app.vela.launcher.data.AppEntry
+import app.vela.launcher.data.customLabel
 
 /**
  * A dialog asking for one line of text. [extraButton] sits beside Cancel, for "Use default".
@@ -95,9 +96,7 @@ fun RenameAppDialog(
         fieldLabel = stringResource(R.string.name),
         confirmLabel = stringResource(R.string.save),
         hint = stringResource(R.string.rename_app_hint),
-        onConfirm = { typed ->
-            onSave(typed.takeIf { it.isNotEmpty() && !it.equals(entry.label, ignoreCase = true) })
-        },
+        onConfirm = { typed -> onSave(customLabel(typed, entry.ownLabel)) },
         onDismiss = onDismiss,
         extraButton = if (customName != null) {
             { TextButton(onClick = { onSave(null) }) { Text(stringResource(R.string.use_default)) } }

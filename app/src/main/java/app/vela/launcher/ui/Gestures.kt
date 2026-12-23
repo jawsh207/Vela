@@ -8,6 +8,9 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * This deliberately does not rely on a left-edge strip: with gesture navigation the system claims
  * the screen edge for Back, so a drag from further in is the reliable way in.
  */
+@Composable
 fun Modifier.homeGestures(
     enabled: Boolean = true,
     /**
@@ -62,97 +66,108 @@ fun Modifier.homeGestures(
     /** The page drag is over, the finger moving at this many px/s: settle on a page. */
     onPageSettle: (velocityX: Float) -> Unit = {},
     onSwipeDown: () -> Unit = {},
-): Modifier = pointerInput(enabled, feedAllowed, drawerThreshold, dockTop) {
-    if (!enabled) return@pointerInput
+): Modifier {
+    // The gesture goes on running while the screen redraws, so it has to look up what to call each
+    // time: the ones it started with would still count the pages there were then.
+    val onFeedProgressNow by rememberUpdatedState(onFeedProgress)
+    val onFeedSettleNow by rememberUpdatedState(onFeedSettle)
+    val onDrawerDragNow by rememberUpdatedState(onDrawerDrag)
+    val onDrawerSettleNow by rememberUpdatedState(onDrawerSettle)
+    val onPageDragNow by rememberUpdatedState(onPageDrag)
+    val onPageSettleNow by rememberUpdatedState(onPageSettle)
+    val onSwipeDownNow by rememberUpdatedState(onSwipeDown)
+    return pointerInput(enabled, feedAllowed, drawerThreshold, dockTop) {
+        if (!enabled) return@pointerInput
 
-    val drawerPx = drawerThreshold.toPx()
-    val dockPx = dockTop
-    val slop = viewConfiguration.touchSlop
+        val drawerPx = drawerThreshold.toPx()
+        val dockPx = dockTop
+        val slop = viewConfiguration.touchSlop
 
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-        // A swipe that starts on the dock is the dock's; it must not open the drawer.
-        val fromDock = dockPx != null && down.position.y >= dockPx
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+            // A swipe that starts on the dock is the dock's; it must not open the drawer.
+            val fromDock = dockPx != null && down.position.y >= dockPx
 
-        var totalX = 0f
-        var totalY = 0f
-        var axis = AXIS_UNDECIDED
-        var feedDistance = 0f
-        var downDistance = 0f
-        val velocity = VelocityTracker()
-        velocity.addPosition(down.uptimeMillis, down.position)
+            var totalX = 0f
+            var totalY = 0f
+            var axis = AXIS_UNDECIDED
+            var feedDistance = 0f
+            var downDistance = 0f
+            val velocity = VelocityTracker()
+            velocity.addPosition(down.uptimeMillis, down.position)
 
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            // A tile (a smart folder's swipe up, a long-press drag) claimed this gesture first.
-            if (change.isConsumed) break
-            // Raw movement, never positionChange(): that helper reports nothing for a change
-            // someone has consumed, so a distance read after a consume silently freezes at the
-            // touch slop and its threshold can never be reached.
-            val delta = change.position - change.previousPosition
-            velocity.addPosition(change.uptimeMillis, change.position)
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                // A tile (a smart folder's swipe up, a long-press drag) claimed this gesture first.
+                if (change.isConsumed) break
+                // Raw movement, never positionChange(): that helper reports nothing for a change
+                // someone has consumed, so a distance read after a consume silently freezes at the
+                // touch slop and its threshold can never be reached.
+                val delta = change.position - change.previousPosition
+                velocity.addPosition(change.uptimeMillis, change.position)
 
-            when (axis) {
-                AXIS_UNDECIDED -> {
-                    totalX += delta.x
-                    totalY += delta.y
-                    if (abs(totalX) > slop || abs(totalY) > slop) {
-                        axis = when {
-                            abs(totalX) <= abs(totalY) -> AXIS_DRAWER
-                            // The feed comes in from the first page only; every other horizontal
-                            // drag belongs to the page pager, so it is left unconsumed.
-                            feedAllowed && totalX > 0 -> AXIS_FEED
-                            else -> AXIS_PAGE
+                when (axis) {
+                    AXIS_UNDECIDED -> {
+                        totalX += delta.x
+                        totalY += delta.y
+                        if (abs(totalX) > slop || abs(totalY) > slop) {
+                            axis = when {
+                                abs(totalX) <= abs(totalY) -> AXIS_DRAWER
+                                // The feed comes in from the first page only; every other horizontal
+                                // drag belongs to the page pager, so it is left unconsumed.
+                                feedAllowed && totalX > 0 -> AXIS_FEED
+                                else -> AXIS_PAGE
+                            }
+                            when (axis) {
+                                AXIS_FEED -> feedDistance = totalX
+                                AXIS_PAGE -> onPageDragNow(totalX)
+                                else -> Unit
+                            }
+                            change.consume()
                         }
-                        when (axis) {
-                            AXIS_FEED -> feedDistance = totalX
-                            AXIS_PAGE -> onPageDrag(totalX)
-                            else -> Unit
-                        }
+                    }
+
+                    AXIS_FEED -> {
+                        feedDistance += delta.x
+                        // One pixel of finger, one pixel of panel: the feed arrives at the pace of the
+                        // drag rather than jumping a screen for a short flick.
+                        val width = size.width.toFloat().coerceAtLeast(1f)
+                        onFeedProgressNow((feedDistance / width).coerceIn(0f, 1f))
+                        change.consume()
+                    }
+
+                    AXIS_PAGE -> {
+                        onPageDragNow(delta.x)
+                        change.consume()
+                    }
+
+                    AXIS_DRAWER -> {
+                        if (delta.y > 0f) downDistance += delta.y
+                        // The top edge sits exactly under the finger, so the drawer moves by the
+                        // finger's own distance. This layer only says how far the finger went; where
+                        // the drawer actually is lives in one place, the drawer's own slide.
+                        if (!fromDock) onDrawerDragNow(delta.y, size.height.toFloat())
                         change.consume()
                     }
                 }
-
-                AXIS_FEED -> {
-                    feedDistance += delta.x
-                    // One pixel of finger, one pixel of panel: the feed arrives at the pace of the
-                    // drag rather than jumping a screen for a short flick.
-                    val width = size.width.toFloat().coerceAtLeast(1f)
-                    onFeedProgress((feedDistance / width).coerceIn(0f, 1f))
-                    change.consume()
-                }
-
-                AXIS_PAGE -> {
-                    onPageDrag(delta.x)
-                    change.consume()
-                }
-
-                AXIS_DRAWER -> {
-                    if (delta.y > 0f) downDistance += delta.y
-                    // The top edge sits exactly under the finger, so the drawer moves by the
-                    // finger's own distance. This layer only says how far the finger went; where
-                    // the drawer actually is lives in one place, the drawer's own slide.
-                    if (!fromDock) onDrawerDrag(delta.y, size.height.toFloat())
-                    change.consume()
-                }
             }
-        }
 
-        val speed = runCatching { velocity.calculateVelocity() }.getOrDefault(Velocity.Zero)
-        when (axis) {
-            AXIS_FEED -> onFeedSettle(
-                (feedDistance / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
-                speed.x,
-            )
-            AXIS_PAGE -> onPageSettle(speed.x)
-            AXIS_DRAWER -> if (!fromDock) {
-                // Whatever became of the drag, the drawer is settled from where the finger left
-                // it: let go, flicked, or handed to the notification shade in the middle. There is
-                // no path where a drag reports a position and never settles it.
-                onDrawerSettle(speed.y)
-                if (downDistance > drawerPx && speed.y >= 0f) onSwipeDown()
+            val speed = runCatching { velocity.calculateVelocity() }.getOrDefault(Velocity.Zero)
+            when (axis) {
+                AXIS_FEED -> onFeedSettleNow(
+                    (feedDistance / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+                    speed.x,
+                )
+                AXIS_PAGE -> onPageSettleNow(speed.x)
+                AXIS_DRAWER -> if (!fromDock) {
+                    // Whatever became of the drag, the drawer is settled from where the finger left
+                    // it: let go, flicked, or handed to the notification shade in the middle. There is
+                    // no path where a drag reports a position and never settles it.
+                    onDrawerSettleNow(speed.y)
+                    if (downDistance > drawerPx && speed.y >= 0f) onSwipeDownNow()
+                }
             }
         }
     }

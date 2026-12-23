@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: importing a file that isn't a feed list could crash Vela.
+- Lock home screen now covers the dock too, and renaming folders or changing their cover mode.
+- Fixed: dropping an app on a full folder lost its icon. The drop is refused now, and Vela says why.
+- Fixed: after dragging an icon to a new page, swiping to it could spring back.
+- Fixed: opening Rename on an app you had renamed and saving without a change removed your name.
+- The Coming up card shows today's all-day events, says which day later events are on, leaves out
+  hidden calendars and declined events, and offers to connect the calendar even with an alarm set.
+
 ## 0.3.5
 
 - Fixed: letting go of a long-pressed widget also tapped it, which opened its app and got in the way

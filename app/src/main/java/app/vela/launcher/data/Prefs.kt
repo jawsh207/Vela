@@ -764,7 +764,7 @@ class Prefs(private val context: Context) {
             }
             val existing = dockSlotAppKeys(slot)
             val added = keys.filterNot { it in existing }
-            if (added.isEmpty() || existing.size + added.size > 12) return@edit
+            if (added.isEmpty() || existing.size + added.size > MaxFolderApps) return@edit
             val folder = HomeFolder(
                 name = slot.folder?.name ?: "Folder",
                 appKeys = existing + added,
@@ -858,11 +858,19 @@ class Prefs(private val context: Context) {
         }
     }
 
-    /** Drops one dock slot onto another, folding the two into a folder (see [dockFold]). */
-    suspend fun foldDockSlots(draggedId: String, targetId: String) {
+    /**
+     * Drops one dock slot onto another, folding the two into a folder (see [dockFold]). False, with
+     * nothing changed, when they are more than a folder holds.
+     */
+    suspend fun foldDockSlots(draggedId: String, targetId: String): Boolean {
+        var folded = false
         context.velaStore.edit { prefs ->
-            prefs[KEY_DOCK] = encodeDock(dockFold(decodeDock(prefs[KEY_DOCK]), draggedId, targetId))
+            val slots = decodeDock(prefs[KEY_DOCK])
+            val next = dockFold(slots, draggedId, targetId)
+            folded = next != slots
+            if (folded) prefs[KEY_DOCK] = encodeDock(next)
         }
+        return folded
     }
 
     /** Moves a dock slot one place left (-1) or right (+1), keeping the rest in order. */

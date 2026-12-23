@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -400,6 +401,7 @@ fun HomeSurface(
             ) {
                 Dock(
                     slots = dockSlots,
+                    locked = locked,
                     appsByKey = appsByKey,
                     onLaunch = onLaunch,
                     onLongPress = onLongPressDock,
@@ -562,6 +564,8 @@ private data class DockCarry(val app: AppEntry, val pointer: Offset)
 @Composable
 private fun Dock(
     slots: List<DockSlot>,
+    /** The home screen is locked: icons open and show their menus, but can't be picked up. */
+    locked: Boolean,
     appsByKey: Map<String, AppEntry>,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (DockSlot) -> Unit,
@@ -714,70 +718,79 @@ private fun Dock(
                                 .graphicsLayer { alpha = if (isDragging) 0f else 1f }
                                 .clip(CircleShape)
                                 .onGloballyPositioned { tileOrigin = it.positionInRoot() }
-                                .tileGestures(
-                                    key = slot.id,
-                                    onTap = onTap,
-                                    onLongPress = { onLongPress(slot) },
-                                    onDragStart = {
-                                        onDragBegan()
-                                        dragId = slot.id
-                                        pointer = null
-                                        gapAt = index
-                                        hoverAt = index
-                                        hoverCore = false
-                                        dropBar?.start(
-                                            Carried(
-                                                source = DragSource.DOCK,
-                                                app = carried,
-                                                removable = true,
-                                                uninstallable = app != null && canUninstall(app),
-                                            ),
+                                .then(
+                                    if (locked) {
+                                        Modifier.combinedClickable(
+                                            onClick = onTap,
+                                            onLongClick = { onLongPress(slot) },
                                         )
-                                    },
-                                    onDrag = { position, _ ->
-                                        val at = tileOrigin + position
-                                        pointer = at
-                                        dropBar?.track(at)
-                                        carried?.let { icon -> onCarry(DockCarry(icon, at)) }
-                                        if (at.y < rowBounds.top - aboveDockPx) {
-                                            // Out over the home screen: the dock closes its gap.
-                                            hoverAt = -1
-                                            hoverCore = false
-                                            gapAt = index
-                                        } else {
-                                            val placeNow = placeAt(at.x)
-                                            hoverAt = placeNow
-                                            hoverCore = onIconCore(at.x, placeNow)
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        val drop = pointer
-                                        val draggedId = slot.id
-                                        val foldInto = order.getOrNull(foldAt)?.takeIf { foldAt >= 0 }
-                                        val moveTo = gapAt
-                                        val newOrder = order
-                                        // Above the dock the desktop takes over, on the cell that
-                                        // HomeSurface has lit up.
-                                        val overGrid = drop != null &&
-                                            drop.y < rowBounds.top - aboveDockPx
-                                        val barAction = dropBar?.finish(drop)
-                                        dragId = null
-                                        pointer = null
-                                        hoverAt = -1
-                                        hoverCore = false
-                                        gapAt = -1
-                                        onCarry(null)
-                                        when {
-                                            barAction == DropAction.REMOVE -> onRemove(slot)
-                                            barAction == DropAction.UNINSTALL -> app?.let(onUninstall)
-                                            overGrid -> onDropOnGrid(draggedId)
-                                            foldInto != null && foldInto != draggedId ->
-                                                onFold(draggedId, foldInto)
-                                            moveTo >= 0 && moveTo != index -> {
-                                                pending = newOrder
-                                                onReorder(draggedId, ids[moveTo])
-                                            }
-                                        }
+                                    } else {
+                                        Modifier.tileGestures(
+                                            key = slot.id,
+                                            onTap = onTap,
+                                            onLongPress = { onLongPress(slot) },
+                                            onDragStart = {
+                                                onDragBegan()
+                                                dragId = slot.id
+                                                pointer = null
+                                                gapAt = index
+                                                hoverAt = index
+                                                hoverCore = false
+                                                dropBar?.start(
+                                                    Carried(
+                                                        source = DragSource.DOCK,
+                                                        app = carried,
+                                                        removable = true,
+                                                        uninstallable = app != null && canUninstall(app),
+                                                    ),
+                                                )
+                                            },
+                                            onDrag = { position, _ ->
+                                                val at = tileOrigin + position
+                                                pointer = at
+                                                dropBar?.track(at)
+                                                carried?.let { icon -> onCarry(DockCarry(icon, at)) }
+                                                if (at.y < rowBounds.top - aboveDockPx) {
+                                                    // Out over the home screen: the dock closes its gap.
+                                                    hoverAt = -1
+                                                    hoverCore = false
+                                                    gapAt = index
+                                                } else {
+                                                    val placeNow = placeAt(at.x)
+                                                    hoverAt = placeNow
+                                                    hoverCore = onIconCore(at.x, placeNow)
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                val drop = pointer
+                                                val draggedId = slot.id
+                                                val foldInto = order.getOrNull(foldAt)?.takeIf { foldAt >= 0 }
+                                                val moveTo = gapAt
+                                                val newOrder = order
+                                                // Above the dock the desktop takes over, on the cell that
+                                                // HomeSurface has lit up.
+                                                val overGrid = drop != null &&
+                                                    drop.y < rowBounds.top - aboveDockPx
+                                                val barAction = dropBar?.finish(drop)
+                                                dragId = null
+                                                pointer = null
+                                                hoverAt = -1
+                                                hoverCore = false
+                                                gapAt = -1
+                                                onCarry(null)
+                                                when {
+                                                    barAction == DropAction.REMOVE -> onRemove(slot)
+                                                    barAction == DropAction.UNINSTALL -> app?.let(onUninstall)
+                                                    overGrid -> onDropOnGrid(draggedId)
+                                                    foldInto != null && foldInto != draggedId ->
+                                                        onFold(draggedId, foldInto)
+                                                    moveTo >= 0 && moveTo != index -> {
+                                                        pending = newOrder
+                                                        onReorder(draggedId, ids[moveTo])
+                                                    }
+                                                }
+                                            },
+                                        )
                                     },
                                 )
                                 .then(coverSwipeModifier),
