@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.3
+
 - Search in the app drawer finds every app, whichever tab it is in. It only looked in the open tab.
   Names that start with what you type come first, and the keyboard's search key opens the first one.
 - Icons, folders and widgets can be dragged from one home screen page to another: hold them at the
