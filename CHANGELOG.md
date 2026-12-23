@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1
+
 - Refreshing the feed is much quicker. Stories appear as each website answers instead of waiting
   for the slowest one, websites are asked only for what changed since last time, and restarting the
   launcher no longer fetches everything again.
