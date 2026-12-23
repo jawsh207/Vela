@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.4
+
 - Home settings has an Open source licences page: what Vela is built with, who made it, and the
   licences in full.
 - Fixed: with the feed page turned off, swiping right on the first page could still pull it out a
