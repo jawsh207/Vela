@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.6
+
 - Fixed: importing a file that isn't a feed list could crash Vela.
 - Lock home screen now covers the dock too, and renaming folders or changing their cover mode.
 - Fixed: dropping an app on a full folder lost its icon. The drop is refused now, and Vela says why.
