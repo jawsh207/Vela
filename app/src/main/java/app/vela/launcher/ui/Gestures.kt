@@ -39,7 +39,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 fun Modifier.homeGestures(
     enabled: Boolean = true,
-    /** False off the first page, where a rightward drag belongs to the page pager instead. */
+    /**
+     * Whether a rightward drag pulls the feed in. False off the first page and while the feed is
+     * turned off, where it belongs to the page pager instead.
+     */
     feedAllowed: Boolean = true,
     drawerThreshold: Dp = 48.dp,
     /**

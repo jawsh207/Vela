@@ -398,6 +398,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     }
 
     LaunchedEffect(feedOpen) { if (feedOpen) vm.onFeedOpened() }
+    // Turned off while it is open behind Home settings, it must not still be there afterwards.
+    LaunchedEffect(settings.feedEnabled) { if (!settings.feedEnabled) closeFeed() }
     LaunchedEffect(vm) { vm.homePresses.collect { closeEverything() } }
     // Opening Vela's icon in an app list while Vela already is the home app shows its settings.
     LaunchedEffect(vm) {
@@ -449,7 +451,9 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             }
             .homeGestures(
                 enabled = !drawer.isOpen && !feedOpen && overlay == Overlay.NONE && !sheetsOpen && resizeFor == null,
-                feedAllowed = currentPage == 0,
+                // Turned off, it mustn't take the swipe at all: even one that opens nothing hands the
+                // finger's speed to the slide, which carried the feed a little way in and back.
+                feedAllowed = currentPage == 0 && settings.feedEnabled,
                 onPageDrag = { dx -> pagerState.dispatchRawDelta(-dx) },
                 onPageSettle = { velocityX ->
                     // Where the pages are now, as a page number with a fraction; a flick goes on
@@ -462,15 +466,14 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                     }.coerceIn(0, pageCount - 1)
                     scope.launch { pagerState.animateScrollToPage(target, animationSpec = PageSpring) }
                 },
-                onFeedProgress = { progress -> if (settings.feedEnabled) feedDrag.value = progress },
+                onFeedProgress = { progress -> feedDrag.value = progress },
                 onFeedSettle = { progress, velocityX ->
-                    val p = if (settings.feedEnabled) progress else 0f
-                    val open = settings.feedEnabled && when {
+                    val open = when {
                         velocityX > FLING_VELOCITY -> true
                         velocityX < -FLING_VELOCITY -> false
-                        else -> p > 0.3f
+                        else -> progress > 0.3f
                     }
-                    settleFeed(p, open = open, velocityX = velocityX)
+                    settleFeed(progress, open = open, velocityX = velocityX)
                 },
                 dockTop = if (dockBounds.height > 0f) dockBounds.top else null,
                 onDrawerDrag = { dropPx, heightPx -> drawer.drag(dropPx, heightPx) },
