@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: icons in the dock were cut to a circle when the phone uses a squarer icon shape.
+
 ## 0.3.6
 
 - Fixed: importing a file that isn't a feed list could crash Vela.

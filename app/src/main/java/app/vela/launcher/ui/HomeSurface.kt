@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -488,6 +489,9 @@ private val WidgetTurnEdge = 20.dp
 /** The room around a dock icon that lights up when a drop would fold onto it. */
 private val DockTileExtra = 8.dp
 
+/** How round the press highlight of a locked dock icon is. */
+private val DockHighlightCorner = 16.dp
+
 /** Where [count] dock icons sit in a dock [widthPx] wide, in pixels: in line with the desktop's columns. */
 private fun dockPlacesPx(density: Density, widthPx: Float, count: Int, columns: Int, iconSize: Dp): DockPlaces =
     with(density) {
@@ -717,11 +721,12 @@ private fun Dock(
                                     shape = CircleShape,
                                 )
                                 .graphicsLayer { alpha = if (isDragging) 0f else 1f }
-                                .clip(CircleShape)
                                 .onGloballyPositioned { tileOrigin = it.positionInRoot() }
                                 .then(
                                     if (locked) {
-                                        Modifier.combinedClickable(
+                                        // Only rounds the press highlight: wide enough at the corners
+                                        // that no icon shape is cut.
+                                        Modifier.clip(RoundedCornerShape(DockHighlightCorner)).combinedClickable(
                                             onClick = onTap,
                                             onLongClick = { onLongPress(slot) },
                                         )
