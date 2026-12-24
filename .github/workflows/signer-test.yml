@@ -1,0 +1,19 @@
+name: Signer test
+on:
+  push:
+    branches: [signer-test]
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          getent ahosts api.github.com | sort -u; echo "--- hosts"; cat /etc/hosts; echo "--- resolv"; cat /etc/resolv.conf | grep -v '^#'
+          echo "--- listening"; sudo ss -ltnp | grep -E '127\.0\.0|:443' || true
+          echo "--- certificate"; curl -sv https://api.github.com/zen 2>&1 | grep -E 'Connected|subject:|issuer:|HTTP/|SSL cert' ; env | grep -iE 'proxy|github_api' || true
