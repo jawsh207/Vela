@@ -58,6 +58,9 @@ jobs:
           # One line in zsp: its claim signer comes from the keystore when one is given.
           sed -i 's/^func hotboxProofSigner() zsp.ProofSigner {$/&\n\tif signer := ciKeystoreProofSigner(); signer != nil {\n\t\treturn signer\n\t}/' cmd/zsp/publish.go
           grep -q 'ciKeystoreProofSigner(); signer != nil' cmd/zsp/publish.go || { echo "::error::Couldn't add the keystore signer to zsp."; exit 1; }
+          # Three minutes instead of 30 seconds to approve the connection in the signer app.
+          sed -i 's/^const bunkerTimeout = 30 \* time\.Second$/const bunkerTimeout = 3 * time.Minute/' internal/nostr/signer.go
+          grep -q '^const bunkerTimeout = 3 \* time.Minute$' internal/nostr/signer.go || { echo "::error::Couldn't raise zsp's signer time limit."; exit 1; }
           go build -o "$RUNNER_TEMP/bin/zsp" ./cmd/zsp
           "$RUNNER_TEMP/bin/zsp" --version || true
 
