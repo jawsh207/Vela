@@ -1,0 +1,25 @@
+Performing Streamed Install
+Success
+
+== home_screen
+shot 01-home
+== drawer
+shot 02-drawer
+shot 03-drawer-tab
+shot 04-app-menu
+== settings
+shot 05-settings
+shot 06-grid
+== feed
+127.0.0.1 - - [24/Dec/2026 00:30:50] "GET /rss.xml HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:30:51] "GET /rss.xml HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:00] "GET /coast.jpg HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:00] "GET /trail.jpg HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:00] "GET /night.jpg HTTP/1.1" 200 -
+shot 07-feed
+127.0.0.1 - - [24/Dec/2026 00:31:15] "GET /tide-pools.html HTTP/1.1" 200 -
+shot 08-article
+== dark
+shot 09-drawer-dark
+== crashes
+
