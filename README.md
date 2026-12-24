@@ -5,6 +5,16 @@ An experimental launcher built from scratch for Android 16 and 17, the versions 
 Vela keeps the home screen quiet: wallpaper, a page of apps and a dock. Everything else is one
 gesture away.
 
+## Screenshots
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Home screen with a clock widget, apps, a folder and the dock"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="App drawer"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="An app's long-press menu">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Feed page"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="200" alt="Reading an article"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="200" alt="Grid settings">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="200" alt="App drawer in the dark theme">
+
+Taken on an Android 16 emulator with a made-up feed.
+
 ## What it does
 
 - **App drawer.** Swipe up on the desktop and the drawer follows your finger; a short drag finishes
