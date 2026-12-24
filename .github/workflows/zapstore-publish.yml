@@ -42,6 +42,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Some of GitHub's machines reach api.github.com through a proxy on the machine itself. zsp
+      # refuses local addresses, so stop before the signer is involved.
+      - name: Check this machine can be used
+        run: |
+          if getent ahostsv4 api.github.com | grep -q '^127\.'; then
+            echo "::error title=Run it again::GitHub gave this run a machine Zapstore's tool can't use. Nothing was sent. Run the workflow again to get another."
+            exit 1
+          fi
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-go@v6
