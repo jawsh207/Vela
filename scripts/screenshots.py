@@ -5,7 +5,7 @@ The emulator runs an AOSP system image, so the home screen and drawer show Andro
 nothing from Google. Vela becomes the home app; the script puts a widget, a few apps and a folder on
 the home screen, makes a drawer tab, opens an app's long-press menu, Home settings and the grid
 page, turns the feed on with a made-up feed (scripts/screenshots-feed, served from here to the
-emulator as 10.0.2.2:8000), opens it and an article, and finishes with the home screen in the dark
+emulator as 10.0.2.2:8000), opens it and an article, and finishes with the drawer in the dark
 theme. The pictures go to OUT_DIR/shots; a picture and a list of what is on the screen for every step
 stay in OUT_DIR for checking a run. A step that fails is noted, and the others still run.
 
@@ -129,8 +129,8 @@ def shot(name):
     sh("settings put global sysui_demo_allowed 1")
     for extra in ("-e command enter", "-e command clock -e hhmm 1000",
                   "-e command battery -e level 100 -e plugged false",
-                  "-e command network -e wifi show -e level 4",
-                  "-e command network -e mobile show -e datatype none -e level 4",
+                  "-e command network -e wifi show -e level 4 -e fully true",
+                  "-e command network -e mobile hide",
                   "-e command notifications -e visible false"):
         sh(f"am broadcast -a com.android.systemui.demo {extra} > /dev/null")
     time.sleep(1)
@@ -198,6 +198,9 @@ def serve_feed():
 def set_up():
     """Installs Vela, makes it the home app and waits until it shows."""
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+    # The emulator's SIM menu and web test page aren't apps a phone shows.
+    for extra in ("com.android.stk", "org.chromium.webview_shell"):
+        sh(f"pm disable-user --user 0 {extra}")
     log(adb("install", "-r", "-g", APK))
     sh(f"cmd role add-role-holder --user 0 android.app.role.HOME {PKG} 0")
     # Lets widgets be placed without Android's question, which a script can't count on answering.
@@ -217,39 +220,43 @@ def home_screen():
     sh(f"input swipe {W // 2} {H * 45 // 100} {W // 2} {H * 45 // 100} 1000")
     time.sleep(2)
     if tap_match(r"^add a widget$", "home-menu", wait=5):
-        node = scroll_to(r"digital clock|analog clock|^clock$", "widget-picker")
+        node = scroll_to(r"^digital", "widget-picker")
         if node:
             tap(node, 4)
+            snap("widget-placed")
         # The first touch only puts the resize frame away.
         sh(f"input tap {W // 2} {H * 60 // 100}")
         time.sleep(1)
     go_home()
     row = H * 62 // 100
-    for i, app in enumerate(("Settings", "Contacts", "Camera")):
-        drag_from_drawer(app, W * (2 * i + 1) // 8, row)
+    for i, app in enumerate(("Settings", "Contacts", "Search", "Calendar")):
+        drag_from_drawer(app, W * (2 * i + 1) // 10, row)
     # Two apps on one spot make a folder.
-    drag_from_drawer("Files", W * 7 // 8, row)
+    drag_from_drawer("Files", W * 9 // 10, row)
     at = icon_of(snap("home-folder"), "Files")
     if at:
-        drag_from_drawer("Calendar", at[0], at[1], rest=2500)
+        drag_from_drawer("Camera", at[0], at[1], rest=2500)
     shot("home")
 
 
 def drawer():
-    nodes = open_drawer("drawer")
+    open_drawer("drawer")
     shot("drawer")
     if tap_match(r"^new tab$", "new-tab"):
         type_text("Tools")
         tap_match(r"^create$", "new-tab-create")
         if tap_match(r"^add apps$", "tab-empty", wait=3):
-            for app in ("Calculator", "Clock", "Files", "Settings"):
+            for app in ("Camera", "Clock", "Files", "Settings"):
                 node = scroll_to(f"^{app}$", f"tab-{app}")
                 if node:
                     tap(node, 1)
             key("BACK")
         shot("drawer-tab")
     go_home()
-    at = icon_of(open_drawer("drawer-menu"), "Contacts") or icon_of(nodes, "Contacts")
+    # The drawer opens on the tab used last.
+    open_drawer("drawer-again")
+    tap_match(r"^all apps$", "drawer-all")
+    at = icon_of(snap("drawer-menu"), "Contacts")
     if at:
         sh(f"input swipe {at[0]} {at[1]} {at[0]} {at[1]} 1500")
         time.sleep(2)
@@ -304,8 +311,8 @@ def dark():
     sh("cmd uimode night yes")
     time.sleep(4)
     go_home()
-    time.sleep(2)
-    shot("home-dark")
+    open_drawer("drawer-dark")
+    shot("drawer-dark")
     sh("cmd uimode night no")
 
 
