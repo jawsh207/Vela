@@ -80,6 +80,7 @@ import app.vela.launcher.VelaAccessibilityService
 import app.vela.launcher.VelaNotificationListener
 import app.vela.launcher.data.DockSpot
 import app.vela.launcher.data.AppEntry
+import app.vela.launcher.data.AppShortcut
 import app.vela.launcher.data.DockSlot
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.HomeItemKind
@@ -96,6 +97,7 @@ import app.vela.launcher.util.uninstallApp
 import app.vela.launcher.util.openExternal
 import app.vela.launcher.util.shareLink
 import app.vela.launcher.util.openWallpaperPicker
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -115,6 +117,9 @@ private val PageSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBounc
 
 /** Loom's five reader text sizes. */
 private val FEED_TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f, 1.5f)
+
+/** The longest a long-press menu waits for its app's shortcuts before it opens without them. */
+private const val SHORTCUTS_WAIT_MILLIS = 300L
 
 /**
  * Root of the launcher UI: the theme around [LauncherContent]. [onBarIcons] is told whether the
@@ -230,7 +235,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     var renameFolderFor by remember { mutableStateOf<String?>(null) }
     var notificationAccess by remember { mutableStateOf(VelaNotificationListener.isEnabled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(VelaAccessibilityService.isEnabled) }
-    var menuShortcuts by remember { mutableStateOf(emptyList<app.vela.launcher.data.AppShortcut>()) }
+    // The shortcuts of the app whose menu is open, with that app's key; null until they are loaded.
+    var loadedShortcuts by remember { mutableStateOf<Pair<String, List<AppShortcut>>?>(null) }
     // Where the last touch went down, so a launched app grows out of the icon that was touched.
     var lastTouch by remember { mutableStateOf<Offset?>(null) }
 
@@ -260,13 +266,27 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
         )
     }
 
-    // A long-pressed app's shortcuts, for its menu.
+    // A long-pressed app's shortcuts, for its menu. The menu waits for them: added to an open menu,
+    // they would push its actions out from under the finger about to tap one.
     val tileMenuApp = itemMenuId?.let { id -> layout.homeItems.firstOrNull { it.id == id }?.appKey?.let(appsByKey::get) }
     val dockMenuApp = dockSheetTarget?.let { slot ->
         slot.appKey?.let(appsByKey::get) ?: slot.folder?.takeIf { it.smart }?.appKeys?.firstOrNull()?.let(appsByKey::get)
     }
     val menuApp = appSheetTarget ?: tileMenuApp ?: dockMenuApp ?: folderAppMenu
-    LaunchedEffect(menuApp) { menuShortcuts = menuApp?.let { vm.shortcuts(it) }.orEmpty() }
+    LaunchedEffect(menuApp?.key) {
+        loadedShortcuts = null
+        if (menuApp == null) return@LaunchedEffect
+        // Apart from the wait: asking Android can't be cut short, so the wait has to be. An app that
+        // takes too long gets its menu without shortcuts.
+        val loading = async { vm.shortcuts(menuApp) }
+        loadedShortcuts = menuApp.key to withTimeoutOrNull(SHORTCUTS_WAIT_MILLIS) { loading.await() }.orEmpty()
+    }
+    // Null while the menu has to wait; a menu that isn't an app's has none to wait for.
+    val menuShortcuts = if (menuApp == null) {
+        emptyList()
+    } else {
+        loadedShortcuts?.takeIf { (key, _) -> key == menuApp.key }?.second
+    }
 
     // ---- window behaviour --------------------------------------------------------------------
     DisposableEffect(activity) {
@@ -952,10 +972,10 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             }
         }
 
-        folderAppMenu?.let { app ->
+        folderAppMenu?.takeIf { menuShortcuts != null }?.let { app ->
             FolderAppMenu(
                 anchor = lastTouch,
-                shortcuts = menuShortcuts,
+                shortcuts = menuShortcuts.orEmpty(),
                 onShortcut = { shortcut ->
                     folderAppMenu = null
                     launchShortcut(context, shortcut, launchSource())
@@ -986,7 +1006,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             )
         }
 
-        itemMenuId?.let { id -> layout.homeItems.firstOrNull { it.id == id } }?.let { item ->
+        itemMenuId?.takeIf { menuShortcuts != null }?.let { id -> layout.homeItems.firstOrNull { it.id == id } }?.let { item ->
             val app = item.appKey?.let { appsByKey[it] }
             val placeholderInfo = if (item.kind == HomeItemKind.WIDGET && item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
                 binder.providerFor(item.widgetProvider)
@@ -997,7 +1017,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 anchor = lastTouch,
                 item = item,
                 hasApp = app != null,
-                shortcuts = menuShortcuts,
+                shortcuts = menuShortcuts.orEmpty(),
                 pageCount = pageCount,
                 onShortcut = { shortcut ->
                     itemMenuId = null
@@ -1157,14 +1177,14 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             }
         }
 
-        appSheetTarget?.let { target ->
+        appSheetTarget?.takeIf { menuShortcuts != null }?.let { target ->
             val onHome = layout.homeItems.any { item ->
                 item.appKey == target.key || item.folder?.appKeys?.contains(target.key) == true
             }
             val inDock = target.key in dockAppKeys(layout.dockSlots)
             DrawerAppMenu(
                 anchor = lastTouch,
-                shortcuts = menuShortcuts,
+                shortcuts = menuShortcuts.orEmpty(),
                 isOnHome = onHome,
                 isOnDock = inDock,
                 isHidden = target.key in layout.hiddenKeys,
@@ -1209,14 +1229,14 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             )
         }
 
-        dockSheetTarget?.let { slot ->
+        dockSheetTarget?.takeIf { menuShortcuts != null }?.let { slot ->
             val dockIndex = layout.dockSlots.indexOfFirst { it.id == slot.id }
             val folder = slot.folder
             val app = slot.appKey?.let(appsByKey::get)
             DockItemMenu(
                 anchor = lastTouch,
                 folderName = folder?.name,
-                shortcuts = menuShortcuts,
+                shortcuts = menuShortcuts.orEmpty(),
                 onShortcut = { shortcut ->
                     dockSheetTarget = null
                     launchShortcut(context, shortcut, launchSource())

@@ -64,8 +64,8 @@ stops the build if something is missing.
 ## Tests
 
 Unit tests live in `app/src/test` and cover the grid migration, drops and folders, drawer tab
-keys and how the feed keeps articles. Add or update tests with any change to that logic. Run them
-with `./gradlew :app:testDebugUnitTest`; CI runs them on every push.
+keys, how the feed keeps articles and where a long-press menu goes. Add or update tests with any
+change to that logic. Run them with `./gradlew :app:testDebugUnitTest`; CI runs them on every push.
 
 Some things can only be checked on a phone: widgets and their setup screens, pinned shortcuts,
 work profiles and Private Space, gestures, and how the screens look. Say plainly what a change

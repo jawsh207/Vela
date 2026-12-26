@@ -164,7 +164,7 @@ fun AppDrawer(
     // handle, the search bar, the tabs) a downward drag is always the drawer's. On the grid it is
     // the drawer's whenever the grid is at its top: from the start, or from the moment a scroll
     // reaches the top with the finger still going down, so one drag can scroll and then close.
-    // Carrying an app out of the drawer is never a pull.
+    // Once an app has been held, for its menu or to carry it out, the drag is never a pull.
     val gridState = rememberLazyGridState()
     var heightPx by remember { mutableFloatStateOf(1f) }
     // The drawer's and the grid's layouts, so a drag can be told apart by whether it started on the
@@ -176,12 +176,8 @@ fun AppDrawer(
     val pullEndNow = rememberUpdatedState(onPullEnd)
     val offsetNow = rememberUpdatedState(slideOffsetPx)
     val tracker = remember { VelocityTracker() }
-    // True while an app is being carried out of the drawer.
-    var carrying by remember { mutableStateOf(false) }
-    val startCarry: (AppEntry, Offset) -> Unit = { app, at ->
-        carrying = true
-        onDragStart(app, at)
-    }
+    // True from an app's long press until the next touch: the finger is that app's, not the drawer's.
+    var appHeld by remember { mutableStateOf(false) }
 
     Box(
         Modifier
@@ -201,7 +197,7 @@ fun AppDrawer(
                     var lastY = screenY(down.position.y)
                     tracker.resetTracking()
                     tracker.addPosition(down.uptimeMillis, Offset(down.position.x, lastY))
-                    carrying = false
+                    appHeld = false
                     var pulling = false
                     var movedX = 0f
                     var movedY = 0f
@@ -225,7 +221,7 @@ fun AppDrawer(
                             decided = true
                             vertical = abs(movedY) > abs(movedX)
                         }
-                        if (!pulling && decided && vertical && !carrying && dy > 0f) {
+                        if (!pulling && decided && vertical && !appHeld && dy > 0f) {
                             val gridAtTop = gridState.firstVisibleItemIndex == 0 &&
                                 gridState.firstVisibleItemScrollOffset == 0
                             pulling = !onGrid || gridAtTop
@@ -362,7 +358,8 @@ fun AppDrawer(
                                 isHidden = app.key in hiddenKeys,
                                 onLaunch = onLaunch,
                                 onLongPress = onLongPressApp,
-                                onDragStart = startCarry,
+                                onHeld = { appHeld = true },
+                                onDragStart = onDragStart,
                                 onDragMove = onDragMove,
                                 onDragEnd = onDragEnd,
                             )
@@ -405,7 +402,8 @@ fun AppDrawer(
                                         isHidden = false,
                                         onLaunch = onLaunch,
                                         onLongPress = onLongPressApp,
-                                        onDragStart = startCarry,
+                                        onHeld = { appHeld = true },
+                                        onDragStart = onDragStart,
                                         onDragMove = onDragMove,
                                         onDragEnd = onDragEnd,
                                     )
@@ -437,6 +435,7 @@ private fun AppTile(
     isHidden: Boolean,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    onHeld: () -> Unit,
     onDragStart: (AppEntry, Offset) -> Unit,
     onDragMove: (Offset) -> Unit,
     onDragEnd: (AppEntry) -> Unit,
@@ -453,6 +452,7 @@ private fun AppTile(
                 dragThreshold = 12.dp,
                 onTap = { onLaunch(app) },
                 onLongPress = { onLongPress(app) },
+                onHeld = onHeld,
                 onDragStart = { draggingOut = false },
                 onDrag = { position, _ ->
                     val root = origin + position

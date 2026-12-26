@@ -33,8 +33,10 @@ the bottom.
 - **Long-press menus.** Holding an icon opens a small menu beside it, as in a classic launcher:
   first the app's own shortcuts (such as *New message* or *New note*), then what can be done with
   it. This works the same on the home screen, in the dock, in the drawer and inside folders.
-  The phone gives a small buzz as the menu opens, and moving the finger to drag the icon closes
-  it. A touch anywhere outside the menu closes it too.
+  The phone gives a small buzz as the menu opens. To drag an icon instead, move the finger as soon
+  as it has been held, before the menu opens; a widget, or an app inside a folder, can still be
+  dragged after that, which closes the menu. When an app has more shortcuts than fit, they scroll
+  and the actions below them stay in view. A touch anywhere outside the menu closes it.
 - **Folders.** A folder opens as a card of its apps over the home screen, with its name at the top,
   only as wide as its apps need: one column for one app, two for up to four, three for up to nine
   and four beyond. On the home screen its icon centres two or three apps rather than leaving a
