@@ -33,7 +33,7 @@ Taken on an Android 16 emulator with a made-up feed.
   where the bar offers *Uninstall* only, and between the desktop and the dock.
 - **Long-press menus.** Holding any icon (home screen, dock, drawer, inside a folder) opens a small
   menu beside it, as in a classic launcher: the app's own shortcuts first (*New message*, *New
-  note*), then its actions. Picking the icon up to move it closes the menu.
+  note*), then its actions, which stay in view however many shortcuts there are.
 - **Folders.** A folder opens as a card of its apps over the home screen, only as wide as they
   need (one to four columns), and its icon centres two or three apps. Its ⋮ menu renames it,
   makes it a cover folder (it then shows its first app's icon and launches it on tap, with a swipe

@@ -27,7 +27,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * press without movement opens the tile's menu while the finger is still down, rather than waiting
  * for the lift.
  *
- * Moves before the long-press timeout are left unconsumed so a parent list or pager can scroll.
+ * Moves before the long-press timeout are left unconsumed so a parent list or pager can scroll. From
+ * then on the finger is the tile's alone; [onHeld] says so at that moment, for a parent that watches
+ * touches before the tile does. Once the menu is open the finger does nothing more until it is lifted.
  */
 @Composable
 fun Modifier.tileGestures(
@@ -37,8 +39,10 @@ fun Modifier.tileGestures(
     onDragStart: () -> Unit,
     onDrag: (position: Offset, delta: Offset) -> Unit,
     onDragEnd: () -> Unit,
+    onHeld: () -> Unit = {},
     dragThreshold: Dp = 6.dp,
 ): Modifier {
+    val held = rememberUpdatedState(onHeld)
     val tap = rememberUpdatedState(onTap)
     val longPress = rememberUpdatedState(onLongPress)
     val dragStart = rememberUpdatedState(onDragStart)
@@ -51,7 +55,9 @@ fun Modifier.tileGestures(
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
 
-        var moved = 0f
+        // How far the finger is from where it went down, not how far it has wandered in all: even a
+        // finger held still trembles, and adding that up would pass for a swipe.
+        var moved = Offset.Zero
         var lifted = false
         // Wait for either a lift (tap), movement (a scroll for the parent) or the long press.
         val earlyResult = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -62,8 +68,8 @@ fun Modifier.tileGestures(
                     lifted = true
                     break
                 }
-                moved += (change.position - change.previousPosition).getDistance()
-                if (moved > slop) break
+                moved += change.position - change.previousPosition
+                if (moved.getDistance() > slop) break
             }
             !lifted
         }
@@ -77,37 +83,21 @@ fun Modifier.tileGestures(
             return@awaitEachGesture
         }
 
-        // A long press usually drifts a few pixels before it fires; measure the drag from here.
-        moved = 0f
-        var dragging = false
+        held.value()
         // Staying still after the long press opens the menu without waiting for the lift; moving
         // first turns the same press into a drag.
-        while (!dragging) {
-            val event = withTimeoutOrNull(MENU_DELAY_MILLIS) { awaitPointerEvent() } ?: break
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            val delta = change.position - change.previousPosition
-            moved += delta.getDistance()
-            if (moved > threshold) {
-                dragging = true
-                change.consume()
-                dragStart.value()
-                drag.value(change.position, delta)
-            }
-        }
-        if (!dragging) {
+        val pause = awaitMenuPause(down.id, threshold)
+        if (pause !is MenuPause.Moved) {
             longPress.value()
+            // The menu is open: what this finger still does mustn't scroll or swipe what is behind it.
+            if (pause == MenuPause.Still) while (awaitClaimed(down.id) != null) Unit
             return@awaitEachGesture
         }
+        dragStart.value()
+        drag.value(pause.position, pause.by)
         while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            // Measured before the change is claimed, never after: a consumed change carries no
-            // usable movement, and reading it second is what freezes a drag mid-gesture.
-            val delta = change.position - change.previousPosition
-            change.consume()
-            drag.value(change.position, delta)
+            val change = awaitClaimed(down.id) ?: break
+            drag.value(change.position, change.position - change.previousPosition)
         }
         dragEnd.value()
     }
@@ -142,21 +132,22 @@ fun Modifier.widgetGestures(
 
             var moved = Offset.Zero
             var dragging = false
-            var menuShown = false
-            while (true) {
-                val next = if (dragging || menuShown) {
-                    Held(awaitClaimed(down.id))
-                } else {
-                    withTimeoutOrNull(MENU_DELAY_MILLIS) { Held(awaitClaimed(down.id)) }
-                }
-                if (next == null) {
-                    // Held still: the menu opens under the finger, as it does for icons. Moving after
-                    // that still picks the widget up, which closes the menu again.
-                    menuShown = true
+            when (val pause = awaitMenuPause(down.id, threshold)) {
+                MenuPause.Lifted -> {
                     longPress.value()
-                    continue
+                    return@awaitEachGesture
                 }
-                val change = next.change ?: break
+                // Held still: the menu opens under the finger, as it does for icons. Moving after
+                // that still picks the widget up, which closes the menu again.
+                MenuPause.Still -> longPress.value()
+                is MenuPause.Moved -> {
+                    dragging = true
+                    dragStart.value()
+                    drag.value(pause.position, pause.by)
+                }
+            }
+            while (true) {
+                val change = awaitClaimed(down.id) ?: break
                 val delta = change.position - change.previousPosition
                 if (dragging) {
                     drag.value(change.position, delta)
@@ -169,10 +160,7 @@ fun Modifier.widgetGestures(
                     }
                 }
             }
-            when {
-                dragging -> dragEnd.value()
-                !menuShown -> longPress.value()
-            }
+            if (dragging) dragEnd.value()
         }
     }
 }
@@ -241,8 +229,39 @@ private suspend fun AwaitPointerEventScope.awaitClaimed(id: PointerId): PointerI
     return change?.takeIf { it.pressed }
 }
 
-/** An event that came in time, told apart from none having come: [change] is null for a lift. */
-private class Held(val change: PointerInputChange?)
+/** How the short pause between a long press and its menu ended; see [awaitMenuPause]. */
+private sealed interface MenuPause {
+    /** The finger stayed where it was: time for the menu. */
+    data object Still : MenuPause
+
+    /** The finger was lifted. */
+    data object Lifted : MenuPause
+
+    /** The finger moved away [by] this much, to [position]: a drag. */
+    class Moved(val position: Offset, val by: Offset) : MenuPause
+}
+
+/**
+ * Waits [MENU_DELAY_MILLIS] after a long press by the finger [id], or until it is lifted or is more
+ * than [threshold] pixels from where it was. The time is one wait for the whole pause, never one for
+ * each event: a touchscreen reports even a still finger many times a second, and a wait that starts
+ * again each time never ends.
+ */
+private suspend fun AwaitPointerEventScope.awaitMenuPause(id: PointerId, threshold: Float): MenuPause =
+    withTimeoutOrNull<MenuPause>(MENU_DELAY_MILLIS) {
+        var by = Offset.Zero
+        var end: MenuPause? = null
+        while (end == null) {
+            val change = awaitClaimed(id)
+            if (change == null) {
+                end = MenuPause.Lifted
+            } else {
+                by += change.position - change.previousPosition
+                if (by.getDistance() > threshold) end = MenuPause.Moved(change.position, by)
+            }
+        }
+        end
+    } ?: MenuPause.Still
 
 /** How long a long press may stay still before its menu opens without waiting for the lift. */
 private const val MENU_DELAY_MILLIS = 350L

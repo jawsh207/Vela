@@ -89,14 +89,6 @@ import app.vela.launcher.data.HomeFolder
 import app.vela.launcher.data.HomeItem
 import app.vela.launcher.data.HomeItemKind
 
-/** An app's shortcuts at the top of its menu, then a line, when it publishes any. */
-@Composable
-private fun ShortcutsFirst(shortcuts: List<AppShortcut>, onShortcut: (AppShortcut) -> Unit) {
-    if (shortcuts.isEmpty()) return
-    shortcuts.forEach { shortcut -> PopupShortcut(shortcut) { onShortcut(shortcut) } }
-    PopupDivider()
-}
-
 /** The menu of a long-pressed app in the drawer. */
 @Composable
 fun DrawerAppMenu(
@@ -114,8 +106,7 @@ fun DrawerAppMenu(
     onAppInfo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AnchoredPopup(anchor, onDismiss) {
-        ShortcutsFirst(shortcuts, onShortcut)
+    AnchoredPopup(anchor, onDismiss, shortcuts = shortcuts, onShortcut = onShortcut) {
         if (!isOnHome) PopupAction(Icons.Rounded.Add, stringResource(R.string.add_to_home), onClick = onAddToHome)
         PopupAction(
             if (isOnDock) Icons.Rounded.Remove else Icons.Rounded.Add,
@@ -155,9 +146,9 @@ fun HomeItemMenu(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AnchoredPopup(anchor, onDismiss) {
+    AnchoredPopup(anchor, onDismiss, shortcuts = shortcuts, onShortcut = onShortcut) {
         when (item.kind) {
-            HomeItemKind.APP -> ShortcutsFirst(shortcuts, onShortcut)
+            HomeItemKind.APP -> Unit
             HomeItemKind.FOLDER -> {
                 PopupTitle(item.folder?.name ?: stringResource(R.string.folder))
                 PopupAction(Icons.Rounded.FolderOpen, stringResource(R.string.open_contents), onClick = onOpenFolder)
@@ -207,9 +198,7 @@ fun DockItemMenu(
     removeLabel: String,
     onDismiss: () -> Unit,
 ) {
-    AnchoredPopup(anchor, onDismiss) {
-        if (folderName != null) PopupTitle(folderName)
-        ShortcutsFirst(shortcuts, onShortcut)
+    AnchoredPopup(anchor, onDismiss, title = folderName, shortcuts = shortcuts, onShortcut = onShortcut) {
         onOpenFolder?.let { PopupAction(Icons.Rounded.FolderOpen, stringResource(R.string.open_contents), onClick = it) }
         onMoveLeft?.let {
             PopupAction(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.move_left), onClick = it)
@@ -232,8 +221,7 @@ fun FolderAppMenu(
     onRemoveFromFolder: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AnchoredPopup(anchor, onDismiss) {
-        ShortcutsFirst(shortcuts, onShortcut)
+    AnchoredPopup(anchor, onDismiss, shortcuts = shortcuts, onShortcut = onShortcut) {
         PopupAction(Icons.Rounded.Info, stringResource(R.string.app_info), onClick = onAppInfo)
         PopupAction(
             Icons.Rounded.Remove,
