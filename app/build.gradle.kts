@@ -16,8 +16,8 @@ android {
         // Android 16 (API 36) and 17 only, the versions Loom supports.
         minSdk = 36
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.3.7"
+        versionCode = 18
+        versionName = "0.3.8"
     }
 
     // Release signing. CI passes the keystore base64-encoded in KEYSTORE_BASE64 and decodes it

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.8
+
 - Long-press menus open reliably. A finger that trembled a little while holding an icon could keep the
   menu from opening, or start dragging the app instead.
 - App info, Rename and the other actions are always in view in an app's long-press menu. With many
