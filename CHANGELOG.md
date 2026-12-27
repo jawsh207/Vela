@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.9
+
 - Status bar icons over the home screen are now coloured the way Loom does it: dark when Android says
   the wallpaper suits dark text, and white on every other wallpaper. Some wallpapers got dark icons
   in Vela and white ones in Loom.
