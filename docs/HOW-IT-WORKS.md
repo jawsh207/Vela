@@ -127,6 +127,9 @@ Loom's.
   change of home app its picks can go to the old launcher; force-stopping Wallpaper & style
   (Settings → Apps) fixes that. Vela can't change this from its side.
 - **Colours** come from the system and the wallpaper, light or dark with the system theme.
+- **Status bar icons** are coloured as in Loom. Over the home screen they are dark when Android says
+  the wallpaper suits dark text, and white otherwise, whatever the system theme. Over the open
+  drawer, the feed and Vela's own pages they follow the light or dark theme.
 
 ### The feed panel
 Off by default. When it's on, dragging right from the first home screen page opens a panel for

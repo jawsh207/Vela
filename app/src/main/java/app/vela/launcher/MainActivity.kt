@@ -9,7 +9,6 @@ import app.vela.launcher.ui.IconShapes
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,7 +16,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import app.vela.launcher.ui.LauncherScreen
@@ -35,8 +33,8 @@ class MainActivity : ComponentActivity() {
     private val wallpaper by lazy { WallpaperManager.getInstance(this) }
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** Whether the wallpaper needs dark bar icons; null until it has been read. */
-    private var wallpaperDarkIcons: Boolean? = null
+    /** Whether the wallpaper needs dark bar icons; light ones, as in Loom, until it has been read. */
+    private var wallpaperDarkIcons = false
 
     /** Whether the panel covering the wallpaper needs dark bar icons; null while none does. */
     private var panelDarkIcons: Boolean? = null
@@ -79,10 +77,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Icon colours follow the wallpaper rather than the system light/dark setting: this screen is
-     * mostly wallpaper, so a bright wallpaper needs dark bar icons and a dark one needs light icons,
-     * whatever theme the rest of the phone is in. While the drawer, the feed or another panel covers
-     * the wallpaper, they suit that panel instead.
+     * Icon colours follow the wallpaper rather than the system light/dark setting, by the same rule
+     * as Loom (see [applyBarIcons]). While the drawer, the feed or another panel covers the
+     * wallpaper, they suit that panel instead.
      *
      * `getWallpaperColors` goes through IPC and may calculate the palette the first time, so it is
      * read off the main thread and applied when it arrives.
@@ -98,41 +95,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Loom's rule, and the only one: dark icons when Android says the wallpaper suits dark text,
+     * light icons for everything else. That includes a wallpaper with no hints, which is an ordinary
+     * answer for a mid-toned picture, and one that reports no colours at all. Guessing from the main
+     * colour or the system theme in those cases would give different icons than Loom does.
+     */
     private fun applyBarIcons(colors: WallpaperColors?) {
-        wallpaperDarkIcons = if (colors != null) prefersDarkIcons(colors) else systemPrefersDarkIcons()
+        val hints = colors?.colorHints ?: 0
+        wallpaperDarkIcons = hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
         updateBarIcons()
     }
 
-    /** Before the wallpaper has been read the icons stay as Android first set them. */
+    /** Gives the bars the icons that suit whatever is behind them now: a panel, or the wallpaper. */
     private fun updateBarIcons() {
-        val darkIcons = panelDarkIcons ?: wallpaperDarkIcons ?: return
+        val darkIcons = panelDarkIcons ?: wallpaperDarkIcons
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = darkIcons
             isAppearanceLightNavigationBars = darkIcons
         }
-    }
-
-    /**
-     * Exactly one rule decides, chosen by where the palette came from, so the two can never
-     * contradict each other. A palette the system built from the wallpaper picture already answers
-     * this question in its hints, and that answer is final. Only a palette with no analysis at all
-     * (some live wallpapers) is judged by its dominant colour instead.
-     */
-    private fun prefersDarkIcons(colors: WallpaperColors): Boolean {
-        val hints = colors.colorHints
-        if (hints != 0) return hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
-        return ColorUtils.calculateLuminance(colors.primaryColor.toArgb()) > 0.5
-    }
-
-    /**
-     * Used when there is no palette to read at all: some live wallpapers report none, and the read
-     * itself can fail. Falling back to the system light/dark appearance (what `enableEdgeToEdge()`
-     * starts from) is deliberate — keeping the last wallpaper's answer would leave stale icons on
-     * screen after a switch to a wallpaper that reports nothing.
-     */
-    private fun systemPrefersDarkIcons(): Boolean {
-        val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return nightMode != Configuration.UI_MODE_NIGHT_YES
     }
 
     /**
