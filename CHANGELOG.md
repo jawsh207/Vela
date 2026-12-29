@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.10
+
 - Widgets no longer stop updating until Vela is restarted. Android stops sending updates to a home app
   after one can't be delivered, and Vela now asks for them again, with whatever was missed, each time
   the home screen comes back into view, as Loom does.
