@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: screenshots
@@ -91,10 +91,14 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           bash scripts/widget-check.sh 2>&1 | tee out/widget-check.log
-      - uses: actions/upload-artifact@v4
+      - name: Keep the results on a temporary branch
         if: always()
-        with:
-          name: check
-          path: |
-            out/
-            screenshots.log
+        run: |
+          mkdir -p "$RUNNER_TEMP/push" && cp out/*.png out/*.txt out/*.log screenshots.log "$RUNNER_TEMP/push/"
+          git config user.name jawsh
+          git config user.email 76641448+jawsh207@users.noreply.github.com
+          git checkout --orphan tmp-emulator-results
+          git rm -rq --cached . && git clean -fdxq
+          cp "$RUNNER_TEMP"/push/* .
+          git add . && git commit -qm "Temporary: emulator check results"
+          git push -f origin tmp-emulator-results
