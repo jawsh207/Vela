@@ -52,6 +52,22 @@ class SavedLayoutTest {
     }
 
     @Test
+    fun aDamagedDesktopIsReadUpToTheDamage() {
+        val whole = Prefs.encodeHome(desktop)
+        assertEquals(desktop.take(3), Prefs.decodeHome(whole.dropLast(10)))
+    }
+
+    @Test
+    fun aDamagedDesktopIsPutAsideBeforeItIsSavedOver() {
+        val damaged = Prefs.encodeHome(desktop).dropLast(10)
+        val prefs = mutablePreferencesOf(Prefs.KEY_HOME to damaged)
+        prefs.saveHome(desktop.take(1))
+        prefs.saveHome(desktop.take(2))
+        assertEquals("a good one doesn't replace it", damaged, prefs[Prefs.KEY_HOME_DAMAGED])
+        assertEquals(desktop.take(2), Prefs.decodeHome(prefs[Prefs.KEY_HOME]))
+    }
+
+    @Test
     fun savingTakesOutEmptyPagesAndKeepsTheOthersIds() {
         val prefs = mutablePreferencesOf()
         prefs.saveHome(desktop)

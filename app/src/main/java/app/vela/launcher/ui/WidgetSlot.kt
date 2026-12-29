@@ -5,12 +5,10 @@
 package app.vela.launcher.ui
 
 import androidx.compose.ui.res.stringResource
-import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Bundle
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -80,7 +78,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.vela.launcher.R
 import kotlin.math.roundToInt
@@ -88,7 +85,7 @@ import kotlin.math.roundToInt
 /** The widget at the top of the feed, with its resize handle, or an invitation to pick one. */
 @Composable
 fun WidgetSlot(
-    host: AppWidgetHost,
+    host: VelaWidgetHost,
     manager: AppWidgetManager,
     widgetId: Int,
     error: String?,
@@ -98,13 +95,8 @@ fun WidgetSlot(
     onClear: () -> Unit,
 ) {
     val context = LocalContext.current
-    val info = remember(widgetId, manager) {
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            null
-        } else {
-            runCatching { manager.getAppWidgetInfo(widgetId) }.getOrNull()
-        }
-    }
+    val hosted = rememberHostedWidget(host, manager, widgetId)
+    val info = hosted.info
 
     if (info == null) {
         Surface(
@@ -146,11 +138,11 @@ fun WidgetSlot(
     }
 
     // Loom's resize rules: the widget's own height until the handle is used, never shorter than
-    // 48dp, never taller than 70% of the screen.
+    // 48dp, never taller than 70% of the screen. Android gives the widget's own height in pixels.
     val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
     val maxHeight = (screenHeightDp * 0.7f).coerceAtLeast(MIN_WIDGET_HEIGHT_DP)
-    val naturalHeight = maxOf(96f, info.minHeight.dp.value)
+    val naturalHeight = maxOf(96f, info.minHeight / density.density)
     var liveHeight by remember(widgetId) {
         mutableFloatStateOf(
             (if (heightDp > 0) heightDp.toFloat() else naturalHeight)
@@ -202,24 +194,27 @@ fun WidgetSlot(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceBright,
         ) {
-            key(widgetId) {
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth(),
-                    factory = { ctx ->
-                        runCatching {
-                            host.createView(ctx, widgetId, info).apply {
+            val view = hosted.view
+            if (view == null) {
+                WidgetUnavailable()
+            } else {
+                key(view) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth(),
+                        factory = {
+                            view.apply {
+                                // The feed scrolls the same way as a list in the widget.
+                                keepsListTouches = true
                                 setPadding(0, 0, 0, 0)
                                 layoutParams = ViewGroup.LayoutParams(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                 )
                             }
-                        }.getOrElse { View(ctx) }
-                    },
-                    update = { view ->
-                        if (view is AppWidgetHostView) view.reportSizeToProvider()
-                    },
-                )
+                        },
+                        update = { it.reportSizeToProvider() },
+                    )
+                }
             }
         }
 
@@ -282,62 +277,57 @@ private const val MIN_WIDGET_HEIGHT_DP = 48f
  */
 @Composable
 fun HomeWidgetView(
-    host: AppWidgetHost,
+    host: VelaWidgetHost,
     manager: AppWidgetManager,
     widgetId: Int,
 ) {
-    val context = LocalContext.current
-    val info = remember(widgetId, manager) {
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            null
-        } else {
-            runCatching { manager.getAppWidgetInfo(widgetId) }.getOrNull()
-        }
-    }
+    val view = rememberHostedWidget(host, manager, widgetId).view
 
     // No card behind a desktop widget: its provider draws its own background, and the grid only
     // decides how many cells it may use — the way Loom hosts widgets on the workspace.
     Box(Modifier.fillMaxSize()) {
-        if (info == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.widget_unavailable),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (view == null) {
+            WidgetUnavailable()
         } else {
-            key(widgetId) {
+            key(view) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        runCatching {
-                            host.createView(ctx, widgetId, info).apply {
-                                setPadding(0, 0, 0, 0)
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                                // Tell the provider how much room its cell actually has, so a
-                                // widget that draws at its minimum size grows to fill it.
-                                addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                                    if (view.paddingLeft != 0 || view.paddingTop != 0 ||
-                                        view.paddingRight != 0 || view.paddingBottom != 0
-                                    ) {
-                                        view.setPadding(0, 0, 0, 0)
-                                    }
-                                    (view as? AppWidgetHostView)?.reportSizeToProvider()
+                    factory = {
+                        view.apply {
+                            setPadding(0, 0, 0, 0)
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            // Tell the provider how much room its cell actually has, so a
+                            // widget that draws at its minimum size grows to fill it.
+                            addOnLayoutChangeListener { laidOut, _, _, _, _, _, _, _, _ ->
+                                if (laidOut.paddingLeft != 0 || laidOut.paddingTop != 0 ||
+                                    laidOut.paddingRight != 0 || laidOut.paddingBottom != 0
+                                ) {
+                                    laidOut.setPadding(0, 0, 0, 0)
                                 }
-                                post { reportSizeToProvider() }
+                                reportSizeToProvider()
                             }
-                        }.getOrElse { View(ctx) }
+                            post { reportSizeToProvider() }
+                        }
                     },
-                    update = { view ->
-                        (view as? AppWidgetHostView)?.reportSizeToProvider()
-                    },
+                    update = { it.reportSizeToProvider() },
                 )
             }
         }
+    }
+}
+
+/** Stands in for a widget that can't be shown right now. */
+@Composable
+private fun WidgetUnavailable() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = stringResource(R.string.widget_unavailable),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -624,7 +614,8 @@ private fun WidgetPreview(provider: AppWidgetProviderInfo, modifier: Modifier) {
     if (provider.previewImage != 0) {
         val preview = remember(provider) {
             runCatching {
-                ContextCompat.getDrawable(context, provider.previewImage)
+                // The picture is the widget's app's, so it is that app Android has to ask for it.
+                provider.loadPreviewImage(context, context.resources.displayMetrics.densityDpi)
                     ?.toBitmap()
                     ?.asImageBitmap()
             }.getOrNull()

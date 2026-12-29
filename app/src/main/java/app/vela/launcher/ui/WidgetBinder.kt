@@ -10,7 +10,6 @@
 package app.vela.launcher.ui
 
 import android.app.Activity
-import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
@@ -21,7 +20,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,13 +28,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.LifecycleStartEffect
 import app.vela.launcher.Graph
 import app.vela.launcher.R
 import app.vela.launcher.data.GridConfig
+import app.vela.launcher.data.cellsFor
+import app.vela.launcher.data.widgetCells
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.ceil
 
 /** The launcher's one widget host; its id must stay the same so placed widgets keep working. */
 const val WIDGET_HOST_ID = 0x56454C41
@@ -64,7 +65,7 @@ sealed interface WidgetTarget {
  * [rememberWidgetBinder].
  */
 class WidgetBinder internal constructor(
-    val host: AppWidgetHost,
+    val host: VelaWidgetHost,
     val manager: AppWidgetManager,
     private val vm: LauncherViewModel,
     private val scope: CoroutineScope,
@@ -74,6 +75,8 @@ class WidgetBinder internal constructor(
     internal var grid: GridConfig = GridConfig()
     internal var screenWidthDp: Int = 0
     internal var screenHeightDp: Int = 0
+    /** Pixels in a dp. */
+    internal var density: Float = 1f
     /** Called with the new item's id once a widget is on the desktop. */
     internal var onPlaced: (String) -> Unit = {}
     internal var bindLauncher: ActivityResultLauncher<Intent>? = null
@@ -226,8 +229,9 @@ class WidgetBinder internal constructor(
     }
 
     /**
-     * How many cells a widget asks for, from its provider's minimum size against the cells this
-     * screen gives the grid: Loom's rule for laying a widget out at its own size.
+     * How many cells a widget takes: the number its provider asks for, or else what its size needs
+     * of the cells this screen gives the grid; see [widgetCells]. Android gives the provider's sizes
+     * in pixels, while the grid is worked out in dp.
      */
     fun spanFor(info: AppWidgetProviderInfo): WidgetSpan {
         val gap = 6f
@@ -236,13 +240,20 @@ class WidgetBinder internal constructor(
         val chrome = 200f
         val cellHeight = ((screenHeightDp - chrome - gap * (grid.rows - 1)) / grid.rows)
             .coerceAtLeast(cellWidth + 18f)
-        val cols = ceil((info.minWidth + gap) / (cellWidth + gap)).toInt().coerceIn(1, grid.columns)
-        val rows = ceil((info.minHeight + gap) / (cellHeight + gap)).toInt().coerceIn(1, grid.rows)
+        fun colsFor(widthPx: Int) = cellsFor(widthPx / density, cellWidth, gap, grid.columns)
+        fun rowsFor(heightPx: Int) = cellsFor(heightPx / density, cellHeight, gap, grid.rows)
+        val (cols, rows) = widgetCells(
+            needs = colsFor(info.minWidth) to rowsFor(info.minHeight),
+            smallest = colsFor(info.minResizeWidth) to rowsFor(info.minResizeHeight),
+            target = info.targetCellWidth to info.targetCellHeight,
+            columns = grid.columns,
+            rows = grid.rows,
+        )
         return WidgetSpan(cols, rows)
     }
 }
 
-/** The screen's [WidgetBinder], with its host listening while the screen is shown. */
+/** The screen's [WidgetBinder], with its host listening while the home screen is in view. */
 @Composable
 fun rememberWidgetBinder(
     vm: LauncherViewModel,
@@ -257,7 +268,7 @@ fun rememberWidgetBinder(
     val graph = remember { Graph.of(context) }
     val binder = remember {
         WidgetBinder(
-            host = AppWidgetHost(context, WIDGET_HOST_ID),
+            host = VelaWidgetHost(context, WIDGET_HOST_ID),
             manager = AppWidgetManager.getInstance(context),
             vm = vm,
             scope = scope,
@@ -269,13 +280,16 @@ fun rememberWidgetBinder(
     binder.grid = grid
     binder.screenWidthDp = configuration.screenWidthDp
     binder.screenHeightDp = configuration.screenHeightDp
+    binder.density = LocalDensity.current.density
     binder.bindLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result -> binder.onBindResult(result) }
 
-    DisposableEffect(binder) {
-        binder.host.startListening()
-        onDispose { binder.host.stopListening() }
+    // Anew each time the home screen comes back into view, which also mends a connection Android
+    // has given up on; see [VelaWidgetHost].
+    LifecycleStartEffect(binder) {
+        binder.host.listen()
+        onStopOrDispose { binder.host.rest() }
     }
     LaunchedEffect(binder) { binder.checkPlacedWidgets() }
     LaunchedEffect(binder) {

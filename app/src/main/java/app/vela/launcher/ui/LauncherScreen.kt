@@ -511,6 +511,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             .pointerInput(Unit) {
                 awaitEachGesture {
                     lastTouch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+                    binder.host.touchBegan()
                 }
             }
             .homeGestures(
@@ -550,6 +551,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                         toast(UiText.Res(R.string.msg_gestures_notifications))
                     }
                 },
+                ownsVertical = { binder.host.fingerOnList },
             ),
     ) {
         HomeSurface(

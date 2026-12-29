@@ -80,15 +80,15 @@ fun startShortcut(
     }.isSuccess
 }
 
-/** Opens a feed article, or any other link, in whatever handles it. */
+/**
+ * Opens a feed article, or any other link, in whatever handles it. Feeds can hold any address at all,
+ * and Android answers some with an error of its own kind (a `file:` one, or a screen that isn't open
+ * to other apps), so every refusal is let go: a dead link is better than a crashed home screen.
+ */
 fun openExternal(context: Context, uri: String) {
     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        // Nothing handles this scheme; dropping it is better than crashing the home screen.
-    }
+    runCatching { context.startActivity(intent) }
 }
 
 /** Offers a story's [link] to other apps; [title] goes along for those that take one, such as mail. */

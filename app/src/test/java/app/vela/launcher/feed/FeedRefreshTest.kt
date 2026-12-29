@@ -195,4 +195,13 @@ class FeedRefreshTest {
         assertNull("no text given", store.fullText(a, story("a2", a)))
         assertNull("not listed any more", store.fullText(a, story("gone", a)))
     }
+
+    @Test
+    fun theFullTextIsFoundForAStoryGivenAnotherId() = runBlocking {
+        val store = store { FeedAnswer.Stories(listOf(story("7", it).copy(title = it.name, content = "Text of ${it.name}"))) }
+        store.refresh(listOf(a))
+        store.refresh(listOf(a, b))
+        assertEquals(setOf("7", "b:7"), store.state.value.items.map { it.id }.toSet())
+        assertEquals("Text of B", store.fullText(b, store.state.value.items.first { it.id == "b:7" }))
+    }
 }

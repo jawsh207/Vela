@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.util.UUID
 
 /**
@@ -972,6 +973,9 @@ class Prefs(private val context: Context) {
         val KEY_WIDGET_ID = intPreferencesKey("feed_widget_id")
         val KEY_ACTIVE_TAB = stringPreferencesKey("active_tab")
         val KEY_HOME = stringPreferencesKey("home_items")
+
+        /** The desktop as it was found when it couldn't be read whole; see [saveHome]. */
+        val KEY_HOME_DAMAGED = stringPreferencesKey("home_items_damaged")
         val KEY_GRID_COLUMNS = intPreferencesKey("grid_columns")
         val KEY_GRID_ROWS = intPreferencesKey("grid_rows")
         val KEY_GRID_DOCK = intPreferencesKey("grid_dock")
@@ -1026,9 +1030,11 @@ class Prefs(private val context: Context) {
 
         /**
          * The one way the desktop is saved: pages left with nothing on them go, and the rest close
-         * up (see [withoutEmptyPages]). Returns the items as saved, in the order given.
+         * up (see [withoutEmptyPages]). Returns the items as saved, in the order given. A saved desktop
+         * that can't be read whole is put aside first, so that writing over it loses nothing for good.
          */
         fun MutablePreferences.saveHome(items: List<HomeItem>): List<HomeItem> {
+            this[KEY_HOME]?.takeIf { it.isNotBlank() && !isWhole(it) }?.let { this[KEY_HOME_DAMAGED] = it }
             val tidy = withoutEmptyPages(items, decodePageIds(this[KEY_PAGE_IDS]))
             this[KEY_HOME] = encodeHome(tidy.items)
             this[KEY_PAGE_IDS] = tidy.ids.joinToString(",")
@@ -1122,10 +1128,25 @@ class Prefs(private val context: Context) {
             return array.toString()
         }
 
+        private fun isWhole(raw: String): Boolean = runCatching { JSONArray(raw) }.isSuccess
+
+        /** The items of a saved list, up to where it is damaged if it is. */
+        private fun readableItems(raw: String): JSONArray = runCatching { JSONArray(raw) }.getOrElse {
+            val items = JSONArray()
+            runCatching {
+                val rest = JSONTokener(raw)
+                if (rest.nextClean() != '[') return@runCatching
+                do {
+                    items.put(rest.nextValue() as? JSONObject ?: return@runCatching)
+                } while (rest.nextClean() == ',')
+            }
+            items
+        }
+
         fun decodeHome(raw: String?): List<HomeItem> {
             if (raw.isNullOrBlank()) return emptyList()
             return runCatching {
-                val array = JSONArray(raw)
+                val array = readableItems(raw)
                 val out = ArrayList<HomeItem>(array.length())
                 for (index in 0 until array.length()) {
                     val obj = array.optJSONObject(index) ?: continue

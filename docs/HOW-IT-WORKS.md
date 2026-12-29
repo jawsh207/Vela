@@ -64,11 +64,15 @@ the bottom.
   A home screen with nothing on it keeps one.
 - **Widgets.** In the widget picker, tap a widget to put it in the first free space of the page
   shown, or hold it and drag it out: the picker fades away, the space it will take lights up (the
-  nearest free one), and the sides of the screen turn the page. A widget takes as many cells as its
-  size needs. A widget just added or moved has a frame around it whose sides can be dragged, as far
+  nearest free one), and the sides of the screen turn the page. A widget takes as many cells as it
+  asks for, or as its size needs. A widget just added or moved has a frame around it whose sides can be dragged, as far
   as there is room; *Resize widget* in its menu brings the frame back, and a tap anywhere else ends
   it. Widgets that have their own setup screen (a weather place, a notes widget's
-  note) open it first, and backing out of it leaves the widget out.
+  note) open it first, and backing out of it leaves the widget out. Widgets are brought up to date
+  each time the home screen comes back into view, and drawn afresh when dark mode or the display
+  size changes. One that can't be shown for now is tried again by itself. A swipe up or down on a list
+  in a widget scrolls the list, unless all of it is already in view; stacks of pictures or cards
+  turn every 20 seconds.
 - **Shortcuts from other apps.** When a browser, Contacts or a chat app offers *Add to home
   screen*, Vela asks once and puts the shortcut where there's room. Taking it off the home screen
   tells the app it is gone.
@@ -192,7 +196,8 @@ come back as placeholders you tap once to set up, because Android ties each plac
 installation that placed it. The same goes when Android itself moves Vela to a new phone.
 
 If Vela's settings file is ever damaged beyond reading, it starts over empty instead of failing each
-time it opens. A backup brings everything back.
+time it opens. A backup brings everything back. If only the list of what is on the home screen is
+damaged, Vela keeps what it can still read of it and puts the damaged copy aside in the same file.
 
 ## Where things are kept
 
@@ -237,6 +242,8 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Starting apps and shortcuts, App info | `util/Launch.kt` |
 | Placing widgets (permission, setup, placement) | `ui/WidgetBinder.kt` |
 | Widgets on the home screen and in the feed, widget picker | `ui/WidgetSlot.kt` |
+| Keeping widgets up to date, turning stacks, lists in widgets | `ui/WidgetHost.kt` |
+| How many cells a new widget takes | `data/WidgetSizing.kt` |
 | Home settings | `ui/SettingsScreen.kt` |
 | Credits and licences in Home settings | `util/Licences.kt`; the texts are `NOTICE`, `LICENSE` and `licenses/` |
 | Saved layout and settings, backups | `data/Prefs.kt`, `data/LauncherState.kt`, `util/BackupArchive.kt` |
@@ -262,8 +269,8 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 
 Every push is built on GitHub, every file is checked for a description, and unit tests check the
 rules that don't need a phone: grid changes keep every item and never stack two in one spot, dock
-icons land on the home screen, drops make folders the right way, tabs remember apps, icons
-get Loom's sizes, and the feed keeps and drops the right stories and never gets stuck refreshing.
+icons land on the home screen, drops make folders the right way, new widgets get the right number of
+cells, a damaged layout is read as far as it goes, tabs remember apps, icons get Loom's sizes, and the feed keeps and drops the right stories and never gets stuck refreshing.
 Widgets, pinned shortcuts, work profiles, Private Space,
 gestures and the look can only be checked on a phone.
 

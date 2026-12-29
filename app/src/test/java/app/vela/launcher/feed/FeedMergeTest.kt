@@ -62,4 +62,28 @@ class FeedMergeTest {
         assertEquals(MAX_KEPT_ARTICLES + 1, kept.size)
         assertEquals("star", kept.last().id)
     }
+
+    private fun linked(id: String, source: String, link: String) = story(id, 0, source).copy(link = link)
+
+    @Test
+    fun twoFeedsThatNumberTheirStoriesDoNotHideEachOther() {
+        val first = linked("123", "s1", "https://one.example/123")
+        val second = linked("123", "s2", "https://two.example/123")
+        val fresh = withOwnIds(listOf(second), listOf(first))
+        assertEquals(listOf("s2:123"), fresh.map { it.id })
+        assertEquals(2, mergeArticles(fresh, listOf(first), setOf("s1", "s2"), 30, emptySet(), now).size)
+        assertEquals("the same after the next refresh", fresh, withOwnIds(listOf(second), listOf(first) + fresh))
+        assertEquals("and once the other story is gone", fresh, withOwnIds(listOf(second), fresh))
+        assertEquals("the first keeps its own", listOf(first), withOwnIds(listOf(first), listOf(first) + fresh))
+    }
+
+    @Test
+    fun aStoryInTwoFeedsOfOneSiteKeepsItsId() {
+        val news = linked("123", "s1", "https://one.example/a")
+        val sport = linked("123", "s2", "https://one.example/a")
+        assertEquals(listOf("123"), withOwnIds(listOf(sport), listOf(news)).map { it.id })
+        val address = "https://one.example/?p=1"
+        val tracked = linked(address, "s2", "https://one.example/a?from=sport")
+        assertEquals(listOf(address), withOwnIds(listOf(tracked), listOf(linked(address, "s1", "https://one.example/a"))).map { it.id })
+    }
 }

@@ -27,7 +27,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   desktop pages;
  * - swipe up on the desktop to pull the app drawer in, the way the feed comes in;
  *   the dock is left out of it (see [dockTop]);
- * - swipe down anywhere to open the notification shade (needs the accessibility service).
+ * - swipe down anywhere to open the notification shade (needs the accessibility service);
+ * - a swipe up or down on a list in a widget is left to the list (see [ownsVertical]).
  *
  * Both panels and the pages move one pixel for every pixel the finger moves: the feed's leading
  * edge follows a rightward drag, the drawer's top edge an upward one, and the pages a sideways one.
@@ -66,6 +67,8 @@ fun Modifier.homeGestures(
     /** The page drag is over, the finger moving at this many px/s: settle on a page. */
     onPageSettle: (velocityX: Float) -> Unit = {},
     onSwipeDown: () -> Unit = {},
+    /** Whether what is under the finger scrolls up and down itself; asked as a swipe begins. */
+    ownsVertical: () -> Boolean = { false },
 ): Modifier {
     // The gesture goes on running while the screen redraws, so it has to look up what to call each
     // time: the ones it started with would still count the pages there were then.
@@ -76,6 +79,7 @@ fun Modifier.homeGestures(
     val onPageDragNow by rememberUpdatedState(onPageDrag)
     val onPageSettleNow by rememberUpdatedState(onPageSettle)
     val onSwipeDownNow by rememberUpdatedState(onSwipeDown)
+    val ownsVerticalNow by rememberUpdatedState(ownsVertical)
     return pointerInput(enabled, feedAllowed, drawerThreshold, dockTop) {
         if (!enabled) return@pointerInput
 
@@ -92,7 +96,10 @@ fun Modifier.homeGestures(
             var totalY = 0f
             var axis = AXIS_UNDECIDED
             var feedDistance = 0f
-            var downDistance = 0f
+            // How far below its start the finger is, and whether that is the way it set off: pushing
+            // the drawer back down must not count as a swipe down.
+            var drop = 0f
+            var setOffDown = false
             val velocity = VelocityTracker()
             velocity.addPosition(down.uptimeMillis, down.position)
 
@@ -113,6 +120,8 @@ fun Modifier.homeGestures(
                         totalX += delta.x
                         totalY += delta.y
                         if (abs(totalX) > slop || abs(totalY) > slop) {
+                            // Not consumed, so the list gets the swipe from this very movement on.
+                            if (abs(totalX) <= abs(totalY) && ownsVerticalNow()) break
                             axis = when {
                                 abs(totalX) <= abs(totalY) -> AXIS_DRAWER
                                 // The feed comes in from the first page only; every other horizontal
@@ -123,6 +132,10 @@ fun Modifier.homeGestures(
                             when (axis) {
                                 AXIS_FEED -> feedDistance = totalX
                                 AXIS_PAGE -> onPageDragNow(totalX)
+                                AXIS_DRAWER -> {
+                                    drop = totalY
+                                    setOffDown = totalY > 0f
+                                }
                                 else -> Unit
                             }
                             change.consume()
@@ -144,7 +157,7 @@ fun Modifier.homeGestures(
                     }
 
                     AXIS_DRAWER -> {
-                        if (delta.y > 0f) downDistance += delta.y
+                        drop += delta.y
                         // The top edge sits exactly under the finger, so the drawer moves by the
                         // finger's own distance. This layer only says how far the finger went; where
                         // the drawer actually is lives in one place, the drawer's own slide.
@@ -166,7 +179,7 @@ fun Modifier.homeGestures(
                     // it: let go, flicked, or handed to the notification shade in the middle. There is
                     // no path where a drag reports a position and never settles it.
                     onDrawerSettleNow(speed.y)
-                    if (downDistance > drawerPx && speed.y >= 0f) onSwipeDownNow()
+                    if (setOffDown && drop > drawerPx && speed.y >= 0f) onSwipeDownNow()
                 }
             }
         }
