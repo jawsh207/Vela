@@ -8,7 +8,7 @@
 - Widgets take on the new look when dark mode or the display size changes.
 - Widgets that turn their pictures or cards by themselves do so now, every 20 seconds as in Loom.
 - A widget that couldn't be shown, because its app was being updated for example, comes back by itself.
-- Lists in widgets scroll. A swipe up or down on one opened the drawer or notifications before.
+- A swipe up or down on a list in a widget is always the list's, never the drawer's or notifications'.
 - New widgets take the space they ask for. They were made far too big, as was the feed's widget to
   begin with. Widgets already placed keep their size; long-press one and choose *Resize widget*.
 - The widget picker shows the preview pictures of more widgets.
