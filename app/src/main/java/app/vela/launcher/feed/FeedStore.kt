@@ -234,7 +234,7 @@ class FeedStore(
                     fetches[source.id] = when (answer) {
                         is FeedAnswer.Stories -> {
                             // The full text would swell the saved stories; see [fullText].
-                            val stories = answer.items.map { it.copy(content = null) }
+                            val stories = withOwnIds(answer.items.map { it.copy(content = null) }, items)
                             items = mergeArticles(stories, items, names.keys, keepDays, keep, now).named(names)
                             FeedFetch(source.url, now, answer.etag, answer.lastModified, keepDays)
                         }
@@ -266,7 +266,7 @@ class FeedStore(
      */
     suspend fun fullText(source: FeedSource, item: FeedItem): String? {
         val answer = loader.load(source, known = null) as? FeedAnswer.Stories
-        return answer?.items?.firstOrNull { it.id == item.id }?.content?.takeIf { it.isNotBlank() }
+        return answer?.items?.firstOrNull { it.id == item.id || ownId(it) == item.id }?.content?.takeIf { it.isNotBlank() }
     }
 
     /** Due when never asked, asked a while ago, or asked "later" than now (the clock was changed). */
@@ -291,6 +291,29 @@ class FeedStore(
 
     private companion object {
         const val STALE_AFTER_MS = 5 * 60 * 1000L
+    }
+}
+
+/** The id a story gets when another feed's story already has the one it came with. */
+private fun ownId(item: FeedItem): String = "${item.sourceId}:${item.id}"
+
+/**
+ * One feed's [fresh] stories, with another id for those whose own is taken by a different story of
+ * another feed among the [earlier] ones. Some feeds just number their stories, so two feeds can both
+ * have a "123", and one would hide the other.
+ *
+ * Most ids are left as they are: read and starred marks go by them, and the same story in two feeds
+ * of one site has the same id in both and should show once. An id with a colon in it (a web address,
+ * a `tag:` or a `urn:`) is one of a kind by design. A story keeps the id it was once given, also when
+ * the other story is gone.
+ */
+internal fun withOwnIds(fresh: List<FeedItem>, earlier: List<FeedItem>): List<FeedItem> {
+    val known = earlier.associateBy { it.id }
+    return fresh.map { story ->
+        val other = known[story.id]
+        val taken = other != null && other.sourceId != story.sourceId && ':' !in story.id &&
+            if (other.link != null && story.link != null) other.link != story.link else other.title != story.title
+        if (taken || known[ownId(story)]?.sourceId == story.sourceId) story.copy(id = ownId(story)) else story
     }
 }
 

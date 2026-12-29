@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Widgets no longer stop updating until Vela is restarted. Android stops sending updates to a home app
+  after one can't be delivered, and Vela now asks for them again, with whatever was missed, each time
+  the home screen comes back into view, as Loom does.
+- Widgets take on the new look when dark mode or the display size changes.
+- Widgets that turn their pictures or cards by themselves do so now, every 20 seconds as in Loom.
+- A widget that couldn't be shown, because its app was being updated for example, comes back by itself.
+- Lists in widgets scroll. A swipe up or down on one opened the drawer or notifications before.
+- New widgets take the space they ask for. They were made far too big, as was the feed's widget to
+  begin with. Widgets already placed keep their size; long-press one and choose *Resize widget*.
+- The widget picker shows the preview pictures of more widgets.
+- Too much widget content arriving at once can no longer crash the home screen.
+- A story with an address Android refuses to open no longer crashes the home screen.
+- Pushing the drawer back down with the same finger no longer opens notifications.
+- Two feeds that number their stories the same way no longer hide each other's.
+- If the saved home screen is ever damaged, what can still be read of it is kept.
+
 ## 0.3.9
 
 - Status bar icons over the home screen are now coloured the way Loom does it: dark when Android says
