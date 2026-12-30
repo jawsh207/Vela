@@ -8,6 +8,7 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -99,6 +100,7 @@ import app.vela.launcher.util.shareLink
 import app.vela.launcher.util.openWallpaperPicker
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
@@ -117,6 +119,9 @@ private val PageSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBounc
 
 /** Loom's five reader text sizes. */
 private val FEED_TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f, 1.5f)
+
+/** How long after the apps are there the drawer is built, for the home screen to be drawn first. */
+private const val DRAWER_BUILD_DELAY_MILLIS = 800L
 
 /** The longest a long-press menu waits for its app's shortcuts before it opens without them. */
 private const val SHORTCUTS_WAIT_MILLIS = 300L
@@ -486,9 +491,22 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     // Read only while drawing (see FeedPanel), so the feed sliding never recomposes this screen.
     val feedFraction: () -> Float = { feedDrag.value ?: feedAnim.value }
     val drawerShown by remember { derivedStateOf { drawer.fraction > 0.002f } }
+    // Building the drawer takes longer than a frame, which showed as a stutter as it was pulled up.
+    // So it is built once the home screen has settled, and then kept, out of sight, for next time.
+    var drawerReady by remember { mutableStateOf(false) }
+    val appsKnown = apps.isNotEmpty()
+    LaunchedEffect(appsKnown) {
+        if (appsKnown) {
+            delay(DRAWER_BUILD_DELAY_MILLIS)
+            drawerReady = true
+        }
+    }
     // An article goes with the feed it was opened in, however the feed was closed.
     LaunchedEffect(Unit) {
-        snapshotFlow { feedFraction() > 0.002f }.collect { shown -> if (!shown) readerArticle = null }
+        snapshotFlow { feedFraction() > 0.002f }.collect { shown ->
+            vm.onFeedShown(shown)
+            if (!shown) readerArticle = null
+        }
     }
     // Behind the status bar is the wallpaper until a panel covers it; then its icons have to suit
     // the panel. The feed counts from halfway in and the drawer once it's nearly up, as in Loom.
@@ -727,11 +745,18 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                     .fillMaxSize()
                     .sheetBackdrop(MaterialTheme.colorScheme.surfaceDim) { drawer.fraction * (1f - drawerSlide) },
             )
+        }
+        if (drawerShown || drawerReady) {
             Box(
                 // Fading keeps the tiles in place, so a drag that started on one keeps reporting
                 // positions that line up with the desktop behind it.
                 Modifier
                     .fillMaxSize()
+                    // Shut, it is laid out but not put anywhere: not drawn, touched or read out.
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) { if (drawerShown) placeable.place(0, 0) }
+                    }
                     .onSizeChanged { drawerHeightPx = it.height.toFloat() }
                     .graphicsLayer {
                         translationY = size.height * (1f - drawer.fraction)
@@ -739,6 +764,7 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                     },
             ) {
                 AppDrawer(
+                    shown = drawerShown,
                     apps = apps,
                     tabs = layout.tabs,
                     activeTabId = layout.activeTabId,

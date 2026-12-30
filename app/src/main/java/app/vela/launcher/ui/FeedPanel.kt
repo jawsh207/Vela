@@ -93,9 +93,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import app.vela.launcher.data.AgendaItem
 import app.vela.launcher.data.AgendaKind
 import app.vela.launcher.data.FeedItem
@@ -111,6 +113,9 @@ import app.vela.launcher.util.formatRelative
 import app.vela.launcher.util.shareLink
 
 private enum class FeedFilter { ALL, UNREAD, STARRED }
+
+/** The picture beside a story in the list. */
+private val ThumbnailSize = 74.dp
 
 /** More pixels than any one item in the list is tall, to turn "item and offset" into one number. */
 private const val LIST_ITEM_STEP = 1_000_000L
@@ -713,8 +718,9 @@ private fun FeedArticleRow(
                     Spacer(Modifier.width(12.dp))
                     FeedImage(
                         url = item.imageUrl,
+                        tile = ThumbnailSize,
                         modifier = Modifier
-                            .size(74.dp)
+                            .size(ThumbnailSize)
                             .clip(RoundedCornerShape(14.dp)),
                     )
                 }
@@ -724,10 +730,16 @@ private fun FeedArticleRow(
 }
 
 @Composable
-private fun FeedImage(url: String?, modifier: Modifier) {
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(RemoteImages.cached(url)) }
+private fun FeedImage(
+    url: String?,
+    modifier: Modifier,
+    /** Its size when it is a small square; a wide picture leaves this out. */
+    tile: Dp = 0.dp,
+) {
+    val tilePx = with(LocalDensity.current) { tile.roundToPx() }
+    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(RemoteImages.cached(url, tilePx)) }
     LaunchedEffect(url) {
-        if (bitmap == null) bitmap = RemoteImages.load(url)
+        if (bitmap == null) bitmap = RemoteImages.load(url, tilePx)
     }
     // The space is held from the start and the picture fades into it, so text beside or under a
     // picture never jumps when it arrives. A picture already in memory shows at once.

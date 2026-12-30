@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The app drawer opens more smoothly: it is ready before you swipe up instead of being put together
+  as you do.
+- App icons are there sooner after Vela starts. They are kept on the phone instead of being drawn
+  again each time; those of Private Space apps are not kept.
+- Notification dots, the lock and swipe-down gestures and the Coming up card do much less work in the
+  background.
+- Background feed updates wait while the battery is low. Opening the feed still fetches it.
+- Small pictures in the feed take far less memory.
+
 ## 0.3.10
 
 - Widgets no longer stop updating until Vela is restarted. Android stops sending updates to a home app

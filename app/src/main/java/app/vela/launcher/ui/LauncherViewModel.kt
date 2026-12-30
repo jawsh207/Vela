@@ -63,6 +63,8 @@ import app.vela.launcher.util.TextFiles
 import app.vela.launcher.util.startShortcut
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -168,14 +170,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val appWatcher: AutoCloseable
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /** Whether any of the feed is on screen, where the Coming up card is. */
+    private var feedShown = false
+    private var agendaLoad: Job? = null
+
     // Coming up follows calendar edits and alarm changes as they happen, as in Loom.
     private val calendarObserver = object : ContentObserver(mainHandler) {
-        override fun onChange(selfChange: Boolean, uri: Uri?) = reloadAgenda()
+        override fun onChange(selfChange: Boolean, uri: Uri?) = agendaChanged()
     }
     private val changeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> reloadAgenda()
+                AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> agendaChanged()
                 // A work profile paused or resumed, Private Space locked or unlocked.
                 else -> reloadApps(newPackage = null)
             }
@@ -606,21 +612,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // ---- feed --------------------------------------------------------------------------------
 
-    /** The feed panel opened: fetch if it's due, and bring Coming up up to date. */
+    /** The feed panel opened: fetch if it's due. */
     fun onFeedOpened() {
-        viewModelScope.launch {
+        viewModelScope.launch { graph.refreshFeed(force = false) }
+    }
+
+    /**
+     * The feed came into view, from the first bit of it, or went out of view. Coming up is brought up
+     * to date as it comes in; while it can't be seen, changes to the calendar are left alone.
+     */
+    fun onFeedShown(shown: Boolean) {
+        feedShown = shown
+        if (shown) {
             _hasCalendar.value = graph.agenda.hasCalendarPermission()
-            _agenda.value = graph.agenda.load()
-            graph.refreshFeed(force = false)
+            reloadAgenda()
+        } else {
+            agendaLoad?.cancel()
         }
     }
 
     /** Pull to refresh, or the refresh button. */
     fun refreshFeed() {
-        viewModelScope.launch {
-            _agenda.value = graph.agenda.load()
-            graph.refreshFeed(force = true)
-        }
+        reloadAgenda()
+        viewModelScope.launch { graph.refreshFeed(force = true) }
     }
 
     fun onCalendarPermission(granted: Boolean) {
@@ -628,8 +642,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (granted) reloadAgenda()
     }
 
-    private fun reloadAgenda() {
-        viewModelScope.launch { _agenda.value = graph.agenda.load() }
+    /** The calendar or the next alarm changed. A sync reports dozens of changes, so this waits for a pause. */
+    private fun agendaChanged() {
+        if (feedShown) reloadAgenda(afterMillis = AGENDA_SETTLE_MILLIS)
+    }
+
+    private fun reloadAgenda(afterMillis: Long = 0) {
+        agendaLoad?.cancel()
+        agendaLoad = viewModelScope.launch {
+            delay(afterMillis)
+            _agenda.value = graph.agenda.load()
+        }
     }
 
     fun setStarred(item: FeedItem, starred: Boolean) {
@@ -764,4 +787,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         near: Pair<Int, Int>?,
     ): String? = prefs.placeHomeWidget(appWidgetId, page, cols, rows, provider, near)
 
+    private companion object {
+        /** How long the calendar has to be quiet before Coming up is read again. */
+        const val AGENDA_SETTLE_MILLIS = 500L
+    }
 }
