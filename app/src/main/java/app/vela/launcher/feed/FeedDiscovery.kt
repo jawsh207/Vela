@@ -55,6 +55,7 @@ object FeedDiscovery {
         val connection = Http.open(url) {
             connectTimeout = 10_000
             readTimeout = 10_000
+            useCaches = false
             setRequestProperty("User-Agent", Http.USER_AGENT)
             setRequestProperty(
                 "Accept",

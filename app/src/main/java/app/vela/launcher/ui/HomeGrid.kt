@@ -9,6 +9,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -102,7 +104,8 @@ fun HomeGrid(
     editable: Boolean,
     showLabels: Boolean,
     showDots: Boolean,
-    dots: Set<String>,
+    /** The apps with a notification. A function, so that only a dot that changes is drawn again. */
+    dots: () -> Set<String>,
     onLaunch: (AppEntry) -> Unit,
     onOpenFolder: (HomeItem) -> Unit,
     onDropItem: (String, Int, Int) -> Unit,
@@ -482,6 +485,18 @@ fun HomeGrid(
                         carry.moved(delta, cornerNow = corner, fingerNow = corner + position)
                         carry.finger?.let { finger -> dropBar?.track(finger) }
                     }
+                    // What a screen reader calls a tile that shows no name.
+                    val unavailable = stringResource(R.string.unavailable_app)
+                    val name = if (showLabels) {
+                        null
+                    } else {
+                        when (item.kind) {
+                            HomeItemKind.APP -> item.appKey?.let(appsByKey::get)?.label ?: unavailable
+                            HomeItemKind.FOLDER -> item.folder?.name
+                            HomeItemKind.SHORTCUT -> item.shortcut?.label
+                            HomeItemKind.WIDGET -> null
+                        }
+                    }
                     val moveModifier = when {
                         // A widget takes its own touches; only the long press belongs to the grid.
                         item.kind == HomeItemKind.WIDGET && editable -> Modifier.widgetGestures(
@@ -492,7 +507,7 @@ fun HomeGrid(
                             onDragEnd = { finishDrag(item) },
                         )
                         item.kind == HomeItemKind.WIDGET -> Modifier
-                        !editable -> Modifier.combinedClickable(
+                        !editable -> Modifier.semantics { name?.let { contentDescription = it } }.combinedClickable(
                             onClick = onTap,
                             onLongClick = { longPressItem(item) },
                         )
@@ -503,6 +518,7 @@ fun HomeGrid(
                             onDragStart = startDrag,
                             onDrag = { position, delta -> moveBy(position, delta) },
                             onDragEnd = { finishDrag(item) },
+                            name = name,
                         )
                     }
 
@@ -567,7 +583,8 @@ private fun HomeCell(
     gestureModifier: Modifier,
     showLabels: Boolean,
     showDots: Boolean,
-    dots: Set<String>,
+    /** The apps with a notification. A function, so that only a dot that changes is drawn again. */
+    dots: () -> Set<String>,
     onOpenFolder: (HomeItem) -> Unit,
     widget: @Composable (HomeItem) -> Unit,
     shortcutIcon: (HomeItem) -> ImageBitmap?,
@@ -635,13 +652,7 @@ private fun HomeCell(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                         )
                     }
-                    if (showDots && app != null && app.tabKey in dots) {
-                        NotificationDot(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 2.dp, y = (-2).dp),
-                        )
-                    }
+                    if (showDots && app != null) DotFor(listOf(app), dots, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp))
                 }
                 if (showLabels) HomeLabel(app?.label ?: stringResource(R.string.unavailable_app))
             }
@@ -661,13 +672,7 @@ private fun HomeCell(
                     // Like Loom's cover folder: the tile is just the cover app's icon, nothing else.
                     Box {
                         AppIcon(first, Modifier.size(iconSize))
-                        if (showDots && apps.any { it.tabKey in dots }) {
-                            NotificationDot(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = (-2).dp),
-                            )
-                        }
+                        if (showDots) DotFor(apps, dots, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp))
                     }
                     if (showLabels) {
                         HomeLabel(
@@ -684,19 +689,20 @@ private fun HomeCell(
                 ) {
                     Box {
                         FolderTile(apps, iconSize)
-                        if (showDots && apps.any { it.tabKey in dots }) {
-                            NotificationDot(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = (-2).dp),
-                            )
-                        }
+                        if (showDots) DotFor(apps, dots, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp))
                     }
                     if (showLabels) HomeLabel(folder?.name ?: stringResource(R.string.folder))
                 }
             }
         }
     }
+}
+
+/** The dot on an icon that stands for [apps], while one of them has a notification. */
+@Composable
+internal fun DotFor(apps: List<AppEntry>, dots: () -> Set<String>, modifier: Modifier) {
+    val notified = dots()
+    if (apps.any { it.tabKey in notified }) NotificationDot(modifier)
 }
 
 /** A folder's tile: a small grid of the first apps inside it. */

@@ -76,4 +76,15 @@ class SavedLayoutTest {
         assertEquals(listOf(0, 0), layout.homeItems.map { it.page })
         assertEquals(listOf(1), layout.pageIds)
     }
+
+    @Test
+    fun aBackupsFeedMarksAndStories() {
+        val raw = """{"version":2,"starred":["s"],"read":["r"],"starredStories":[{"id":"s","sourceId":"f","sourceName":"F","title":"T"}]}"""
+        val (marks, stories) = Prefs.backedUpFeed(raw)!!
+        assertEquals(FeedMarkSets(starred = setOf("s"), read = setOf("r")), marks)
+        assertEquals(listOf("T"), stories.map { it.title })
+        assertTrue("an older backup", Prefs.backedUpFeed("""{"version":2,"starred":["s"]}""")!!.second.isEmpty())
+        assertEquals(null, Prefs.backedUpFeed("""{"version":99}"""))
+        assertEquals(null, Prefs.backedUpFeed("not a backup"))
+    }
 }

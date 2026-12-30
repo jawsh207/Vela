@@ -9,6 +9,7 @@
  */
 package app.vela.launcher.ui
 
+import kotlinx.coroutines.flow.drop
 import android.app.AlarmManager
 import android.app.Application
 import android.appwidget.AppWidgetManager
@@ -275,16 +276,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
         }
 
-        // Show the saved articles at once, then fetch when the feed is on and has sources.
+        // The saved stories, once the feed is on: without it nobody sees them.
         viewModelScope.launch {
-            val first = settings.first { it.loaded }
+            val on = settings.first { it.loaded && it.feedEnabled }
             graph.moveLegacyFeedMarks()
-            graph.feedStore.loadCached(first.feedKeepDays, graph.feedMarks.current().starred)
-            combine(settings, layout) { s, l -> Triple(s.feedEnabled, l.feeds, s.feedKeepDays) }
+            graph.feedStore.loadCached(on.feedKeepDays, graph.feedMarks.current().starred)
+        }
+
+        // Fetched here only after a change: a feed added or removed, or the feed switched on. As Vela
+        // starts nothing is, since the person chose when news is fetched: on the schedule, which may
+        // wait for Wi-Fi, and as the feed opens.
+        viewModelScope.launch {
+            combine(settings.filter { it.loaded }, layout.filter { it.loaded }) { s, l ->
+                Triple(s.feedEnabled, l.feeds, s.feedKeepDays)
+            }
                 .distinctUntilChanged()
-                .collect { (enabled, feeds, _) ->
-                    if (enabled && feeds.isNotEmpty()) graph.refreshFeed(force = false)
-                }
+                .drop(1)
+                .collect { (enabled, _, _) -> if (enabled) graph.refreshFeed(force = false) }
         }
     }
 
@@ -731,7 +739,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
-            val payload = prefs.exportSnapshot(graph.feedMarks.current())
+            val marks = graph.feedMarks.current()
+            val payload = prefs.exportSnapshot(marks, graph.feedStore.stories(marks.starred))
             val saved = BackupArchive.write(context, uri, payload)
             say(if (saved.isSuccess) R.string.msg_backup_saved else R.string.msg_backup_failed)
         }
@@ -749,12 +758,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 keys = installedApps.value.map { it.key }.toSet(),
                 shutProfiles = _profiles.value.filter { it.paused }.mapNotNull { it.serial }.toSet(),
             )
-            val marks = raw?.let { prefs.importSnapshot(it, installed) }
-            if (marks == null) {
+            val feed = raw?.let(Prefs::backedUpFeed)
+            if (raw == null || feed == null) {
                 say(R.string.msg_backup_not_vela)
                 return@launch
             }
-            graph.feedMarks.replace(marks)
+            // Before the feeds: they are fetched as soon as they are there, and what isn't starred by
+            // then and belongs to none of them goes.
+            graph.feedMarks.replace(feed.first)
+            graph.feedStore.restore(feed.second)
+            prefs.importSnapshot(raw, installed)
             releaseWidgets(
                 before.homeItems.map { it.appWidgetId }.filter { it > 0 } +
                     listOf(before.feedWidgetId).filter { it > 0 },

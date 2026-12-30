@@ -22,7 +22,7 @@ object BackupArchive {
 
     suspend fun write(context: Context, uri: Uri, payload: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val stream = context.contentResolver.openOutputStream(uri)
+            val stream = context.contentResolver.openForWriting(uri)
                 ?: error("Could not open the chosen file")
             ZipOutputStream(BufferedOutputStream(stream)).use { zip ->
                 zip.putNextEntry(ZipEntry(ENTRY))

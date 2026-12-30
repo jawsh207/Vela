@@ -68,6 +68,7 @@ fun FeedSourcesScreen(
     var adding by remember { mutableStateOf(false) }
     var folderTarget by remember { mutableStateOf<FeedSource?>(null) }
     var renaming by remember { mutableStateOf<FeedSource?>(null) }
+    var removing by remember { mutableStateOf<FeedSource?>(null) }
 
     val exportOpml = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/x-opml"),
@@ -137,7 +138,7 @@ fun FeedSourcesScreen(
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    IconButton(onClick = { onRemove(feed) }) {
+                                    IconButton(onClick = { removing = feed }) {
                                         Icon(
                                             Icons.Rounded.Delete,
                                             contentDescription = stringResource(R.string.sources_remove, feed.name),
@@ -203,6 +204,16 @@ fun FeedSourcesScreen(
                 adding = false
                 onAdd(name, url, folder)
             },
+        )
+    }
+
+    removing?.let { feed ->
+        ConfirmDialog(
+            title = stringResource(R.string.sources_remove_ask),
+            body = stringResource(R.string.sources_remove_ask_body, feed.name),
+            confirmLabel = stringResource(R.string.remove),
+            onConfirm = { onRemove(feed) },
+            onDismiss = { removing = null },
         )
     }
 

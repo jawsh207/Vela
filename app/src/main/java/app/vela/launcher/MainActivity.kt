@@ -5,6 +5,7 @@
  */
 package app.vela.launcher
 
+import android.net.http.HttpResponseCache
 import app.vela.launcher.ui.IconShapes
 import android.app.WallpaperColors
 import android.app.WallpaperManager
@@ -73,6 +74,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         runCatching { wallpaper.removeOnColorsChangedListener(colorsListener) }
+        // The list of kept pictures is written down only now and then, unless it is asked for.
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { HttpResponseCache.getInstalled()?.flush() } }
         super.onStop()
     }
 
