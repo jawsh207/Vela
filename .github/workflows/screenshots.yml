@@ -41,6 +41,9 @@ jobs:
           yes | "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
           ./gradlew --no-daemon :app:assembleDebug
           cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/vela.apk"
+          git fetch -q --depth=1 origin audit-fixes && git checkout -q FETCH_HEAD -- app
+          ./gradlew --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/before.apk"
 
       - name: Enable KVM
         run: |

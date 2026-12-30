@@ -69,12 +69,14 @@ def tabs():
         print("  step",i+1,row())
     pic("tabs-2")
 def dialog():
-    for i in range(9): sh("input swipe 200 1300 900 1300 200"); time.sleep(1)
-    sh("wm size 1080x1500"); time.sleep(5); drawer(); long(find("^calendar$")); print("  menu",[n["text"] for n in nodes() if n["text"]][:14])
-    m=find("your tabs|tabs"); tap(m,2); f=lambda:[n["text"] for n in nodes() if re.match("^(tools|banking|games|travel|reading|photos|music|cooking|done)$",n["text"],re.I)]
-    print("  first",f()); pic("dialog-0"); sh("input swipe 540 900 540 500 300"); time.sleep(2); print("  scrolled",f()); pic("dialog-1")
-    sh("wm size reset"); time.sleep(5); home()
-def items(): home(); return [(n["content-desc"] or n["text"]) for n in nodes() if n["long-clickable"]=="true"]
+    try:
+        sh("wm size 1080x1400"); time.sleep(6); home(); sh("input swipe 540 1000 540 200 250"); time.sleep(4)
+        for i in range(9): sh("input swipe 200 900 900 900 200"); time.sleep(1)
+        long(find("^clock$|^messaging$|^phone$|^gallery$")); print("  menu",[n["text"] for n in nodes() if n["text"]][:14])
+        tap(find("your tabs|^tabs$|drawer tabs"),2); f=lambda:[n["text"] for n in nodes() if re.match("^(tools|banking|games|travel|reading|photos|music|cooking|done)$",n["text"],re.I)]
+        print("  first",f()); pic("dialog-0"); sh("input swipe 540 850 540 450 300"); time.sleep(2); print("  scrolled",f()); pic("dialog-1")
+    finally: sh("wm size reset"); time.sleep(6); home()
+def items(): home(); return sorted((n["content-desc"] or n["text"]) for n in nodes() if (n["content-desc"] or n["text"]) and n["b"][3]>200 and "system" not in n["package"])
 def work_add(tag):
     print(sh("pm create-user --profileOf 0 --managed Work").strip()); u=re.findall(r"UserInfo\{(\d+):Work",sh("pm list users"))[-1]; print("  user",u,sh(f"am start-user -w {u}").strip()); time.sleep(8)
     print("  apps",sh(f"cmd package query-activities --user {u} --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ").split()[:8])
@@ -82,7 +84,7 @@ def work_add(tag):
     for i in range(9): sh("input swipe 200 1300 900 1300 200"); time.sleep(.8)
     c=[]
     for _ in range(3):
-        ns=nodes(); print("  drawer",[n["content-desc"] or n["text"] for n in ns if n["long-clickable"]=="true"]); w=[n for n in ns if re.search("work",n["content-desc"]+n["text"],re.I) and n["long-clickable"]=="true"]
+        ns=nodes(); print("  drawer",[n["content-desc"] or n["text"] for n in ns if n["content-desc"] or n["text"]]); w=[n for n in ns if re.search("work",n["content-desc"]+n["text"],re.I) and n["long-clickable"]=="true"]
         if w: break
         sh("input swipe 540 1700 540 900 400"); time.sleep(2)
     if not w:
@@ -104,13 +106,19 @@ def abandoned():
     tap(w[-1],5); print("  setup open",top()); print("  left over\n"+ids())
     sh(f"run-as {P} kill -9 {pid()}"); time.sleep(1); print(sh(f"run-as {P} rm shared_prefs/pending_widget.xml; run-as {P} ls shared_prefs")); sh(f"run-as {P} kill -9 $(pidof {P})"); sh("am force-stop com.android.gallery3d"); time.sleep(1); home(); time.sleep(20); print("  20 s after the next start\n"+ids()); print("  home",items()); pic("abandoned")
 def edits():
-    sh(f"am start -n {P}/.SetDefaultHomeActivity"); time.sleep(3); n=None
-    for _ in range(5):
-        n=find("^app names")
-        if n and n["b"][3]<2300: break
-        sh("input swipe 540 1700 540 1000 400"); time.sleep(1.5)
-    x,y=mid(n); st=lambda:[m["checked"] for m in nodes() if m["checkable"]=="true"]
-    print("  switches",st()); sh("; ".join([f"input tap {x} {y}"]*9)); time.sleep(2); print("  after 9 quick taps",st()); sh("; ".join([f"input tap {x} {y}"]*9)); time.sleep(2); print("  after 9 more",st()); home()
+    for apk in ("before","vela"):
+        print(" ",apk,adb("install","-r","-g",f"{os.environ['RUNNER_TEMP']}/{apk}.apk").strip()); time.sleep(5); home(4)
+        sh(f"am start -n {P}/.SetDefaultHomeActivity"); time.sleep(3); n=None
+        for _ in range(5):
+            n=find("^app names")
+            if n and n["b"][3]<2300: break
+            sh("input swipe 540 1700 540 1000 400"); time.sleep(1.5)
+        x,y=mid(n); st=lambda:[m["checked"] for m in nodes() if m["checkable"]=="true"]
+        print("  start",st())
+        for i in range(4): sh(f"input tap {x} {y}"); time.sleep(1.5); print("   slow tap",st())
+        for i in range(4):
+            t=time.time(); sh("; ".join([f"input tap {x} {y}"]*5)); d=time.time()-t; time.sleep(2); print("   5 taps in %.1f s"%d,st())
+        home()
 def listen():
     feed_open(); n=None
     for _ in range(6):
@@ -124,5 +132,5 @@ def midnight():
     print(sh(f"date {d}2358{y}.45")); time.sleep(2); feed_open(); H=lambda:[n["text"] for n in nodes() if re.search("today|yesterday|tomorrow|day,",n["text"],re.I)]
     sh("input swipe 540 1700 540 1300 300"); time.sleep(1); print(sh("date").strip(),"headings",H()); pic("mid-0"); time.sleep(75); print(sh("date").strip(),"headings",H()); pic("mid-1")
 srv=http.server.ThreadingHTTPServer(("",8000),functools.partial(H,directory=O+"/feed")); threading.Thread(target=srv.serve_forever,daemon=True).start()
-for f in (calendar,listen,errors,edits,tabs,dialog,work,work_away,abandoned,midnight): step(f)
+for f in (edits,tabs,dialog,work,work_away,abandoned): step(f)
 print("######## crashes"); print("\n".join(adb("logcat","-d","-b","crash").splitlines()[-60:]))
