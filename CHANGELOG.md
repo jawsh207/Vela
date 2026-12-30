@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.11
+
 - The app drawer opens more smoothly: it is ready before you swipe up instead of being put together
   as you do.
 - App icons are there sooner after Vela starts. They are kept on the phone instead of being drawn
@@ -37,6 +39,7 @@
 - A feed left open past midnight no longer calls yesterday's stories *Today*.
 - Feeds that didn't load are named, with what went wrong.
 - The row of drawer tabs follows as you swipe between tabs.
+- Stories whose website gives no real date can no longer stop the feed.
 
 ## 0.3.10
 
