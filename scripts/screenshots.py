@@ -317,7 +317,7 @@ def dark():
 
 
 def main():
-    for part in (home_screen, drawer, settings, feed, dark):
+    for part in (home_screen,):
         log(f"== {part.__name__}")
         try:
             part()

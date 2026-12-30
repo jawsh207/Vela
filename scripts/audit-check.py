@@ -77,25 +77,23 @@ def dialog():
         print("  first",f()); pic("dialog-0"); sh("input swipe 540 850 540 450 300"); time.sleep(2); print("  scrolled",f()); pic("dialog-1")
     finally: sh("wm size reset"); time.sleep(6); home()
 def items(): home(); return sorted((n["content-desc"] or n["text"]) for n in nodes() if (n["content-desc"] or n["text"]) and n["b"][3]>200 and "system" not in n["package"])
+def layout(): return sh(f"run-as {P} cat files/datastore/vela.preferences_pb | strings | grep -oE '[a-z0-9.]+/[A-Za-z0-9.]+@[0-9]+' | sort | uniq -c").split("\n")
 def work_add(tag):
-    print(sh("pm create-user --profileOf 0 --managed Work").strip()); u=re.findall(r"UserInfo\{(\d+):Work",sh("pm list users"))[-1]; print("  user",u,sh(f"am start-user -w {u}").strip()); time.sleep(8)
-    print("  apps",sh(f"cmd package query-activities --user {u} --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ").split()[:8])
-    drawer(); 
-    for i in range(9): sh("input swipe 200 1300 900 1300 200"); time.sleep(.8)
-    c=[]
-    for _ in range(3):
-        ns=nodes(); print("  drawer",[n["content-desc"] or n["text"] for n in ns if n["content-desc"] or n["text"]]); w=[n for n in ns if re.search("work",n["content-desc"]+n["text"],re.I) and n["long-clickable"]=="true"]
-        if w: break
-        sh("input swipe 540 1700 540 900 400"); time.sleep(2)
-    if not w:
-        dup=[n for n in ns if n["long-clickable"]=="true" and [m["text"]+m["content-desc"] for m in ns if m["long-clickable"]=="true"].count(n["text"]+n["content-desc"])>1]; w=dup[1:2]
-    pic("work-drawer-"+tag); long(w[0]); print("  menu",[n["text"] for n in nodes() if n["text"]][:14]); tap(find("home screen|add to home"),3); return u
+    print(sh("pm create-user --profileOf 0 --managed Work").strip()); u=re.findall(r"UserInfo\{(\d+):Work",sh("pm list users"))[-1]; print("  user",u,sh(f"am start-user -w {u}").strip()); time.sleep(10)
+    for app,x,y in (("Phone",540,900),("Gallery",760,900)):
+        drawer(); ns=nodes(); same=[n for n in ns if n["text"]==app]; b=[n for n in ns if n["content-desc"]=="Work app"]
+        t=min(same,key=lambda n:min(abs(mid(n)[0]-mid(m)[0])+abs(mid(n)[1]-mid(m)[1]) for m in b)); pic("work-drawer-"+tag)
+        X,Y=mid(t); print("  dragging",app,t["b"],"of",[n["b"] for n in same]); sh(f"input draganddrop {X} {t['b'][1]-60} {x} {y} 1500"); time.sleep(4); home()
+    print("  saved for work",layout()); return u
 def work():
-    before=items(); print("  before",before); u=work_add("a"); print("  with work app",items()); pic("work-1")
-    print(sh(f"pm remove-user {u}").strip()); time.sleep(8); print("  after removal",items(),"same as before:",items()==before); pic("work-2")
+    before=items(); print("  before",before); u=work_add("a"); print("  with work apps",items()); pic("work-1")
+    print(sh(f"pm remove-user {u}").strip()); time.sleep(10); print("  after removal",items(),"same as before:",items()==before); print("  saved for work",layout()); pic("work-2")
 def work_away():
-    before=items(); u=work_add("b"); print("  with work app",items()); sh("am start -a android.settings.SETTINGS"); time.sleep(3); sh(f"cmd role remove-role-holder --user 0 android.app.role.HOME {P}"); sh(f"am force-stop {P}"); time.sleep(2); print("  running",repr(pid()))
-    print(sh(f"pm remove-user {u}").strip()); time.sleep(6); print("  running",repr(pid())); sh(f"cmd role add-role-holder --user 0 android.app.role.HOME {P} 0"); time.sleep(3); home(5); print("  after",items(),"same as before:",items()==before)
+    before=items(); u=work_add("b"); print("  with work apps",items()); sh("cmd package disable-user nothing"); L=sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME").strip()
+    sh(f"cmd role remove-role-holder --user 0 android.app.role.HOME {P}"); sh("am start -a android.settings.SETTINGS"); time.sleep(3); sh(f"am force-stop {P}"); time.sleep(2); print("  running",repr(pid()))
+    print(sh(f"pm remove-user {u}").strip()); time.sleep(6); print("  running",repr(pid()),"saved",layout()); sh(f"cmd role add-role-holder --user 0 android.app.role.HOME {P} 0"); time.sleep(3); home(6); print("  after",items(),"same as before:",items()==before); print("  saved for work",layout()); pic("work-3")
+def work_paused():
+    u=work_add("c"); sh(f"am stop-user -w {u}"); sh(f"run-as {P} kill -9 {pid()}"); time.sleep(3); home(6); print("  while the profile is stopped",layout()); print("  Vela alive",repr(pid())); pic("work-4")
 def ids(): return sh("dumpsys appwidget | sed -n '/^Widgets/,/^Hosts/p' | grep -E 'id=|provider=' | tr -s ' ' | head -20")
 def abandoned():
     print("  at first\n"+ids()); home(); sh("input swipe 540 1700 540 1700 1000"); time.sleep(2); tap(find("^add a widget$"),5); w=None
@@ -132,5 +130,5 @@ def midnight():
     print(sh(f"date {d}2358{y}.45")); time.sleep(2); feed_open(); H=lambda:[n["text"] for n in nodes() if re.search("today|yesterday|tomorrow|day,",n["text"],re.I)]
     sh("input swipe 540 1700 540 1300 300"); time.sleep(1); print(sh("date").strip(),"headings",H()); pic("mid-0"); time.sleep(75); print(sh("date").strip(),"headings",H()); pic("mid-1")
 srv=http.server.ThreadingHTTPServer(("",8000),functools.partial(H,directory=O+"/feed")); threading.Thread(target=srv.serve_forever,daemon=True).start()
-for f in (edits,tabs,dialog,work,work_away,abandoned): step(f)
+for f in (work,work_away,work_paused): step(f)
 print("######## crashes"); print("\n".join(adb("logcat","-d","-b","crash").splitlines()[-60:]))
