@@ -1,0 +1,33 @@
+######## work
+  before ['5:41', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Digital clock', 'Folder', 'Gallery', 'Messaging', 'Phone', 'Search', 'Settings', 'Wed, Dec 30']
+Success: created user id 10
+  user 10 Success: user started
+  dragging Phone [894, 1272, 988, 1314] of [[694, 1272, 788, 1314], [894, 1272, 988, 1314]]
+  dragging Gallery [86, 1272, 195, 1314] of [[886, 1006, 995, 1048], [86, 1272, 195, 1314]]
+  saved for work ['']
+  with work apps ['5:42', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Digital clock', 'Folder', 'Gallery', 'Gallery', 'Messaging', 'Phone', 'Phone', 'Search', 'Settings', 'Wed, Dec 30', 'Work app', 'Work app']
+Success: removed user
+  after removal ['5:42', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Digital clock', 'Folder', 'Gallery', 'Messaging', 'Phone', 'Search', 'Settings', 'Wed, Dec 30'] same as before: False
+  saved for work ['']
+######## work_away
+Success: created user id 11
+  user 11 Success: user started
+  dragging Phone [894, 1272, 988, 1314] of [[694, 1272, 788, 1314], [894, 1272, 988, 1314]]
+  dragging Gallery [86, 1272, 195, 1314] of [[886, 1006, 995, 1048], [86, 1272, 195, 1314]]
+  saved for work ['']
+  with work apps ['5:43', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Digital clock', 'Folder', 'Gallery', 'Gallery', 'Messaging', 'Phone', 'Phone', 'Search', 'Settings', 'Wed, Dec 30', 'Work app', 'Work app']
+  running ''
+Success: removed user
+  running '' saved ['']
+  after ['5:44', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Digital clock', 'Folder', 'Gallery', 'Messaging', 'Phone', 'Search', 'Settings', 'Wed, Dec 30'] same as before: False
+  saved for work ['']
+######## work_paused
+Success: created user id 12
+  user 12 Success: user started
+  dragging Phone [894, 1272, 988, 1314] of [[694, 1272, 788, 1314], [894, 1272, 988, 1314]]
+  dragging Gallery [86, 1272, 195, 1314] of [[886, 1006, 995, 1048], [86, 1272, 195, 1314]]
+  saved for work ['']
+  while the profile is stopped ['']
+  Vela alive '5972'
+######## crashes
+
