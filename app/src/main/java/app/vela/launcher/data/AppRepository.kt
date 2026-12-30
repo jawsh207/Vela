@@ -45,7 +45,7 @@ class AppRepository(private val context: Context) {
     // Drawn icons by app key. Package callbacks (main thread) drop entries while a load (IO
     // thread) fills them, hence a concurrent map; a holder lets "no icon" be remembered too.
     private val iconCache = ConcurrentHashMap<String, DrawnIcon>()
-    private var cacheShape: String? = null
+    private var cacheLook: String? = null
     private val iconFiles = IconFiles(File(context.cacheDir, "icons"))
     private val saving = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
@@ -56,22 +56,21 @@ class AppRepository(private val context: Context) {
     suspend fun load(): List<AppEntry> = loading.withLock { loadLocked() }
 
     private suspend fun loadLocked(): List<AppEntry> = withContext(Dispatchers.IO) {
-        // Icons are kept across reloads; only a new shape redraws them all. An installed or
-        // updated app's own icons were already dropped by [watchChanges].
-        val shapeKey = IconShapes.current.value.pathData
-        if (shapeKey != cacheShape) {
-            iconCache.clear()
-            cacheShape = shapeKey
-        }
         val launcher = launcherApps ?: return@withContext emptyList()
         val density = context.resources.displayMetrics.densityDpi
         // Big enough for the largest home icon on this screen, so icons stay sharp.
         val iconPx = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
         val me = Process.myUserHandle()
-        // The shape picked in Wallpaper & style; the cache is cleared when it changes.
+        // The shape picked in Wallpaper & style.
         val shape = IconShapes.currentPath()
         val out = ArrayList<AppEntry>(128)
-        val look = iconLook(iconPx, density, shapeKey)
+        // Icons are kept across reloads until they are to look different: a new shape, dark mode. An
+        // installed or updated app's own icons were already dropped by [watchChanges].
+        val look = iconLook(iconPx, density, IconShapes.current.value.pathData)
+        if (look != cacheLook) {
+            iconCache.clear()
+            cacheLook = look
+        }
         // Icons drawn just now, to be saved under these names, and the names of all in use.
         val drawn = HashMap<String, ImageBitmap>()
         val inUse = HashSet<String>()
