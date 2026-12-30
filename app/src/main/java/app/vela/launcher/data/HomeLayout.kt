@@ -529,6 +529,66 @@ fun dockWithoutPackage(slots: List<DockSlot>, packageName: String, serial: Long?
         }
     }
 
+/** The profile an app key belongs to, by its serial number; null for the phone's own user. */
+private fun profileOf(appKey: String): Long? = appKey.substringAfter('@', "").toLongOrNull()
+
+/** The serial numbers of the profiles, other than the phone's own user, with something on the desktop or in the dock. */
+fun profilesUsed(items: List<HomeItem>, slots: List<DockSlot>): Set<Long> {
+    val apps = items.flatMap(::itemAppKeys) + dockAppKeys(slots)
+    return (apps.map(::profileOf) + items.map { it.shortcut?.profileSerial }).filterNotNull().toSet()
+}
+
+/**
+ * The desktop without what belonged to the profiles with these [serials], once they were removed from
+ * the phone: their apps, also in folders, and their pinned shortcuts. A folder left empty goes too.
+ * Never for a profile that is only paused or locked, whose apps come back.
+ */
+fun withoutProfiles(items: List<HomeItem>, serials: Set<Long>): List<HomeItem> =
+    items.mapNotNull { item ->
+        val folder = item.folder
+        when {
+            item.appKey?.let(::profileOf) in serials -> null
+            item.shortcut?.profileSerial in serials -> null
+            folder != null -> {
+                val remaining = folder.appKeys.filterNot { profileOf(it) in serials }
+                when {
+                    remaining.size == folder.appKeys.size -> item
+                    remaining.isEmpty() -> null
+                    else -> item.copy(folder = folder.copy(appKeys = remaining))
+                }
+            }
+            else -> item
+        }
+    }
+
+/** The dock without what belonged to removed profiles, by the same rules as [withoutProfiles]. */
+fun dockWithoutProfiles(slots: List<DockSlot>, serials: Set<Long>): List<DockSlot> =
+    slots.mapNotNull { slot ->
+        val folder = slot.folder
+        when {
+            slot.appKey?.let(::profileOf) in serials -> null
+            folder != null -> {
+                val remaining = folder.appKeys.filterNot { profileOf(it) in serials }
+                when {
+                    remaining.size == folder.appKeys.size -> slot
+                    remaining.isEmpty() -> null
+                    else -> slot.copy(folder = folder.copy(appKeys = remaining))
+                }
+            }
+            else -> slot
+        }
+    }
+
+/**
+ * Which of the widget numbers [ids] that Android keeps for Vela are used nowhere: not on the desktop,
+ * not in the feed, and not [waiting] to be placed. They are left when Vela is stopped while a widget
+ * is being added, and their apps would go on updating them.
+ */
+fun abandonedWidgets(ids: Collection<Int>, items: List<HomeItem>, feedWidgetId: Int, waiting: Set<Int>): List<Int> {
+    val used = items.mapTo(HashSet()) { it.appWidgetId }
+    return ids.filter { it !in used && it != feedWidgetId && it !in waiting }
+}
+
 /**
  * What is known of the apps on this phone while a backup is restored: the [keys] of those that can be
  * seen, and the serial numbers of [shutProfiles], whose apps may be hidden right now (Private Space

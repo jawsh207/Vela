@@ -28,6 +28,15 @@
 - A widget isn't lost when Android restarts Vela while the widget's setup screen is open.
 - A widget is added after you answer yes to Android's question whether Vela may show it. Vela took that
   answer for a no.
+- A widget left over from being added when Vela was stopped no longer goes on being updated unseen.
+- *Coming up* follows calendar changes from the moment calendar access is given, not only after Vela
+  restarts.
+- Long lists in small windows, such as your tabs and the pages to move to, scroll.
+- When a work profile is removed, its icons go from the home screen and the dock.
+- Listening to an article pauses music, and pauses for calls.
+- A feed left open past midnight no longer calls yesterday's stories *Today*.
+- Feeds that didn't load are named, with what went wrong.
+- The row of drawer tabs follows as you swipe between tabs.
 
 ## 0.3.10
 

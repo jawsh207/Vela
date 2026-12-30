@@ -156,6 +156,19 @@ class AppRepository(private val context: Context) {
     fun serialFor(user: UserHandle): Long? = describe(user, Process.myUserHandle()).serial
 
     /**
+     * Which of these profile [serials] stand for a profile that was removed from the phone. One that is
+     * paused or locked still exists, and so does Private Space while Vela may not see it.
+     */
+    fun goneProfiles(serials: Set<Long>): Set<Long> {
+        val manager = userManager ?: return emptySet()
+        val present = profiles().mapNotNull { it.serial }.toSet()
+        return serials.filterTo(HashSet()) { serial ->
+            // When Android can't say, nothing is taken for gone.
+            serial !in present && runCatching { manager.getUserForSerialNumber(serial) == null }.getOrDefault(false)
+        }
+    }
+
+    /**
      * A pinned shortcut's current icon, asked of the app that published it. Null when the app no
      * longer offers that shortcut or its profile is locked.
      */

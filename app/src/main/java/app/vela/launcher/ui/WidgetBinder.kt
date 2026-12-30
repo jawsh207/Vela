@@ -5,7 +5,8 @@
  * widget host, permission to bind that id to the provider (asked once per provider, on a system
  * screen), and, for widgets that have one, the widget's own setup screen. This walks a widget
  * through those steps and then puts it in the feed, on the desktop, or into a placeholder a
- * restored backup left. Ids that end up unused are handed back to the host.
+ * restored backup left. Ids that end up unused are handed back to the host, also those a stopped Vela
+ * left behind.
  */
 package app.vela.launcher.ui
 
@@ -34,9 +35,11 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import app.vela.launcher.Graph
 import app.vela.launcher.R
 import app.vela.launcher.data.GridConfig
+import app.vela.launcher.data.abandonedWidgets
 import app.vela.launcher.data.cellsFor
 import app.vela.launcher.data.widgetCells
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -91,9 +94,15 @@ class WidgetBinder internal constructor(
     /** Whether Android's permission question was opened from here, so its answer will arrive here. */
     private var asked = false
 
+    /** Widgets being placed since Vela started, so [freeAbandoned] never takes one for left over. */
+    private val inHand = HashSet<Int>()
+
     /** The widget waiting at [step], which waits no longer. */
     private fun answered(step: PendingWidget.Step): PendingWidget? =
-        pending.widget?.takeIf { it.step == step }?.also { pending.widget = null }
+        pending.widget?.takeIf { it.step == step }?.also {
+            inHand += it.id
+            pending.widget = null
+        }
 
     /** The provider a placeholder stands for, when it is still installed. */
     fun providerFor(flattened: String?): AppWidgetProviderInfo? {
@@ -105,6 +114,7 @@ class WidgetBinder internal constructor(
     fun bind(info: AppWidgetProviderInfo, target: WidgetTarget) {
         if (target == WidgetTarget.Feed) feedError = null
         val id = host.allocateAppWidgetId()
+        inHand += id
         val allowed = runCatching { manager.bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)
         if (allowed) {
             setUp(target, id, info)
@@ -256,6 +266,19 @@ class WidgetBinder internal constructor(
         if (lost.isNotEmpty()) vm.unsetWidgets(lost.map { it.id }.toSet())
     }
 
+    /**
+     * Lets go of widgets that never got a place because Vela was stopped while they were being added;
+     * see [abandonedWidgets]. Only those from before this start count, looked at again after a while,
+     * so nothing that is just being placed or restored is touched.
+     */
+    internal suspend fun freeAbandoned() {
+        val before = runCatching { host.appWidgetIds.toList() }.getOrNull() ?: return
+        delay(SETTLE_MILLIS)
+        val layout = vm.layout.first { it.loaded }
+        val waiting = inHand + setOfNotNull(pending.widget?.id)
+        abandonedWidgets(before, layout.homeItems, layout.feedWidgetId, waiting).forEach(::release)
+    }
+
     /** Takes the feed's widget away. */
     fun clearFeed(currentId: Int) {
         release(currentId)
@@ -292,6 +315,11 @@ class WidgetBinder internal constructor(
             rows = grid.rows,
         )
         return WidgetSpan(cols, rows)
+    }
+
+    private companion object {
+        /** How long after the start [freeAbandoned] looks. */
+        const val SETTLE_MILLIS = 10_000L
     }
 }
 
@@ -338,7 +366,10 @@ fun rememberWidgetBinder(
         binder.onBack()
         onPauseOrDispose { }
     }
-    LaunchedEffect(binder) { binder.checkPlacedWidgets() }
+    LaunchedEffect(binder) {
+        binder.checkPlacedWidgets()
+        binder.freeAbandoned()
+    }
     LaunchedEffect(binder) {
         graph.widgetConfigResults.collect { done ->
             graph.widgetConfigResults.resetReplayCache()

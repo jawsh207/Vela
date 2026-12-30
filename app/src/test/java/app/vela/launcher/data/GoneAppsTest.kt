@@ -20,6 +20,40 @@ class GoneAppsTest {
     }
 
     @Test
+    fun whatARemovedProfileHadGoes() {
+        fun app(id: String, key: String) = HomeItem(id = id, kind = HomeItemKind.APP, col = 0, row = 0, appKey = key)
+        fun folder(id: String, vararg keys: String) =
+            HomeItem(id = id, kind = HomeItemKind.FOLDER, col = 0, row = 0, folder = HomeFolder(id, keys.toList()))
+        fun shortcut(id: String, profile: Long?) =
+            HomeItem(id = id, kind = HomeItemKind.SHORTCUT, col = 0, row = 0, shortcut = pin(id, profile = profile))
+        val items = listOf(
+            app("own", "p/a"),
+            app("work", "p/a@10"),
+            app("private", "p/a@11"),
+            folder("mixed", "p/a@10", "p/a"),
+            folder("all work", "p/a@10", "q/a@10"),
+            shortcut("own pin", null),
+            shortcut("work pin", 10L),
+            widget("widget", "p/w"),
+        )
+        val slots = listOf(DockSlot("1", appKey = "p/a"), DockSlot("2", appKey = "p/b@12"))
+        assertEquals(setOf(10L, 11L, 12L), profilesUsed(items, slots))
+
+        val left = withoutProfiles(items, setOf(10L, 12L))
+        assertEquals(listOf("own", "private", "mixed", "own pin", "widget"), left.map { it.id })
+        assertEquals(listOf("p/a"), left.first { it.id == "mixed" }.folder?.appKeys)
+        assertEquals(listOf("1"), dockWithoutProfiles(slots, setOf(10L, 12L)).map { it.id })
+        assertEquals(items, withoutProfiles(items, emptySet()))
+    }
+
+    @Test
+    fun onlyWidgetsWithoutAPlaceAreAbandoned() {
+        val items = listOf(widget("placed", "p/w").copy(appWidgetId = 1), widget("placeholder", "p/w").copy(appWidgetId = -1))
+        assertEquals(listOf(4), abandonedWidgets(listOf(1, 2, 3, 4), items, feedWidgetId = 2, waiting = setOf(3)))
+        assertEquals(emptyList<Int>(), abandonedWidgets(emptyList(), items, feedWidgetId = -1, waiting = emptySet()))
+    }
+
+    @Test
     fun aRestoredDockHasOnlyInstalledApps() {
         val slots = listOf(
             DockSlot("1", appKey = "p/a"),

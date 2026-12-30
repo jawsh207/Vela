@@ -5,6 +5,7 @@
  */
 package app.vela.launcher.data
 
+import kotlinx.coroutines.Dispatchers
 import app.vela.launcher.feed.storiesFromJson
 import app.vela.launcher.feed.storiesToJson
 import android.appwidget.AppWidgetManager
@@ -23,7 +24,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -45,30 +48,39 @@ private val Context.velaStore: DataStore<Preferences> by preferencesDataStore(
 class Prefs(private val context: Context) {
 
     private val data = context.velaStore.data
+    private val oneByOne = Dispatchers.Default.limitedParallelism(1)
 
     /** Home settings' switches and numbers, passed on only when one of them changes. */
-    val settings: Flow<LauncherSettings> = data.map(::decodeSettings).distinctUntilChanged()
+    val settings: Flow<LauncherSettings> = data.map(::decodeSettings).distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /** The desktop, dock, tabs, names and feeds, passed on only when one of them changes. */
-    val layout: Flow<LayoutData> = data.map(::decodeLayout).distinctUntilChanged()
+    val layout: Flow<LayoutData> = data.map(::decodeLayout).distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /**
+     * One change, as one transaction. It is worked out away from the main thread, which draws the
+     * screen, and one at a time, so changes are saved in the order they were made.
+     */
+    private suspend fun edit(change: suspend (MutablePreferences) -> Unit) {
+        withContext(oneByOne) { context.velaStore.edit(change) }
+    }
 
     suspend fun setFeeds(feeds: List<FeedSource>) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEEDS] = encodeFeeds(feeds) }
+        edit { prefs -> prefs[KEY_FEEDS] = encodeFeeds(feeds) }
     }
 
     suspend fun setWidgetId(id: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_WIDGET_ID] = id }
+        edit { prefs -> prefs[KEY_WIDGET_ID] = id }
     }
 
     suspend fun setActiveTabId(id: String?) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             if (id == null) prefs.remove(KEY_ACTIVE_TAB) else prefs[KEY_ACTIVE_TAB] = id
         }
     }
 
     /** Applies a change to the desktop in one read-modify-write so quick drags cannot interleave. */
     suspend fun updateHome(transform: (List<HomeItem>) -> List<HomeItem>) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs.saveHome(transform(decodeHome(prefs[KEY_HOME])))
         }
     }
@@ -78,7 +90,7 @@ class Prefs(private val context: Context) {
      * never disagree.
      */
     suspend fun setGrid(config: GridConfig) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs[KEY_GRID_COLUMNS] = config.columns.coerceIn(GridConfig.Columns)
             prefs[KEY_GRID_ROWS] = config.rows.coerceIn(GridConfig.Rows)
             prefs[KEY_GRID_DOCK] = config.dock.coerceIn(GridConfig.Columns)
@@ -93,7 +105,7 @@ class Prefs(private val context: Context) {
      * so this only ever runs once.
      */
     suspend fun ensureDefaultGrid(widthDp: Int, heightDp: Int, smallestWidthDp: Int) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val forced = prefs[KEY_FIVE_COLUMNS] == true
             if (prefs[KEY_GRID_COLUMNS] != null && !forced) return@edit
             val defaults = GridConfig.forScreen(widthDp, heightDp, smallestWidthDp)
@@ -123,14 +135,14 @@ class Prefs(private val context: Context) {
 
     /** Moves any dock slots the dock has no room for onto the desktop. Does nothing otherwise. */
     suspend fun fitDockToGrid() {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             if (decodeDock(prefs[KEY_DOCK]).size > decodeGrid(prefs).dock) relayout(prefs)
         }
     }
 
     /** Gives an app a name of the user's own; null or blank puts the original name back. */
     suspend fun setLabel(appKey: String, label: String?) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeLabels(prefs[KEY_LABELS]).toMutableMap()
             val clean = label?.trim()
             if (clean.isNullOrEmpty()) current.remove(appKey) else current[appKey] = clean
@@ -139,7 +151,7 @@ class Prefs(private val context: Context) {
     }
 
     suspend fun setHidden(appKey: String, hidden: Boolean) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = (prefs[KEY_HIDDEN] ?: emptySet()).toMutableSet()
             if (hidden) current.add(appKey) else current.remove(appKey)
             prefs[KEY_HIDDEN] = current
@@ -147,23 +159,23 @@ class Prefs(private val context: Context) {
     }
 
     suspend fun setDoubleTapLock(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_DOUBLE_TAP_LOCK] = enabled }
+        edit { prefs -> prefs[KEY_DOUBLE_TAP_LOCK] = enabled }
     }
 
     suspend fun setSwipeDownNotifications(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_SWIPE_DOWN] = enabled }
+        edit { prefs -> prefs[KEY_SWIPE_DOWN] = enabled }
     }
 
     suspend fun setHomeLock(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_HOME_LOCK] = enabled }
+        edit { prefs -> prefs[KEY_HOME_LOCK] = enabled }
     }
 
     suspend fun setRotateHome(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_ROTATE] = enabled }
+        edit { prefs -> prefs[KEY_ROTATE] = enabled }
     }
 
     suspend fun setShowHomeLabels(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_HOME_LABELS] = enabled }
+        edit { prefs -> prefs[KEY_HOME_LABELS] = enabled }
     }
 
     /**
@@ -254,7 +266,7 @@ class Prefs(private val context: Context) {
             }
         }
 
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs[KEY_GRID_COLUMNS] = grid.columns
             prefs[KEY_GRID_ROWS] = grid.rows
             prefs[KEY_GRID_DOCK] = grid.dock
@@ -316,7 +328,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun addHomeItemAnywhere(item: HomeItem, preferredPage: Int): Int {
         var landed = preferredPage
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val grid = decodeGrid(prefs)
             val w = item.spanCols.coerceIn(1, grid.columns)
@@ -346,7 +358,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun resizeHomeItem(itemId: String, block: CellBlock): Boolean {
         var resized = false
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val item = current.firstOrNull { it.id == itemId } ?: return@edit
             val grid = decodeGrid(prefs)
@@ -368,7 +380,7 @@ class Prefs(private val context: Context) {
     /** Moves a desktop item to the first free spot on [page]; false when that page has no room. */
     suspend fun moveHomeItemToPage(itemId: String, page: Int): Boolean {
         var moved = false
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val item = current.firstOrNull { it.id == itemId } ?: return@edit
             val grid = decodeGrid(prefs)
@@ -397,9 +409,17 @@ class Prefs(private val context: Context) {
      * Takes an uninstalled app off the desktop and the dock in one step; see [withoutPackage].
      */
     suspend fun forgetPackage(packageName: String, serial: Long?) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs.saveHome(withoutPackage(decodeHome(prefs[KEY_HOME]), packageName, serial))
             prefs[KEY_DOCK] = encodeDock(dockWithoutPackage(decodeDock(prefs[KEY_DOCK]), packageName, serial))
+        }
+    }
+
+    /** Takes the apps and shortcuts of profiles that were removed off the desktop and the dock; see [withoutProfiles]. */
+    suspend fun forgetProfiles(serials: Set<Long>) {
+        edit { prefs ->
+            prefs.saveHome(withoutProfiles(decodeHome(prefs[KEY_HOME]), serials))
+            prefs[KEY_DOCK] = encodeDock(dockWithoutProfiles(decodeDock(prefs[KEY_DOCK]), serials))
         }
     }
 
@@ -417,7 +437,7 @@ class Prefs(private val context: Context) {
         row: Int,
     ): Boolean {
         var moved = false
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val home = decodeHome(prefs[KEY_HOME])
             val grid = decodeGrid(prefs)
             if (fromDock) {
@@ -452,7 +472,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun addHomeAppAt(appKey: String, page: Int, col: Int, row: Int): Boolean {
         var added = false
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val grid = decodeGrid(prefs)
             val next = dropAppOnHome(
@@ -484,7 +504,7 @@ class Prefs(private val context: Context) {
         near: Pair<Int, Int>? = null,
     ): String? {
         var placed: String? = null
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val grid = decodeGrid(prefs)
             val cols = spanCols.coerceIn(1, grid.columns)
@@ -516,7 +536,7 @@ class Prefs(private val context: Context) {
 
     /** Takes out empty pages kept by versions before 0.3.5, or left by anything else. */
     suspend fun tidyPages() {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             // Nothing read may also mean it couldn't be read: that is never saved over.
             val home = decodeHome(prefs[KEY_HOME])
             if (home.isNotEmpty()) prefs.saveHome(home)
@@ -529,7 +549,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun addTab(name: String): String {
         val id = UUID.randomUUID().toString()
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])
             prefs[KEY_TABS] = encodeTabs(current + DrawerTab(id = id, name = name, appKeys = emptySet()))
         }
@@ -541,7 +561,7 @@ class Prefs(private val context: Context) {
      * ones, so a tab added meanwhile is never lost.
      */
     suspend fun reorderTabs(ids: List<String>) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])
             val byId = current.associateBy { it.id }
             val ordered = ids.mapNotNull(byId::get)
@@ -550,7 +570,7 @@ class Prefs(private val context: Context) {
     }
 
     suspend fun renameTab(tabId: String, name: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])
             prefs[KEY_TABS] = encodeTabs(
                 current.map { tab -> if (tab.id == tabId) tab.copy(name = name) else tab },
@@ -559,7 +579,7 @@ class Prefs(private val context: Context) {
     }
 
     suspend fun deleteTab(tabId: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])
             prefs[KEY_TABS] = encodeTabs(current.filterNot { it.id == tabId })
         }
@@ -567,7 +587,7 @@ class Prefs(private val context: Context) {
 
     /** Adds an app to a tab or takes it out; [tabKey] is [AppEntry.tabKey]. */
     suspend fun toggleApp(tabId: String, tabKey: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeTabs(prefs[KEY_TABS])
             prefs[KEY_TABS] = encodeTabs(
                 current.map { tab ->
@@ -584,7 +604,7 @@ class Prefs(private val context: Context) {
     }
 
     suspend fun addFeed(name: String, url: String, folder: String? = null) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val raw = prefs[KEY_FEEDS]
             val current = if (raw == null) emptyList() else decodeFeeds(raw)
             if (current.any { it.url == url }) return@edit
@@ -602,14 +622,14 @@ class Prefs(private val context: Context) {
     /** Gives a feed another name; a blank one is ignored, since the lists would show nothing. */
     suspend fun renameFeed(id: String, name: String) {
         val shown = name.trim().ifEmpty { return }
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val raw = prefs[KEY_FEEDS] ?: return@edit
             prefs[KEY_FEEDS] = encodeFeeds(decodeFeeds(raw).map { if (it.id == id) it.copy(name = shown) else it })
         }
     }
 
     suspend fun setFeedFolder(id: String, folder: String?) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val raw = prefs[KEY_FEEDS]
             val current = if (raw == null) emptyList() else decodeFeeds(raw)
             prefs[KEY_FEEDS] = encodeFeeds(
@@ -626,7 +646,7 @@ class Prefs(private val context: Context) {
 
     /** Fills the dock the first time the app list is available; later removals stick. */
     suspend fun seedDock(keys: List<String>) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             if (prefs[KEY_DOCK] != null) return@edit
             val slots = keys.take(decodeGrid(prefs).dock).map(::dockAppSlot)
             prefs[KEY_DOCK] = encodeDock(slots)
@@ -635,7 +655,7 @@ class Prefs(private val context: Context) {
 
     /** Moves [fromId] into [toId]'s place, for a drag that reorders the dock. */
     suspend fun moveDockSlotTo(fromId: String, toId: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeDock(prefs[KEY_DOCK]).toMutableList()
             val from = current.indexOfFirst { it.id == fromId }
             val to = current.indexOfFirst { it.id == toId }
@@ -654,7 +674,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun moveDockSlotToHome(slotId: String, page: Int, col: Int, row: Int): DropResult {
         var result = DropResult.NoRoom
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val slots = decodeDock(prefs[KEY_DOCK])
             val slot = slots.firstOrNull { it.id == slotId } ?: return@edit
             val current = decodeHome(prefs[KEY_HOME])
@@ -707,7 +727,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun foldHomeItemIntoDockSlot(itemId: String, slotId: String): DropResult {
         var result = DropResult.NoRoom
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val slots = decodeDock(prefs[KEY_DOCK])
             val slot = slots.firstOrNull { it.id == slotId } ?: return@edit
             val current = decodeHome(prefs[KEY_HOME])
@@ -755,7 +775,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun moveHomeItemToDock(itemId: String, index: Int): DropResult {
         var result = DropResult.NoRoom
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeHome(prefs[KEY_HOME])
             val item = current.firstOrNull { it.id == itemId } ?: return@edit
             val keys = when (item.kind) {
@@ -789,7 +809,7 @@ class Prefs(private val context: Context) {
     /** Adds an app from the drawer to the dock where it was dropped; see [dropAppOnDock]. */
     suspend fun addToDockAt(appKey: String, spot: DockSpot): DropResult {
         var result = DropResult.NoRoom
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val (slots, outcome) = dropAppOnDock(decodeDock(prefs[KEY_DOCK]), appKey, spot, decodeGrid(prefs).dock)
             result = outcome
             if (outcome == DropResult.Landed) prefs[KEY_DOCK] = encodeDock(slots)
@@ -800,7 +820,7 @@ class Prefs(private val context: Context) {
     /** Adds an app to the end of the dock; false when it is already there or the dock is full. */
     suspend fun addToDock(appKey: String): Boolean {
         var added = false
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeDock(prefs[KEY_DOCK])
             val grid = decodeGrid(prefs)
             if (appKey in dockAppKeys(current) || current.size >= grid.dock) return@edit
@@ -815,7 +835,7 @@ class Prefs(private val context: Context) {
      * folder left with nothing in it leaves too.
      */
     suspend fun removeFromDock(appKey: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs[KEY_DOCK] = encodeDock(
                 decodeDock(prefs[KEY_DOCK]).mapNotNull { slot ->
                     val folder = slot.folder
@@ -842,7 +862,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun foldDockSlots(draggedId: String, targetId: String): Boolean {
         var folded = false
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val slots = decodeDock(prefs[KEY_DOCK])
             val next = dockFold(slots, draggedId, targetId)
             folded = next != slots
@@ -853,7 +873,7 @@ class Prefs(private val context: Context) {
 
     /** Moves a dock slot one place left (-1) or right (+1), keeping the rest in order. */
     suspend fun moveDockSlot(id: String, delta: Int) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val current = decodeDock(prefs[KEY_DOCK]).toMutableList()
             val index = current.indexOfFirst { it.id == id }
             val target = index + delta
@@ -866,7 +886,7 @@ class Prefs(private val context: Context) {
 
     /** Changes the folder a dock slot holds; app shortcuts and other slots are untouched. */
     suspend fun updateDockFolder(id: String, transform: (HomeFolder) -> HomeFolder) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs[KEY_DOCK] = encodeDock(
                 decodeDock(prefs[KEY_DOCK]).map { slot ->
                     val folder = slot.folder
@@ -882,45 +902,45 @@ class Prefs(private val context: Context) {
 
     /** Removes a whole folder from the dock; the apps inside leave the dock with it. */
     suspend fun removeDockFolder(id: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             prefs[KEY_DOCK] = encodeDock(decodeDock(prefs[KEY_DOCK]).filterNot { it.id == id })
         }
     }
 
     suspend fun setFeedEnabled(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEED_ENABLED] = enabled }
+        edit { prefs -> prefs[KEY_FEED_ENABLED] = enabled }
     }
 
     suspend fun setFeedLargeImages(large: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEED_IMAGES] = large }
+        edit { prefs -> prefs[KEY_FEED_IMAGES] = large }
     }
 
     suspend fun setFeedTextSize(step: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEED_TEXT_SIZE] = step.coerceIn(0, 4) }
+        edit { prefs -> prefs[KEY_FEED_TEXT_SIZE] = step.coerceIn(0, 4) }
     }
 
     suspend fun setFeedWidgetHeight(heightDp: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_WIDGET_HEIGHT] = heightDp.coerceAtLeast(0) }
+        edit { prefs -> prefs[KEY_WIDGET_HEIGHT] = heightDp.coerceAtLeast(0) }
     }
 
     suspend fun setFeedWidgetFirst(first: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_WIDGET_FIRST] = first }
+        edit { prefs -> prefs[KEY_WIDGET_FIRST] = first }
     }
 
     suspend fun setFeedKeepDays(days: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEED_KEEP] = days.coerceAtLeast(1) }
+        edit { prefs -> prefs[KEY_FEED_KEEP] = days.coerceAtLeast(1) }
     }
 
     suspend fun setFeedRefreshMinutes(minutes: Int) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEED_REFRESH] = minutes.coerceAtLeast(0) }
+        edit { prefs -> prefs[KEY_FEED_REFRESH] = minutes.coerceAtLeast(0) }
     }
 
     suspend fun setFeedWifiOnly(wifiOnly: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_FEED_WIFI] = wifiOnly }
+        edit { prefs -> prefs[KEY_FEED_WIFI] = wifiOnly }
     }
 
     suspend fun setNotificationDots(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_DOTS] = enabled }
+        edit { prefs -> prefs[KEY_DOTS] = enabled }
     }
 
     /**
@@ -929,7 +949,7 @@ class Prefs(private val context: Context) {
      */
     suspend fun takeLegacyFeedMarks(): Pair<Set<String>, Set<String>>? {
         var taken: Pair<Set<String>, Set<String>>? = null
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val starred = prefs[KEY_STARRED]
             val read = prefs[KEY_READ]
             if (starred == null && read == null) return@edit
@@ -942,15 +962,15 @@ class Prefs(private val context: Context) {
 
     /** Stores the icon shape Wallpaper & style picked; empty goes back to the system's mask. */
     suspend fun setIconShape(key: String) {
-        context.velaStore.edit { prefs -> prefs[KEY_ICON_SHAPE] = key }
+        edit { prefs -> prefs[KEY_ICON_SHAPE] = key }
     }
 
     suspend fun setAddNewApps(enabled: Boolean) {
-        context.velaStore.edit { prefs -> prefs[KEY_ADD_NEW_APPS] = enabled }
+        edit { prefs -> prefs[KEY_ADD_NEW_APPS] = enabled }
     }
 
     suspend fun removeFeed(id: String) {
-        context.velaStore.edit { prefs ->
+        edit { prefs ->
             val raw = prefs[KEY_FEEDS]
             val current = if (raw == null) emptyList() else decodeFeeds(raw)
             prefs[KEY_FEEDS] = encodeFeeds(current.filterNot { it.id == id })

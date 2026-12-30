@@ -306,6 +306,8 @@
     <string name="open_in_browser">Open in browser</string>
     <string name="feed_listen_from">From %1$s.</string>
     <string name="feed_errors">Some sources didn\'t load</string>
+    <!-- A feed's name and what went wrong, such as "Trail News: HTTP 404". -->
+    <string name="feed_error_line">%1$s: %2$s</string>
     <string name="home_empty_hint">Long-press an app in the drawer and choose Add to home screen.</string>
     <string name="loading_apps">Loading apps…</string>
     <string name="remove">Remove</string>
@@ -314,6 +316,7 @@
     <string name="untitled_event">Untitled event</string>
     <string name="tts_not_started">The text-to-speech engine didn\'t start reading.</string>
     <string name="tts_missing">There\'s no text-to-speech engine on this phone.</string>
+    <string name="tts_sound_taken">Something else is using the sound right now.</string>
     <string name="tts_rejected">The text-to-speech engine couldn\'t read this article.</string>
     <string name="shape_circle">Circle</string>
     <string name="shape_square">Square</string>

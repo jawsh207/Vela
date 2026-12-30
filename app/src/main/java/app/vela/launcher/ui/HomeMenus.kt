@@ -467,7 +467,7 @@ fun TabsDialog(entry: AppEntry, tabs: List<DrawerTab>, onToggle: (String) -> Uni
             if (tabs.isEmpty()) {
                 Text(stringResource(R.string.in_your_tabs_none), style = MaterialTheme.typography.bodyMedium)
             } else {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     tabs.forEach { tab ->
                         val selected = entry.tabKey in tab.appKeys
                         Row(
@@ -500,7 +500,7 @@ fun MovePageDialog(pageCount: Int, current: Int, onPick: (Int) -> Unit, onDismis
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.move_to_page)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 repeat(pageCount) { page ->
                     Row(
                         Modifier

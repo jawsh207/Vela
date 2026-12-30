@@ -72,7 +72,7 @@ Taken on an Android 16 emulator with a made-up feed.
   there the moment it opens. Stories stay for the window you choose, a week to a year, even after
   their feed stops listing them; starred stories stay until you unstar them.
 - **Reading.** Filter to all, unread or starred, and narrow by folder. Star, share, mark read, or
-  listen through the system's text-to-speech. Listening can pause and picks up where it left off. Articles open in a reader with headings, quotes,
+  listen through the system's text-to-speech. Listening pauses music, can be paused itself, and picks up where it left off. Articles open in a reader with headings, quotes,
   pictures and selectable text at a size you choose; if a page can't be read, the original is one
   tap away.
   A widget with its own setup screen (a weather place, a note) opens it before it is
