@@ -1,16 +1,16 @@
 /**
- * Reading and writing plain-text files the person picks, used for OPML import android.content.ContentResolver
-import java.io.OutputStream
-import and export.
+ * Reading and writing plain-text files the person picks, used for OPML import and export.
  */
 package app.vela.launcher.util
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.OutputStream
 
 /** Plain-text files through the system picker, used for OPML. */
 object TextFiles {
