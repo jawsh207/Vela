@@ -157,6 +157,7 @@ object ReaderExtractor {
         val connection = Http.open(url) {
             connectTimeout = 15_000
             readTimeout = 20_000
+            useCaches = false
             setRequestProperty("User-Agent", Http.USER_AGENT)
             setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
         }

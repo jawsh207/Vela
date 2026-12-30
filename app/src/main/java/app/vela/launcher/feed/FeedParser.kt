@@ -64,9 +64,16 @@ object FeedParser {
         var guard = 0
         while (parser.eventType != XmlPullParser.END_DOCUMENT && guard < 2_000) {
             guard++
-            if (parser.next() != XmlPullParser.START_TAG) continue
-            if (parser.name == "item" || parser.name == "entry") {
-                readItem(parser, source)?.let(items::add)
+            try {
+                if (parser.next() != XmlPullParser.START_TAG) continue
+                if (parser.name == "item" || parser.name == "entry") {
+                    readItem(parser, source)?.let(items::add)
+                }
+            } catch (broken: Exception) {
+                // A mistake further on, or a feed so long that its end was left out: the newest stories
+                // come first, and those before it are fine.
+                if (items.isEmpty()) throw broken
+                break
             }
         }
         return items
@@ -126,7 +133,8 @@ object FeedParser {
 
         while (true) {
             val event = parser.next()
-            if (event == XmlPullParser.END_DOCUMENT) break
+            // Cut off in the middle: half a story isn't one.
+            if (event == XmlPullParser.END_DOCUMENT) return null
             if (event == XmlPullParser.END_TAG && parser.depth == itemDepth && parser.name == itemTag) break
             if (event != XmlPullParser.START_TAG) continue
 

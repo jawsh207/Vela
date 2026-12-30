@@ -44,6 +44,16 @@ class VelaWidgetHost(context: Context, hostId: Int) : AppWidgetHost(context, hos
     var fingerOnList = false
         private set
 
+    private val onScreen = HashSet<VelaWidgetView>()
+
+    /** Whether the drawer, the feed or a page of Vela's hides the home screen, so nothing there need turn. */
+    var homeCovered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            onScreen.toList().forEach { it.updateTurning() }
+        }
+
     /** Starts receiving updates, beginning with those missed since last time. */
     fun listen() {
         try {
@@ -73,7 +83,17 @@ class VelaWidgetHost(context: Context, hostId: Int) : AppWidgetHost(context, hos
     }
 
     override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?): AppWidgetHostView =
-        VelaWidgetView(context) { onList -> fingerOnList = onList }
+        VelaWidgetView(context, this)
+
+    /** [view] came on screen or left it. */
+    internal fun onShown(view: VelaWidgetView, shown: Boolean) {
+        if (shown) onScreen += view else onScreen -= view
+    }
+
+    /** A finger went down on a widget, on a list in it or not. */
+    internal fun onTouched(onList: Boolean) {
+        fingerOnList = onList
+    }
 
     /** An app with widgets was installed, updated or became available. */
     override fun onProvidersChanged() {
@@ -91,14 +111,15 @@ class VelaWidgetHost(context: Context, hostId: Int) : AppWidgetHost(context, hos
  */
 class VelaWidgetView(
     context: Context,
-    private val onTouchDown: (onList: Boolean) -> Unit,
+    private val host: VelaWidgetHost,
 ) : AppWidgetHostView(context) {
 
     /**
-     * Keeps a touch on a list to the widget from the start, for a widget inside something that
-     * scrolls the same way (the feed), which would otherwise always take the drag first.
+     * Whether it is the feed's widget rather than one on the home screen. The feed scrolls the same way
+     * as a list in the widget and would always take the drag first, so there a touch on a list is kept
+     * to the widget from the start.
      */
-    var keepsListTouches = false
+    var inFeed = false
 
     private var turning = false
 
@@ -115,10 +136,12 @@ class VelaWidgetView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        host.onShown(this, true)
         keepTurning()
     }
 
     override fun onDetachedFromWindow() {
+        host.onShown(this, false)
         stopTurning()
         super.onDetachedFromWindow()
     }
@@ -131,8 +154,8 @@ class VelaWidgetView(
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val onList = scrollsAt(event.x, event.y)
-            onTouchDown(onList)
-            if (onList && keepsListTouches) parent?.requestDisallowInterceptTouchEvent(true)
+            host.onTouched(onList)
+            if (onList && inFeed) parent?.requestDisallowInterceptTouchEvent(true)
         }
         return super.dispatchTouchEvent(event)
     }
@@ -143,9 +166,14 @@ class VelaWidgetView(
         return if (id == NO_ID) null else findViewById<View>(id) as? Advanceable
     }
 
+    /** What hides the home screen came or went. */
+    internal fun updateTurning() {
+        if (!inFeed && host.homeCovered) stopTurning() else keepTurning()
+    }
+
     /** Plans the next turn, unless one is planned already: updates must not keep putting it off. */
     private fun keepTurning() {
-        if (!isAttachedToWindow || windowVisibility != VISIBLE) return
+        if (!isAttachedToWindow || windowVisibility != VISIBLE || (!inFeed && host.homeCovered)) return
         val target = turnable() ?: return
         // An update can bring a new view, which has to be told not to turn by itself as well.
         target.fyiWillBeAdvancedByHostKThx()

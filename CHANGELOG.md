@@ -10,6 +10,22 @@
   background.
 - Background feed updates wait while the battery is low. Opening the feed still fetches it.
 - Small pictures in the feed take far less memory.
+- Feed pictures are kept on the phone for as long as their website allows, instead of being downloaded
+  again after every restart.
+- The home screen redraws less, and widgets that turn their pictures rest while something covers them.
+- *Only when the feed opens* and *Only on Wi-Fi* now also hold when Vela starts, which fetched the feeds
+  whatever was chosen.
+- Backups hold the starred stories themselves, not only which ones were starred.
+- Very long feeds load, and a mistake somewhere in a feed no longer costs the stories before it.
+- Screen readers can open icons and their menus on the home screen, in the dock and in the drawer.
+- Dragging works in languages written from right to left.
+- Deleting a drawer tab or removing a feed asks first.
+- Saving over an existing backup or feed list leaves nothing of the old file behind.
+- What was searched for in one drawer tab's list of apps no longer carries over to the next.
+- Stories of the last feed you removed no longer come back after a restart.
+- Status bar icons can be read over the widget picker.
+- Widgets are told their full size; it was a little less than they had.
+- A widget isn't lost when Android restarts Vela while the widget's setup screen is open.
 
 ## 0.3.10
 

@@ -7,6 +7,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import app.vela.launcher.data.ProfileKind
 import app.vela.launcher.R
@@ -105,7 +107,7 @@ fun HomeSurface(
     locked: Boolean,
     showLabels: Boolean,
     showDots: Boolean,
-    dots: Set<String>,
+    dots: () -> Set<String>,
     pages: Int,
     /**
      * The pages' position, owned by the screen so the home gesture can move them with the finger
@@ -602,7 +604,7 @@ private fun Dock(
     onCarry: (DockCarry?) -> Unit,
     onDropOnGrid: (String) -> Unit,
     showDots: Boolean,
-    dots: Set<String>,
+    dots: () -> Set<String>,
     onDragBegan: () -> Unit,
     /** The home screen's icon size, which the dock matches as in a classic launcher. */
     iconSize: Dp,
@@ -692,10 +694,11 @@ private fun Dock(
                 val app = slot.appKey?.let(appsByKey::get)
                 val carried = app ?: folderApps.firstOrNull()
                 val isDragging = dragId == slot.id
-                val hasDot = if (folder != null) {
-                    folderApps.any { it.tabKey in dots }
-                } else {
-                    app?.tabKey in dots
+                // The dock shows no names, so a screen reader is told them.
+                val name = when {
+                    folder == null -> app?.label
+                    cover -> folderApps.first().label
+                    else -> folder.name
                 }
                 val onTap: () -> Unit = when {
                     folder == null -> ({ app?.let(onLaunch) })
@@ -748,13 +751,16 @@ private fun Dock(
                                     if (locked) {
                                         // Only rounds the press highlight: wide enough at the corners
                                         // that no icon shape is cut.
-                                        Modifier.clip(RoundedCornerShape(DockHighlightCorner)).combinedClickable(
+                                        Modifier.clip(RoundedCornerShape(DockHighlightCorner)).semantics {
+                                            name?.let { contentDescription = it }
+                                        }.combinedClickable(
                                             onClick = onTap,
                                             onLongClick = { onLongPress(slot) },
                                         )
                                     } else {
                                         Modifier.tileGestures(
                                             key = slot.id,
+                                            name = name,
                                             onTap = onTap,
                                             onLongPress = { onLongPress(slot) },
                                             onDragStart = {
@@ -829,11 +835,11 @@ private fun Dock(
                                 cover -> AppIcon(folderApps.first(), Modifier.size(iconSize))
                                 else -> FolderTile(folderApps, iconSize)
                             }
-                            if (showDots && hasDot) {
-                                NotificationDot(
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 1.dp, y = 1.dp),
+                            if (showDots) {
+                                DotFor(
+                                    apps = if (folder != null) folderApps else listOfNotNull(app),
+                                    dots = dots,
+                                    modifier = Modifier.align(Alignment.TopEnd).offset(1.dp, 1.dp),
                                 )
                             }
                         }

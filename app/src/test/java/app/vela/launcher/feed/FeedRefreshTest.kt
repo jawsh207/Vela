@@ -204,4 +204,31 @@ class FeedRefreshTest {
         assertEquals(setOf("7", "b:7"), store.state.value.items.map { it.id }.toSet())
         assertEquals("Text of B", store.fullText(b, store.state.value.items.first { it.id == "b:7" }))
     }
+
+    @Test
+    fun theLastFeedRemovedTakesItsStoriesForGood() = runBlocking {
+        store(::stories).refresh(listOf(a, b))
+        store(::stories).refresh(emptyList(), keep = setOf("b1"))
+        assertEquals("not back after a restart", listOf("b1"), storage.items.map { it.id })
+    }
+
+    @Test
+    fun starredStoriesComeBackFromABackup() = runBlocking {
+        store(::stories).refresh(listOf(a))
+        val kept = store(::stories).stories(setOf("a1"))
+        assertEquals(listOf("a1"), kept.map { it.id })
+        val old = story("old", b, ageDays = 400)
+        val store = store(::stories)
+        store.restore(kept + old)
+        assertEquals("once each", listOf("a1", "old"), storage.items.map { it.id })
+        store.refresh(listOf(a), force = true, keep = setOf("old"))
+        assertEquals(listOf("a1", "old"), store.state.value.items.map { it.id })
+    }
+
+    @Test
+    fun savedStoriesAreReadBackTheSame() {
+        val full = FeedItem("i", "a", "A", "Title", "https://a.example/i", "Words", "https://a.example/i.jpg", now)
+        val bare = FeedItem("j", "a", "A", "Bare", null, null, null, null)
+        assertEquals(listOf(full, bare), storiesFromJson(storiesToJson(listOf(full, bare))))
+    }
 }

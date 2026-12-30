@@ -216,6 +216,8 @@
     <string name="sources_unfiled">Unfiled</string>
     <string name="sources_move_to_folder">Move %1$s to a folder</string>
     <string name="sources_remove">Remove %1$s</string>
+    <string name="sources_remove_ask">Remove this feed?</string>
+    <string name="sources_remove_ask_body">%1$s goes, and its stories with it. Starred stories stay.</string>
     <string name="sources_opml">OPML</string>
     <string name="sources_import">Import OPML</string>
     <string name="sources_export">Export OPML</string>
@@ -240,6 +242,9 @@
     <string name="tabs_empty_body">Tabs are your own groups, like Social, Work or Games. Name one, then pick the apps that belong in it.</string>
     <string name="tabs_rename_named">Rename %1$s</string>
     <string name="tabs_delete_named">Delete %1$s</string>
+    <string name="tabs_delete_ask">Delete this tab?</string>
+    <string name="tabs_delete_ask_body">%1$s goes from the drawer. The apps in it stay, under All apps.</string>
+    <string name="delete">Delete</string>
     <string name="tabs_find_app">Find an app</string>
     <string name="tabs_rename">Rename tab</string>
     <string name="stop_reading">Stop reading</string>

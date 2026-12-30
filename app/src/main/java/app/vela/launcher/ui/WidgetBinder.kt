@@ -9,6 +9,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -70,6 +72,8 @@ class WidgetBinder internal constructor(
     private val vm: LauncherViewModel,
     private val scope: CoroutineScope,
     private val activity: Activity?,
+    /** Where [pending] is written down, so that it outlives this screen. */
+    private val saved: MutableState<String?>,
 ) {
     internal var currentPage: Int = 0
     internal var grid: GridConfig = GridConfig()
@@ -85,8 +89,16 @@ class WidgetBinder internal constructor(
     var feedError by mutableStateOf<UiText?>(null)
         private set
 
-    private var pendingBind: Triple<WidgetTarget, Int, AppWidgetProviderInfo>? = null
-    private var pendingSetup: Triple<WidgetTarget, Int, AppWidgetProviderInfo>? = null
+    /** The widget waiting for an answer from another screen, if one is. */
+    private var pending: PendingWidget?
+        get() = saved.value?.let(PendingWidget::decode)
+        set(value) {
+            saved.value = value?.encode()
+        }
+
+    /** The widget waiting at [step], which waits no longer. */
+    private fun answered(step: PendingWidget.Step): PendingWidget? =
+        pending?.takeIf { it.step == step }?.also { pending = null }
 
     /** The provider a placeholder stands for, when it is still installed. */
     fun providerFor(flattened: String?): AppWidgetProviderInfo? {
@@ -104,24 +116,25 @@ class WidgetBinder internal constructor(
             return
         }
         // The framework needs the person to confirm binding this provider to Vela once.
-        pendingBind = Triple(target, id, info)
+        pending = PendingWidget(PendingWidget.Step.BIND, id, info.provider.flattenToString(), target)
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
         }
         val opened = runCatching { bindLauncher?.launch(intent) }.isSuccess && bindLauncher != null
         if (!opened) {
-            pendingBind = null
+            pending = null
             release(id)
             fail(target, UiText.Res(R.string.msg_widget_no_permission_screen))
         }
     }
 
     internal fun onBindResult(result: ActivityResult) {
-        val (target, id, info) = pendingBind ?: return
-        pendingBind = null
-        val bound = runCatching { manager.bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)
-        if (bound) {
+        val (_, id, provider, target) = answered(PendingWidget.Step.BIND) ?: return
+        val info = providerFor(provider)
+        val bound = info != null &&
+            runCatching { manager.bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)
+        if (info != null && bound) {
             setUp(target, id, info)
         } else {
             release(id)
@@ -145,49 +158,59 @@ class WidgetBinder internal constructor(
             place(target, id, info)
             return
         }
-        pendingSetup = Triple(target, id, info)
+        pending = PendingWidget(PendingWidget.Step.SETUP, id, info.provider.flattenToString(), target)
         val started = runCatching {
             host.startAppWidgetConfigureActivityForResult(activity, id, 0, Graph.REQUEST_CONFIGURE_WIDGET, null)
         }.isSuccess
         if (!started) {
             // The setup screen could not be opened; place the widget as it is rather than lose it.
-            pendingSetup = null
+            pending = null
             place(target, id, info)
         }
     }
 
     internal fun onSetupResult(done: Boolean) {
-        val (target, id, info) = pendingSetup ?: return
-        pendingSetup = null
+        val (_, id, provider, target) = answered(PendingWidget.Step.SETUP) ?: return
+        val info = providerFor(provider)
         // Backed out of setup: the widget would show nothing useful, so it is not placed.
-        if (done) place(target, id, info) else release(id)
+        if (done && info != null) place(target, id, info) else release(id)
     }
 
     private fun place(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo) {
-        when (target) {
-            WidgetTarget.Feed -> {
-                feedError = null
-                // The one it replaces would go on being updated, unseen.
-                val replaced = vm.layout.value.feedWidgetId
-                vm.setFeedWidget(id)
-                if (replaced != id) release(replaced)
+        scope.launch {
+            // Back from a setup screen, Vela may have only just started again.
+            val layout = vm.layout.first { it.loaded }
+            when (target) {
+                WidgetTarget.Feed -> {
+                    feedError = null
+                    // The one it replaces would go on being updated, unseen.
+                    val replaced = layout.feedWidgetId
+                    vm.setFeedWidget(id)
+                    if (replaced != id) release(replaced)
+                }
+                WidgetTarget.Home -> placeOnHome(target, id, info, layout.grid, currentPage, near = null)
+                is WidgetTarget.Cell ->
+                    placeOnHome(target, id, info, layout.grid, target.page, near = target.col to target.row)
+                is WidgetTarget.Placeholder -> vm.fillWidgetPlaceholder(target.itemId, id)
             }
-            WidgetTarget.Home -> placeOnHome(target, id, info, currentPage, near = null)
-            is WidgetTarget.Cell -> placeOnHome(target, id, info, target.page, near = target.col to target.row)
-            is WidgetTarget.Placeholder -> vm.fillWidgetPlaceholder(target.itemId, id)
         }
     }
 
-    private fun placeOnHome(target: WidgetTarget, id: Int, info: AppWidgetProviderInfo, page: Int, near: Pair<Int, Int>?) {
-        scope.launch {
-            val (cols, rows) = spanFor(info)
-            val placed = vm.placeHomeWidget(id, info.provider.flattenToString(), page, cols, rows, near)
-            if (placed != null) {
-                onPlaced(placed)
-            } else {
-                release(id)
-                fail(target, UiText.Res(R.string.msg_widget_no_room))
-            }
+    private suspend fun placeOnHome(
+        target: WidgetTarget,
+        id: Int,
+        info: AppWidgetProviderInfo,
+        grid: GridConfig,
+        page: Int,
+        near: Pair<Int, Int>?,
+    ) {
+        val (cols, rows) = spanFor(info, grid)
+        val placed = vm.placeHomeWidget(id, info.provider.flattenToString(), page, cols, rows, near)
+        if (placed != null) {
+            onPlaced(placed)
+        } else {
+            release(id)
+            fail(target, UiText.Res(R.string.msg_widget_no_room))
         }
     }
 
@@ -233,7 +256,7 @@ class WidgetBinder internal constructor(
      * of the cells this screen gives the grid; see [widgetCells]. Android gives the provider's sizes
      * in pixels, while the grid is worked out in dp.
      */
-    fun spanFor(info: AppWidgetProviderInfo): WidgetSpan {
+    fun spanFor(info: AppWidgetProviderInfo, grid: GridConfig = this.grid): WidgetSpan {
         val gap = 6f
         val cellWidth = ((screenWidthDp - 2 * 16 - gap * (grid.columns - 1)) / grid.columns).coerceAtLeast(24f)
         // The top bar, page dots, dock and paddings take roughly this much before the grid starts.
@@ -266,6 +289,7 @@ fun rememberWidgetBinder(
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val graph = remember { Graph.of(context) }
+    val saved = rememberSaveable { mutableStateOf<String?>(null) }
     val binder = remember {
         WidgetBinder(
             host = VelaWidgetHost(context, WIDGET_HOST_ID),
@@ -273,6 +297,7 @@ fun rememberWidgetBinder(
             vm = vm,
             scope = scope,
             activity = activity,
+            saved = saved,
         )
     }
     binder.currentPage = currentPage
@@ -293,7 +318,10 @@ fun rememberWidgetBinder(
     }
     LaunchedEffect(binder) { binder.checkPlacedWidgets() }
     LaunchedEffect(binder) {
-        graph.widgetConfigResults.collect { done -> binder.onSetupResult(done) }
+        graph.widgetConfigResults.collect { done ->
+            graph.widgetConfigResults.resetReplayCache()
+            binder.onSetupResult(done)
+        }
     }
     return binder
 }

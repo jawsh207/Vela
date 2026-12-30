@@ -6,6 +6,9 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -476,3 +479,19 @@ fun NotificationDot(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Lays [content] out from the left in every language. On the home screen things are put, and found again
+ * under the finger, by how far from the left they are; laid out from the right, as Arabic and Hebrew
+ * are, everything dragged would go the other way. Text still reads in its own direction.
+ */
+@Composable
+fun FromTheLeft(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
+}
+
+/**
+ * Draws [content] by itself: when something it reads changes, only it is worked out again and not the
+ * screen around it.
+ */
+@Composable
+fun Apart(content: @Composable () -> Unit) = content()

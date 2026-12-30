@@ -4,6 +4,7 @@
  */
 package app.vela.launcher.ui
 
+import android.util.SizeF
 import androidx.compose.ui.res.stringResource
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
@@ -203,8 +204,7 @@ fun WidgetSlot(
                         modifier = Modifier.fillMaxWidth(),
                         factory = {
                             view.apply {
-                                // The feed scrolls the same way as a list in the widget.
-                                keepsListTouches = true
+                                inFeed = true
                                 setPadding(0, 0, 0, 0)
                                 layoutParams = ViewGroup.LayoutParams(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -259,13 +259,26 @@ private fun AppWidgetHostView.reportSizeToProvider() {
         val reported = getTag(R.id.widget_reported_size) as? Pair<*, *>
         if (reported?.first == widthDp && reported.second == heightDp) return@post
         setTag(R.id.widget_reported_size, widthDp to heightDp)
-        val options = Bundle().apply {
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp)
+        // Straight to Android rather than through the view, which would take off the padding Android
+        // gives widgets by itself. Vela takes that padding away, so the widget has the whole space.
+        val size = SizeF(width / density, height / density)
+        val widgets = AppWidgetManager.getInstance(context)
+        runCatching {
+            val told = widgets.getAppWidgetOptions(appWidgetId)
+                .getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+            // Its app is woken by this, so not for what it knows already.
+            if (told == listOf(size)) return@post
+            widgets.updateAppWidgetOptions(
+                appWidgetId,
+                Bundle().apply {
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp)
+                    putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(size))
+                },
+            )
         }
-        runCatching { updateAppWidgetSize(options, widthDp, heightDp, widthDp, heightDp) }
     }
 }
 

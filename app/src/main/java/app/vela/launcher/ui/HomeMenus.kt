@@ -413,31 +413,33 @@ fun FolderCard(
                         .padding(horizontal = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    FolderGrid(
-                        apps = apps,
-                        columns = columns,
-                        cellWidth = cellWidth,
-                        iconSize = iconSize,
-                        canDrag = canDrag,
-                        insideFolder = { point -> cardBounds?.contains(point) ?: true },
-                        onLaunch = onLaunch,
-                        onLongPressApp = onLongPressApp,
-                        onPickedUp = onPickedUp,
-                        onReorder = onReorder,
-                        onCarryOut = { app, point ->
-                            carryingOut = true
-                            onCarryOut(app, point)
-                        },
-                        onCarryMove = onCarryMove,
-                        onCarryEnd = { app ->
-                            carryingOut = false
-                            onCarryEnd(app)
-                        },
-                        onCarryCancel = {
-                            carryingOut = false
-                            onCarryCancel()
-                        },
-                    )
+                    FromTheLeft {
+                        FolderGrid(
+                            apps = apps,
+                            columns = columns,
+                            cellWidth = cellWidth,
+                            iconSize = iconSize,
+                            canDrag = canDrag,
+                            insideFolder = { point -> cardBounds?.contains(point) ?: true },
+                            onLaunch = onLaunch,
+                            onLongPressApp = onLongPressApp,
+                            onPickedUp = onPickedUp,
+                            onReorder = onReorder,
+                            onCarryOut = { app, point ->
+                                carryingOut = true
+                                onCarryOut(app, point)
+                            },
+                            onCarryMove = onCarryMove,
+                            onCarryEnd = { app ->
+                                carryingOut = false
+                                onCarryEnd(app)
+                            },
+                            onCarryCancel = {
+                                carryingOut = false
+                                onCarryCancel()
+                            },
+                        )
+                    }
                 }
             }
         }

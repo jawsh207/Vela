@@ -10,6 +10,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
@@ -171,6 +173,8 @@ fun AppDrawer(
     val gridState = rememberLazyGridState()
     // True from an app's long press until the next touch: the finger is that app's, not the drawer's.
     var appHeld by remember { mutableStateOf(false) }
+    // The tabs run the way the language reads, and so does a swipe between them.
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val focus = LocalFocusManager.current
     val wasShown = remember { mutableStateOf(shown) }
     LaunchedEffect(shown) {
@@ -321,11 +325,11 @@ fun AppDrawer(
                     // starts on the header above it.
                     .onGloballyPositioned { gridCoords = it }
                     // Left and right on the grid move between tabs, like Loom.
-                    .pointerInput(labels.size, selectedIndex) {
+                    .pointerInput(labels.size, selectedIndex, rightToLeft) {
                         var dragged = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { dragged = 0f },
-                            onHorizontalDrag = { _, amount -> dragged += amount },
+                            onHorizontalDrag = { _, amount -> dragged += if (rightToLeft) -amount else amount },
                             onDragEnd = {
                                 val threshold = 72.dp.toPx()
                                 when {

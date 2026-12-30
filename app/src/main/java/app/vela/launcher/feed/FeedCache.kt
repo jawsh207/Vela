@@ -23,47 +23,11 @@ class FeedCache(context: Context) : FeedStorage {
     private val fetchesFile = File(context.filesDir, FETCHES_FILE_NAME)
 
     override fun read(): List<FeedItem> = runCatching {
-        if (!file.exists()) return emptyList()
-        val array = JSONArray(file.readText())
-        buildList(array.length()) {
-            for (index in 0 until array.length()) {
-                val obj = array.optJSONObject(index) ?: continue
-                val title = obj.optString("title")
-                if (title.isBlank()) continue
-                add(
-                    FeedItem(
-                        id = obj.optString("id"),
-                        sourceId = obj.optString("sourceId"),
-                        sourceName = obj.optString("sourceName"),
-                        title = title,
-                        link = obj.optString("link").takeIf { it.isNotBlank() },
-                        summary = obj.optString("summary").takeIf { it.isNotBlank() },
-                        imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() },
-                        publishedAt = obj.optLong("publishedAt").takeIf { it > 0L },
-                    ),
-                )
-            }
-        }
+        if (file.exists()) storiesFromJson(JSONArray(file.readText())) else emptyList()
     }.getOrDefault(emptyList())
 
-    override fun write(items: List<FeedItem>): Boolean = runCatching {
-        val array = JSONArray()
-        items.forEach { item ->
-            array.put(
-                JSONObject().apply {
-                    put("id", item.id)
-                    put("sourceId", item.sourceId)
-                    put("sourceName", item.sourceName)
-                    put("title", item.title)
-                    item.link?.let { put("link", it) }
-                    item.summary?.let { put("summary", it) }
-                    item.imageUrl?.let { put("imageUrl", it) }
-                    item.publishedAt?.let { put("publishedAt", it) }
-                },
-            )
-        }
-        file.replaceWith(array.toString())
-    }.getOrDefault(false)
+    override fun write(items: List<FeedItem>): Boolean =
+        runCatching { file.replaceWith(storiesToJson(items).toString()) }.getOrDefault(false)
 
     override fun readFetches(): Map<String, FeedFetch> = runCatching {
         OLD_FETCHES.forEach { name -> File(file.parentFile, name).delete() }
@@ -126,5 +90,47 @@ class FeedCache(context: Context) : FeedStorage {
          */
         const val FETCHES_FILE_NAME = "feed-fetches-2.json"
         val OLD_FETCHES = listOf("feed-fetches.json")
+    }
+}
+
+/** Stories as they are saved, on the phone and in a backup: what the list shows, without the full text. */
+internal fun storiesToJson(items: List<FeedItem>): JSONArray {
+    val array = JSONArray()
+    items.forEach { item ->
+        array.put(
+            JSONObject().apply {
+                put("id", item.id)
+                put("sourceId", item.sourceId)
+                put("sourceName", item.sourceName)
+                put("title", item.title)
+                item.link?.let { put("link", it) }
+                item.summary?.let { put("summary", it) }
+                item.imageUrl?.let { put("imageUrl", it) }
+                item.publishedAt?.let { put("publishedAt", it) }
+            },
+        )
+    }
+    return array
+}
+
+/** Reads back what [storiesToJson] wrote; anything without a title or an id is passed over. */
+internal fun storiesFromJson(array: JSONArray): List<FeedItem> = buildList(array.length()) {
+    for (index in 0 until array.length()) {
+        val obj = array.optJSONObject(index) ?: continue
+        val id = obj.optString("id")
+        val title = obj.optString("title")
+        if (id.isBlank() || title.isBlank()) continue
+        add(
+            FeedItem(
+                id = id,
+                sourceId = obj.optString("sourceId"),
+                sourceName = obj.optString("sourceName"),
+                title = title,
+                link = obj.optString("link").takeIf { it.isNotBlank() },
+                summary = obj.optString("summary").takeIf { it.isNotBlank() },
+                imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() },
+                publishedAt = obj.optLong("publishedAt").takeIf { it > 0L },
+            ),
+        )
     }
 }
