@@ -8,6 +8,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableFloatStateOf
@@ -145,6 +147,8 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     val view = LocalView.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
+    // Widgets keep it, inside a home screen that is laid out from the left; see [FromTheLeft].
+    val readingDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
 
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -512,9 +516,18 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
     // the panel. The feed counts from halfway in and the drawer once it's nearly up, as in Loom.
     val panelOverBars by remember {
         derivedStateOf {
-            overlay != Overlay.NONE || feedFraction() > 0.5f || drawer.fraction * (1f - drawerSlide) > 0.9f
+            overlay != Overlay.NONE || feedFraction() > 0.5f || drawer.fraction * (1f - drawerSlide) > 0.9f ||
+                (widgetPickerTarget != null && pickerDrag == null)
         }
     }
+    // Widgets that turn their pictures rest while there is nothing to be seen of them.
+    val homeCovered by remember {
+        derivedStateOf {
+            overlay != Overlay.NONE || feedFraction() >= 1f || drawer.fraction * (1f - drawerSlide) >= 1f ||
+                (widgetPickerTarget != null && pickerDrag == null)
+        }
+    }
+    LaunchedEffect(homeCovered) { binder.host.homeCovered = homeCovered }
     val darkTheme = isSystemInDarkTheme()
     LaunchedEffect(panelOverBars, darkTheme) { onBarIcons(if (panelOverBars) !darkTheme else null) }
     var drawerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -572,170 +585,177 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
                 ownsVertical = { binder.host.fingerOnList },
             ),
     ) {
-        HomeSurface(
-            dockSlots = layout.dockSlots,
-            homeItems = layout.homeItems,
-            appsByKey = appsByKey,
-            grid = grid,
-            iconSize = iconSizes.home,
-            locked = homeLocked,
-            showLabels = settings.showHomeLabels,
-            showDots = settings.notificationDots,
-            dots = if (settings.notificationDots) notifiedPackages else emptySet(),
-            pages = pageCount,
-            pagerState = pagerState,
-            onLaunch = { entry -> launch(entry) },
-            onLongPressDock = { slot ->
-                buzz()
-                dockSheetTarget = slot
-            },
-            onReorderDock = vm::moveDockSlotTo,
-            onFoldDock = vm::foldDockSlots,
-            onOpenDockFolder = { slot -> dockFolderId = slot.id },
-            onMoveDockToHome = { slotId, col, row -> vm.moveDockToHome(slotId, pagerState.targetPage, col, row) },
-            onFoldHomeIntoDock = vm::foldHomeIntoDock,
-            onMoveHomeToDock = vm::moveHomeToDock,
-            onDockBounds = { dockBounds = it },
-            externalDragPoint = {
-                when {
-                    drawerDragApp != null -> drawerDragPos
-                    pickerDrag != null -> pickerDragPos
-                    else -> null
-                }
-            },
-            externalDragSpan = { pickerDrag?.let { binder.spanFor(it.info) } },
-            pageKey = layout::pageId,
-            onExternalDropCell = { externalDropCell = it },
-            onExternalDockSpot = { externalDockSpot = it },
-            onOpenDrawer = { openDrawer() },
-            onOpenFolder = { item -> folderTargetId = item.id },
-            onDropItem = vm::dropHomeItem,
-            onLongPressItem = { item ->
-                buzz()
-                itemMenuId = item.id
-            },
-            onLongPressEmpty = {
-                buzz()
-                homeMenuOpen = true
-            },
-            onDoubleTapEmpty = { if (settings.doubleTapLock) lockScreen() },
-            onRemoveItem = { id ->
-                if (!vm.refuseWhenLocked()) {
-                    layout.homeItems.firstOrNull { it.id == id }?.let { binder.release(it.appWidgetId) }
-                    vm.removeHomeItem(id)
-                }
-            },
-            onLaunchShortcut = { item -> vm.launchPinned(item, launchSource()) },
-            // Picking an icon up to move it closes its menu, as in other launchers.
-            onDragBegan = {
-                itemMenuId = null
-                dockSheetTarget = null
-                resizeFor = null
-            },
-            dropBar = dropBar,
-            canUninstall = { app -> canUninstall(context, app) },
-            onUninstall = { app -> uninstallApp(context, app) },
-            resizingId = resizeFor,
-            onResizeWidget = { item, block -> vm.resizeWidget(item.id, block) },
-            onResizeDone = { resizeFor = null },
-            // As in Loom, a widget just moved can be resized straight away.
-            onWidgetDropped = { item -> resizeFor = item.id },
-            onNewPage = { draggedId ->
-                val pages = pagerState.pageCount
-                canAddPageFor(layout.homeItems, pages, draggedId).also { add -> if (add) dragPages = pages + 1 }
-            },
-            onDragOver = {
-                if (dragPages > 0) {
-                    // What was dropped there takes a moment to be saved; then the page is a real one.
-                    withTimeoutOrNull(DropConfirmMillis) { snapshotFlow { layout.pageCount }.first { it >= dragPages } }
-                    val last = layout.pageCount - 1
-                    if (pagerState.targetPage > last) {
-                        // Apart from this, which a new drag cuts short: a page must not stop halfway.
-                        scope.launch { pagerState.animateScrollToPage(last, animationSpec = PageSpring) }.join()
-                    }
-                    dragPages = 0
-                }
-            },
-            onRemoveDockSlot = { slot ->
-                val key = slot.appKey
-                if (key != null) vm.removeFromDock(key) else vm.removeDockFolder(slot.id)
-            },
-            shortcutIcon = { item -> shortcutIcons[item.id] },
-            widget = { item ->
-                if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-                    val info = remember(item.widgetProvider, packagesRevision) { binder.providerFor(item.widgetProvider) }
-                    WidgetPlaceholder(
-                        label = info?.loadLabel(context.packageManager),
-                        onSetUp = {
-                            if (info != null) {
-                                binder.bind(info, WidgetTarget.Placeholder(item.id))
-                            } else {
-                                toast(UiText.Res(R.string.msg_widget_provider_gone))
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    HomeWidgetView(host = binder.host, manager = binder.manager, widgetId = item.appWidgetId)
-                }
-            },
-        )
-
-        FeedPanel(
-            fraction = feedFraction,
-            agenda = agenda,
-            hasCalendar = hasCalendar,
-            feedState = feedState,
-            sources = layout.feeds,
-            starred = marks.starred,
-            read = marks.read,
-            largeImages = settings.feedLargeImages,
-            widgetFirst = settings.feedWidgetFirst,
-            widgetSlot = {
-                WidgetSlot(
-                    host = binder.host,
-                    manager = binder.manager,
-                    widgetId = layout.feedWidgetId,
-                    error = binder.feedError?.resolve(context),
-                    heightDp = settings.feedWidgetHeight,
-                    onHeightChange = { height -> vm.edit { setFeedWidgetHeight(height) } },
-                    onPick = { widgetPickerTarget = WidgetTarget.Feed },
-                    onClear = { binder.clearFeed(layout.feedWidgetId) },
-                )
-            },
-            onRefresh = vm::refreshFeed,
-            onGrantCalendar = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
-            onManageSources = { openOverlay(Overlay.SOURCES, fromSettings = false) },
-            onOpenLink = { link -> openExternal(context, link) },
-            onOpenArticle = { item -> readerArticle = item },
-            onSetStar = { id, star -> feedState.items.firstOrNull { it.id == id }?.let { vm.setStarred(it, star) } },
-            onSetRead = { id, isRead -> feedState.items.firstOrNull { it.id == id }?.let { vm.setRead(it, isRead) } },
-            // Inside the feed's sheet, as in Loom, so it has the same corners and slides out with it.
-            article = readerArticle?.let { article ->
-                {
-                    ArticleReaderScreen(
-                        item = article,
-                        textScale = FEED_TEXT_SCALES.getOrElse(settings.feedTextSize) { 1f },
-                        starred = article.id in marks.starred,
-                        read = article.id in marks.read,
-                        onClose = { readerArticle = null },
-                        onOpenOriginal = { article.link?.let { link -> openExternal(context, link) } },
-                        onSetStar = { star -> vm.setStarred(article, star) },
-                        onSetRead = { isRead -> vm.setRead(article, isRead) },
-                        feedText = vm::feedText,
-                        onShare = { article.link?.let { link -> shareLink(context, article.title, link) } },
-                    )
-                }
-            },
-            // Swiping left on the feed slides it back out, the way it was pulled in.
-            modifier = Modifier.feedSlideToClose(
-                enabled = feedOpen,
-                onProgress = { progress -> feedDrag.value = progress },
-                onSettle = { close, velocityX ->
-                    settleFeed(feedDrag.value ?: feedAnim.value, open = !close, velocityX = velocityX)
+        FromTheLeft {
+            HomeSurface(
+                dockSlots = layout.dockSlots,
+                homeItems = layout.homeItems,
+                appsByKey = appsByKey,
+                grid = grid,
+                iconSize = iconSizes.home,
+                locked = homeLocked,
+                showLabels = settings.showHomeLabels,
+                showDots = settings.notificationDots,
+                dots = { if (settings.notificationDots) notifiedPackages else emptySet() },
+                pages = pageCount,
+                pagerState = pagerState,
+                onLaunch = { entry -> launch(entry) },
+                onLongPressDock = { slot ->
+                    buzz()
+                    dockSheetTarget = slot
                 },
-            ),
-        )
+                onReorderDock = vm::moveDockSlotTo,
+                onFoldDock = vm::foldDockSlots,
+                onOpenDockFolder = { slot -> dockFolderId = slot.id },
+                onMoveDockToHome = { slotId, col, row -> vm.moveDockToHome(slotId, pagerState.targetPage, col, row) },
+                onFoldHomeIntoDock = vm::foldHomeIntoDock,
+                onMoveHomeToDock = vm::moveHomeToDock,
+                onDockBounds = { dockBounds = it },
+                externalDragPoint = {
+                    when {
+                        drawerDragApp != null -> drawerDragPos
+                        pickerDrag != null -> pickerDragPos
+                        else -> null
+                    }
+                },
+                externalDragSpan = { pickerDrag?.let { binder.spanFor(it.info) } },
+                pageKey = layout::pageId,
+                onExternalDropCell = { externalDropCell = it },
+                onExternalDockSpot = { externalDockSpot = it },
+                onOpenDrawer = { openDrawer() },
+                onOpenFolder = { item -> folderTargetId = item.id },
+                onDropItem = vm::dropHomeItem,
+                onLongPressItem = { item ->
+                    buzz()
+                    itemMenuId = item.id
+                },
+                onLongPressEmpty = {
+                    buzz()
+                    homeMenuOpen = true
+                },
+                onDoubleTapEmpty = { if (settings.doubleTapLock) lockScreen() },
+                onRemoveItem = { id ->
+                    if (!vm.refuseWhenLocked()) {
+                        layout.homeItems.firstOrNull { it.id == id }?.let { binder.release(it.appWidgetId) }
+                        vm.removeHomeItem(id)
+                    }
+                },
+                onLaunchShortcut = { item -> vm.launchPinned(item, launchSource()) },
+                // Picking an icon up to move it closes its menu, as in other launchers.
+                onDragBegan = {
+                    itemMenuId = null
+                    dockSheetTarget = null
+                    resizeFor = null
+                },
+                dropBar = dropBar,
+                canUninstall = { app -> canUninstall(context, app) },
+                onUninstall = { app -> uninstallApp(context, app) },
+                resizingId = resizeFor,
+                onResizeWidget = { item, block -> vm.resizeWidget(item.id, block) },
+                onResizeDone = { resizeFor = null },
+                // As in Loom, a widget just moved can be resized straight away.
+                onWidgetDropped = { item -> resizeFor = item.id },
+                onNewPage = { draggedId ->
+                    val pages = pagerState.pageCount
+                    canAddPageFor(layout.homeItems, pages, draggedId).also { add -> if (add) dragPages = pages + 1 }
+                },
+                onDragOver = {
+                    if (dragPages > 0) {
+                        // What was dropped there takes a moment to be saved; then the page is a real one.
+                        withTimeoutOrNull(DropConfirmMillis) { snapshotFlow { layout.pageCount }.first { it >= dragPages } }
+                        val last = layout.pageCount - 1
+                        if (pagerState.targetPage > last) {
+                            // Apart from this, which a new drag cuts short: a page must not stop halfway.
+                            scope.launch { pagerState.animateScrollToPage(last, animationSpec = PageSpring) }.join()
+                        }
+                        dragPages = 0
+                    }
+                },
+                onRemoveDockSlot = { slot ->
+                    val key = slot.appKey
+                    if (key != null) vm.removeFromDock(key) else vm.removeDockFolder(slot.id)
+                },
+                shortcutIcon = { item -> shortcutIcons[item.id] },
+                widget = { item ->
+                    if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                        val info = remember(item.widgetProvider, packagesRevision) { binder.providerFor(item.widgetProvider) }
+                        WidgetPlaceholder(
+                            label = info?.loadLabel(context.packageManager),
+                            onSetUp = {
+                                if (info != null) {
+                                    binder.bind(info, WidgetTarget.Placeholder(item.id))
+                                } else {
+                                    toast(UiText.Res(R.string.msg_widget_provider_gone))
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        CompositionLocalProvider(LocalLayoutDirection provides readingDirection) {
+                            HomeWidgetView(host = binder.host, manager = binder.manager, widgetId = item.appWidgetId)
+                        }
+                    }
+                },
+            )
+        }
+
+        // Stories, marks and the calendar change often, mostly while the feed is shut.
+        Apart {
+            FeedPanel(
+                fraction = feedFraction,
+                agenda = agenda,
+                hasCalendar = hasCalendar,
+                feedState = feedState,
+                sources = layout.feeds,
+                starred = marks.starred,
+                read = marks.read,
+                largeImages = settings.feedLargeImages,
+                widgetFirst = settings.feedWidgetFirst,
+                widgetSlot = {
+                    WidgetSlot(
+                        host = binder.host,
+                        manager = binder.manager,
+                        widgetId = layout.feedWidgetId,
+                        error = binder.feedError?.resolve(context),
+                        heightDp = settings.feedWidgetHeight,
+                        onHeightChange = { height -> vm.edit { setFeedWidgetHeight(height) } },
+                        onPick = { widgetPickerTarget = WidgetTarget.Feed },
+                        onClear = { binder.clearFeed(layout.feedWidgetId) },
+                    )
+                },
+                onRefresh = vm::refreshFeed,
+                onGrantCalendar = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) },
+                onManageSources = { openOverlay(Overlay.SOURCES, fromSettings = false) },
+                onOpenLink = { link -> openExternal(context, link) },
+                onOpenArticle = { item -> readerArticle = item },
+                onSetStar = { id, star -> feedState.items.firstOrNull { it.id == id }?.let { vm.setStarred(it, star) } },
+                onSetRead = { id, isRead -> feedState.items.firstOrNull { it.id == id }?.let { vm.setRead(it, isRead) } },
+                // Inside the feed's sheet, as in Loom, so it has the same corners and slides out with it.
+                article = readerArticle?.let { article ->
+                    {
+                        ArticleReaderScreen(
+                            item = article,
+                            textScale = FEED_TEXT_SCALES.getOrElse(settings.feedTextSize) { 1f },
+                            starred = article.id in marks.starred,
+                            read = article.id in marks.read,
+                            onClose = { readerArticle = null },
+                            onOpenOriginal = { article.link?.let { link -> openExternal(context, link) } },
+                            onSetStar = { star -> vm.setStarred(article, star) },
+                            onSetRead = { isRead -> vm.setRead(article, isRead) },
+                            feedText = vm::feedText,
+                            onShare = { article.link?.let { link -> shareLink(context, article.title, link) } },
+                        )
+                    }
+                },
+                // Swiping left on the feed slides it back out, the way it was pulled in.
+                modifier = Modifier.feedSlideToClose(
+                    enabled = feedOpen,
+                    onProgress = { progress -> feedDrag.value = progress },
+                    onSettle = { close, velocityX ->
+                        settleFeed(feedDrag.value ?: feedAnim.value, open = !close, velocityX = velocityX)
+                    },
+                ),
+            )
+        }
 
         // Drawn while any of it is on screen; its position is the only state involved.
         if (drawerShown) {
@@ -824,23 +844,27 @@ private fun LauncherContent(vm: LauncherViewModel, onBarIcons: (dark: Boolean?) 
             }
         }
 
-        drawerDragApp?.let { app ->
-            Box(
-                Modifier
-                    .offset {
-                        IntOffset(
-                            (drawerDragPos.x - ghostHalfPx).roundToInt(),
-                            (drawerDragPos.y - ghostHalfPx).roundToInt(),
-                        )
+        FromTheLeft {
+            Box(Modifier.fillMaxSize().zIndex(20f)) {
+                drawerDragApp?.let { app ->
+                    Box(
+                        Modifier
+                            .offset {
+                                IntOffset(
+                                    (drawerDragPos.x - ghostHalfPx).roundToInt(),
+                                    (drawerDragPos.y - ghostHalfPx).roundToInt(),
+                                )
+                            }
+                            .size(iconSizes.drawer)
+                            .zIndex(20f),
+                    ) {
+                        AppIcon(app, Modifier.fillMaxSize())
                     }
-                    .size(iconSizes.drawer)
-                    .zIndex(20f),
-            ) {
-                AppIcon(app, Modifier.fillMaxSize())
+                }
             }
         }
 
-        DropBar(dropBar, Modifier.align(Alignment.TopCenter))
+        FromTheLeft { DropBar(dropBar, Modifier.align(Alignment.TopCenter)) }
 
         AnimatedVisibility(
             visible = overlay == Overlay.TABS,

@@ -3,6 +3,12 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
@@ -30,6 +36,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Moves before the long-press timeout are left unconsumed so a parent list or pager can scroll. From
  * then on the finger is the tile's alone; [onHeld] says so at that moment, for a parent that watches
  * touches before the tile does. Once the menu is open the finger does nothing more until it is lifted.
+ *
+ * Screen readers and switches don't touch, so the tap and the long press are also offered to them as
+ * actions, under the tile's own text or [name] when it shows none.
  */
 @Composable
 fun Modifier.tileGestures(
@@ -41,6 +50,7 @@ fun Modifier.tileGestures(
     onDragEnd: () -> Unit,
     onHeld: () -> Unit = {},
     dragThreshold: Dp = 6.dp,
+    name: String? = null,
 ): Modifier {
     val held = rememberUpdatedState(onHeld)
     val tap = rememberUpdatedState(onTap)
@@ -48,7 +58,18 @@ fun Modifier.tileGestures(
     val dragStart = rememberUpdatedState(onDragStart)
     val drag = rememberUpdatedState(onDrag)
     val dragEnd = rememberUpdatedState(onDragEnd)
-    return pointerInput(key) {
+    return semantics(mergeDescendants = true) {
+        role = Role.Button
+        if (name != null) contentDescription = name
+        onClick {
+            tap.value()
+            true
+        }
+        onLongClick {
+            longPress.value()
+            true
+        }
+    }.pointerInput(key) {
     val threshold = dragThreshold.toPx()
     val slop = viewConfiguration.touchSlop
     awaitEachGesture {
@@ -109,7 +130,7 @@ fun Modifier.tileGestures(
  * widget at first: its taps, buttons and lists keep working, and a swipe that starts on it still
  * turns the page. Once the press has been held, the touch is the grid's alone, and the widget is told
  * its press was cancelled. Without that, letting go counted as a tap on the widget too, which opened
- * its app over the menu.
+ * its app over the menu. Screen readers are offered the long press as an action.
  */
 @Composable
 fun Modifier.widgetGestures(
@@ -124,7 +145,12 @@ fun Modifier.widgetGestures(
     val dragStart = rememberUpdatedState(onDragStart)
     val drag = rememberUpdatedState(onDrag)
     val dragEnd = rememberUpdatedState(onDragEnd)
-    return pointerInput(key) {
+    return semantics {
+        onLongClick {
+            longPress.value()
+            true
+        }
+    }.pointerInput(key) {
         val threshold = dragThreshold.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)

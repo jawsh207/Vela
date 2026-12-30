@@ -123,4 +123,15 @@ class FeedParserTest {
         val story = rss("<title>T</title><description>${"word ".repeat(60_000)}</description><link>https://s.example/1</link>")
         assertEquals("https://s.example/1", story.link)
     }
+
+    private fun parse(text: String) = FeedParser.parse(source, text.byteInputStream(), KXmlParser())
+
+    @Test
+    fun aFeedCutOffInTheMiddleKeepsTheStoriesBefore() {
+        val whole = """<rss><channel><item><title>One</title></item><item><title>Two</title>
+            <description>The rest of this one is miss"""
+        assertEquals(listOf("One"), parse(whole).map { it.title })
+        val broken = "<rss><channel><item><title>One</title></item><item><title>Two</oops></item></channel></rss>"
+        assertEquals(listOf("One"), parse(broken).map { it.title })
+    }
 }

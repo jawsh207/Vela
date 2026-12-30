@@ -1,5 +1,7 @@
 /**
- * Reading and writing plain-text files the person picks, used for OPML import and export.
+ * Reading and writing plain-text files the person picks, used for OPML import android.content.ContentResolver
+import java.io.OutputStream
+import and export.
  */
 package app.vela.launcher.util
 
@@ -25,7 +27,7 @@ object TextFiles {
 
     suspend fun write(context: Context, uri: Uri, text: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val stream = context.contentResolver.openOutputStream(uri)
+            val stream = context.contentResolver.openForWriting(uri)
                 ?: error("Could not open the chosen file")
             BufferedOutputStream(stream).use { output ->
                 output.write(text.toByteArray(Charsets.UTF_8))
@@ -33,3 +35,10 @@ object TextFiles {
         }
     }
 }
+
+/**
+ * Opens a picked file to be written over from the start. Asked for plainly, some file apps leave the end
+ * of a longer file that was there before, so the old text is asked to go first where that is possible.
+ */
+internal fun ContentResolver.openForWriting(uri: Uri): OutputStream? =
+    runCatching { openOutputStream(uri, "wt") }.getOrNull() ?: openOutputStream(uri)

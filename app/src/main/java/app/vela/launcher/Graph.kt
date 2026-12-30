@@ -4,6 +4,8 @@
  */
 package app.vela.launcher
 
+import android.net.http.HttpResponseCache
+import java.io.File
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -49,6 +51,10 @@ class Graph private constructor(context: Context) {
 
     init {
         IconShapes.refreshSystemMask(context)
+        // Pictures from feeds and articles are kept on the phone for as long as their website allows.
+        scope.launch(Dispatchers.IO) {
+            runCatching { HttpResponseCache.install(File(context.cacheDir, "pictures"), PICTURE_CACHE_BYTES) }
+        }
         scope.launch {
             prefs.settings.map { it.iconShape }.distinctUntilChanged().collect { IconShapes.select(it) }
         }
@@ -122,13 +128,17 @@ class Graph private constructor(context: Context) {
 
     /**
      * Whether a widget's own setup screen finished (true) or was backed out of (false). Android
-     * returns that answer to the activity, not to Compose, so MainActivity passes it on here.
+     * returns that answer to the activity, not to Compose, so MainActivity passes it on here. Kept until
+     * it is read, since it arrives before the screen is drawn when Vela was restarted meanwhile.
      */
-    val widgetConfigResults = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
+    val widgetConfigResults = MutableSharedFlow<Boolean>(replay = 1, extraBufferCapacity = 4)
 
     companion object {
         /** The request code a widget's setup screen is started with. */
         const val REQUEST_CONFIGURE_WIDGET = 0x5701
+
+        /** The most room pictures from the web may take on the phone. */
+        private const val PICTURE_CACHE_BYTES = 40L * 1024 * 1024
 
         @Volatile
         private var instance: Graph? = null

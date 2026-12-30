@@ -136,3 +136,22 @@ fun NewTabDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
         onDismiss = onDismiss,
     )
 }
+
+/** Asks before something is taken away for good: [title] is the question, [body] what goes with it. */
+@Composable
+fun ConfirmDialog(title: String, body: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                },
+            ) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}

@@ -5,6 +5,8 @@
  */
 package app.vela.launcher.data
 
+import app.vela.launcher.feed.storiesFromJson
+import app.vela.launcher.feed.storiesToJson
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -166,9 +168,10 @@ class Prefs(private val context: Context) {
 
     /**
      * Everything a backup holds, as JSON: the desktop (widgets as placeholders), the dock, the
-     * grid, drawer tabs, feeds with [marks], renamed and hidden apps, and every setting.
+     * grid, drawer tabs, feeds with [marks], renamed and hidden apps, and every setting. The starred
+     * stories themselves, [starred], go along too: their website may have stopped listing them.
      */
-    suspend fun exportSnapshot(marks: FeedMarkSets): String {
+    suspend fun exportSnapshot(marks: FeedMarkSets, starred: List<FeedItem>): String {
         val prefs = context.velaStore.data.first()
         val grid = decodeGrid(prefs)
         // A widget's id means nothing on another install, so a backup keeps only which widget it
@@ -214,21 +217,20 @@ class Prefs(private val context: Context) {
             put("iconShape", prefs[KEY_ICON_SHAPE] ?: "")
             put("starred", JSONArray(marks.starred.toList()))
             put("read", JSONArray(marks.read.toList()))
+            put("starredStories", storiesToJson(starred))
         }.toString(2)
     }
 
     /**
-     * Applies a backup and returns its read and starred marks for the feed, or null when the
-     * file is not a Vela backup this version understands.
+     * Applies a backup, except for its stories (see [backedUpFeed]). False, with nothing changed, when
+     * the file is not a Vela backup this version understands.
      *
      * Android ties a placed widget to the install that created it, so home screen widgets come back
      * as placeholders (no widget id) that are set up again with one tap, and the feed's widget slot
      * comes back empty. Apps that are not installed on this phone are left out, like Loom.
      */
-    suspend fun importSnapshot(raw: String, installed: InstalledApps): FeedMarkSets? {
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-        // Version 1 stored the dock as a plain list of app keys; version 2 can also hold folders.
-        if (root.optInt("version") !in 1..SNAPSHOT_VERSION) return null
+    suspend fun importSnapshot(raw: String, installed: InstalledApps): Boolean {
+        val root = backupOf(raw) ?: return false
 
         val rawGrid = root.optJSONObject("grid")
         val grid = GridConfig(
@@ -289,7 +291,7 @@ class Prefs(private val context: Context) {
             prefs[KEY_ICON_SHAPE] = root.optString("iconShape", "")
             prefs[KEY_WIDGET_ID] = AppWidgetManager.INVALID_APPWIDGET_ID
         }
-        return FeedMarkSets(starred = root.optStringSet("starred"), read = root.optStringSet("read"))
+        return true
     }
 
     /**
@@ -955,15 +957,6 @@ class Prefs(private val context: Context) {
         }
     }
 
-    private fun JSONObject.optStringSet(key: String): Set<String> {
-        val array = optJSONArray(key) ?: return emptySet()
-        return buildSet {
-            for (index in 0 until array.length()) {
-                array.optString(index).takeIf { it.isNotBlank() }?.let(::add)
-            }
-        }
-    }
-
     internal companion object {
         const val SNAPSHOT_VERSION = 2
 
@@ -1002,6 +995,32 @@ class Prefs(private val context: Context) {
         val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
         val KEY_STARRED = stringSetPreferencesKey("feed_starred")
         val KEY_READ = stringSetPreferencesKey("feed_read")
+
+        /** The backup in [raw]; null when it isn't one this version understands. */
+        private fun backupOf(raw: String): JSONObject? {
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+            // Version 1 stored the dock as a plain list of app keys; version 2 can also hold folders.
+            return root.takeIf { it.optInt("version") in 1..SNAPSHOT_VERSION }
+        }
+
+        /**
+         * A backup's read and starred marks, and its starred stories (none in one from before 0.3.11).
+         * Null when [raw] is not a Vela backup this version understands.
+         */
+        fun backedUpFeed(raw: String): Pair<FeedMarkSets, List<FeedItem>>? {
+            val root = backupOf(raw) ?: return null
+            val marks = FeedMarkSets(starred = root.optStringSet("starred"), read = root.optStringSet("read"))
+            return marks to root.optJSONArray("starredStories")?.let(::storiesFromJson).orEmpty()
+        }
+
+        private fun JSONObject.optStringSet(key: String): Set<String> {
+            val array = optJSONArray(key) ?: return emptySet()
+            return buildSet {
+                for (index in 0 until array.length()) {
+                    array.optString(index).takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        }
 
         fun decodeSettings(prefs: Preferences): LauncherSettings = LauncherSettings(
             doubleTapLock = prefs[KEY_DOUBLE_TAP_LOCK] ?: true,

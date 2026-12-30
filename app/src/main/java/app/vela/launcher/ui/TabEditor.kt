@@ -5,6 +5,8 @@
  */
 package app.vela.launcher.ui
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.rounded.Folder
 import app.vela.launcher.R
 import androidx.compose.ui.res.pluralStringResource
@@ -83,7 +85,10 @@ fun TabEditorScreen(
     var openTabId by remember(startTabId) { mutableStateOf(startTabId) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<DrawerTab?>(null) }
-    var query by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<DrawerTab?>(null) }
+    // What is searched for in one tab says nothing about the next.
+    var query by remember(openTabId) { mutableStateOf("") }
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     val openTab = tabs.firstOrNull { it.id == openTabId }
 
@@ -130,10 +135,11 @@ fun TabEditorScreen(
                         // A press on a tab's handle (its leading icon) drags the tab. Watched from
                         // the list itself, which doesn't move, in the Initial pass so the row
                         // doesn't also take it as a tap.
-                        .pointerInput(Unit) {
+                        .pointerInput(rightToLeft) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                if (down.position.x > handleZonePx) return@awaitEachGesture
+                                val fromStart = if (rightToLeft) size.width - down.position.x else down.position.x
+                                if (fromStart > handleZonePx) return@awaitEachGesture
                                 val info = listState.layoutInfo
                                 fun top(item: LazyListItemInfo) = (item.offset - info.viewportStartOffset).toFloat()
                                 val held = info.visibleItemsInfo.firstOrNull { item ->
@@ -253,7 +259,7 @@ fun TabEditorScreen(
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    IconButton(onClick = { onDelete(tab) }) {
+                                    IconButton(onClick = { deleting = tab }) {
                                         Icon(
                                             Icons.Rounded.Delete,
                                             contentDescription = stringResource(R.string.tabs_delete_named, tab.name),
@@ -307,6 +313,16 @@ fun TabEditorScreen(
                 creating = false
                 onCreate(name)
             },
+        )
+    }
+
+    deleting?.let { tab ->
+        ConfirmDialog(
+            title = stringResource(R.string.tabs_delete_ask),
+            body = stringResource(R.string.tabs_delete_ask_body, tab.name),
+            confirmLabel = stringResource(R.string.delete),
+            onConfirm = { onDelete(tab) },
+            onDismiss = { deleting = null },
         )
     }
 

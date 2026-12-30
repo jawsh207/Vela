@@ -72,7 +72,7 @@ the bottom.
   each time the home screen comes back into view, and drawn afresh when dark mode or the display
   size changes. One that can't be shown for now is tried again by itself. A swipe up or down on a list
   in a widget scrolls the list, unless all of it is already in view; stacks of pictures or cards
-  turn every 20 seconds.
+  turn every 20 seconds while they can be seen.
 - **Shortcuts from other apps.** When a browser, Contacts or a chat app offers *Add to home
   screen*, Vela asks once and puts the shortcut where there's room. Taking it off the home screen
   tells the app it is gone.
@@ -190,7 +190,7 @@ new grid shrinks to fit.
 ### Backup & restore
 A backup is one `.zip` file saved wherever you choose. It holds the home screen and dock (pages,
 folders, widgets, pinned shortcuts), every setting, drawer tabs, renamed and hidden apps, and
-your feeds with their read and starred stories. Restoring asks first, since it replaces what is there.
+your feeds with the starred stories and which ones were read. Restoring asks first, since it replaces what is there.
 Apps that aren't installed are left out, but not those of a locked Private Space. Widgets
 come back as placeholders you tap once to set up, because Android ties each placed widget to the
 installation that placed it. The same goes when Android itself moves Vela to a new phone.
@@ -209,6 +209,8 @@ Everything stays on the phone, in Vela's private storage; nothing is sent anywhe
   rewrite the layout.
 - **Drawn app icons** are kept in Vela's cache, so they show at once when it starts; Android may clear
   it, and then they are drawn again. Icons of Private Space apps are never kept.
+- **Pictures from feeds and articles** are in the same cache, up to 40 MB, for as long as their website
+  allows.
 - **Saved stories** are in a file of their own, replaced in one step so a crash can't leave half
   of it.
 
@@ -242,7 +244,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Drawer tabs screen | `ui/TabEditor.kt` |
 | Installed apps, profiles, app shortcuts | `data/AppRepository.kt` |
 | Starting apps and shortcuts, App info | `util/Launch.kt` |
-| Placing widgets (permission, setup, placement) | `ui/WidgetBinder.kt` |
+| Placing widgets (permission, setup, placement) | `ui/WidgetBinder.kt`, `ui/PendingWidget.kt` |
 | Widgets on the home screen and in the feed, widget picker | `ui/WidgetSlot.kt` |
 | Keeping widgets up to date, turning stacks, lists in widgets | `ui/WidgetHost.kt` |
 | How many cells a new widget takes | `data/WidgetSizing.kt` |

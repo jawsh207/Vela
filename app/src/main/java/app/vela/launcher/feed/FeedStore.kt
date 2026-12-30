@@ -4,6 +4,7 @@
  */
 package app.vela.launcher.feed
 
+import kotlinx.coroutines.sync.withLock
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import app.vela.launcher.data.FeedState
@@ -85,6 +86,8 @@ class FeedLoader : FeedSourceLoader {
                 val connection = Http.open(source.url) {
                     connectTimeout = 15_000
                     readTimeout = 15_000
+                    // Asked for to hear what is new, which a kept copy can't say.
+                    useCaches = false
                     setRequestProperty("User-Agent", Http.USER_AGENT)
                     setRequestProperty(
                         "Accept",
@@ -116,18 +119,18 @@ class FeedLoader : FeedSourceLoader {
 
     /** JSON Feed is recognised by its content type, or by a JSON document where XML was expected. */
     private fun parse(source: FeedSource, contentType: String?, body: ByteArray): List<FeedItem> {
-        val head = body.toString(Charsets.UTF_8).trimStart()
-        val json = contentType?.contains("json", ignoreCase = true) == true ||
-            head.startsWith("{")
+        val start = body.decodeToString(0, minOf(body.size, 64)).trimStart { it.isWhitespace() || it == '\uFEFF' }
+        val json = contentType?.contains("json", ignoreCase = true) == true || start.startsWith("{")
         return if (json) {
-            FeedParser.parseJson(source, head)
+            FeedParser.parseJson(source, body.decodeToString().removePrefix("\uFEFF").trimStart())
         } else {
             FeedParser.parse(source, ByteArrayInputStream(body))
         }
     }
 
     private companion object {
-        const val MAX_BODY_BYTES = 2 * 1024 * 1024
+        /** Room for feeds that carry years of whole articles; what is past it is left out. */
+        const val MAX_BODY_BYTES = 8 * 1024 * 1024
     }
 }
 
@@ -158,8 +161,27 @@ class FeedStore(
         if (_state.value.items.isNotEmpty()) return
         val cached = withContext(Dispatchers.IO) { cache.read() }
             .retained(keepDays, keep)
-        if (cached.isNotEmpty() && _state.value.items.isEmpty()) {
-            _state.value = _state.value.copy(items = cached)
+        _state.update { if (it.items.isEmpty()) it.copy(items = cached) else it }
+    }
+
+    /** The kept stories with these [ids], for a backup: their website may not list them any more. */
+    suspend fun stories(ids: Set<String>): List<FeedItem> = withContext(Dispatchers.IO) {
+        _state.value.items.ifEmpty { cache.read() }.filter { it.id in ids }
+    }
+
+    /** Adds [stories] from a backup to the ones kept here. */
+    suspend fun restore(stories: List<FeedItem>) {
+        if (stories.isEmpty()) return
+        change { items -> (items + stories).distinctBy { it.id }.sortedByDescending { it.publishedAt ?: 0L } }
+    }
+
+    /** Applies [change] to the kept stories and saves them, never in the middle of a refresh. */
+    private suspend fun change(change: (List<FeedItem>) -> List<FeedItem>) = refreshing.withLock {
+        withContext(Dispatchers.IO) {
+            val saved = cache.read()
+            val items = change(_state.value.items.ifEmpty { saved })
+            if (items == saved || cache.write(items)) onDisk = items
+            _state.update { it.copy(items = items) }
         }
     }
 
@@ -184,7 +206,8 @@ class FeedStore(
         keep: Set<String> = emptySet(),
     ) {
         if (sources.isEmpty()) {
-            _state.value = FeedState(items = _state.value.items.filter { it.id in keep })
+            change { items -> items.filter { it.id in keep } }
+            _state.update { FeedState(items = it.items) }
             return
         }
         // One is running already: this waits for it, then fetches only what it didn't, which is a
