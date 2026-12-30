@@ -11,6 +11,7 @@ import android.text.format.DateUtils
 import app.vela.launcher.R
 import app.vela.launcher.data.agendaDay
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -21,9 +22,7 @@ private fun zone(): ZoneId = ZoneId.systemDefault()
 fun formatClock(context: Context, millis: Long): String = DateFormat.getTimeFormat(context).format(millis)
 
 /** "Today", "Yesterday", "Tomorrow", a weekday and date this year, or a full date. */
-fun formatDayHeader(context: Context, millis: Long, now: Long): String {
-    val date = Instant.ofEpochMilli(millis).atZone(zone()).toLocalDate()
-    val today = Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
+fun formatDayHeader(context: Context, date: LocalDate, today: LocalDate): String {
     return when (date) {
         today -> context.getString(R.string.today)
         today.minusDays(1) -> context.getString(R.string.yesterday)

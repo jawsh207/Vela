@@ -52,6 +52,7 @@ import app.vela.launcher.data.dockAppKeys
 import app.vela.launcher.data.dockDefaults
 import app.vela.launcher.data.inNameOrder
 import app.vela.launcher.data.overfillsFolder
+import app.vela.launcher.data.profilesUsed
 import app.vela.launcher.data.removeFolderApp
 import app.vela.launcher.data.resolveHomeDrop
 import app.vela.launcher.data.shortcutsToRepin
@@ -173,6 +174,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Whether any of the feed is on screen, where the Coming up card is. */
     private var feedShown = false
+
+    /** Whether Android has agreed to tell about calendar changes. */
+    private var calendarWatched = false
     private var agendaLoad: Job? = null
 
     // Coming up follows calendar edits and alarm changes as they happen, as in Loom.
@@ -183,6 +187,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> agendaChanged()
+                Intent.ACTION_PROFILE_REMOVED -> {
+                    // Known by its number from before: Android may already have forgotten it.
+                    val user = intent.getParcelableExtra(Intent.EXTRA_USER, UserHandle::class.java)
+                    val removed = _profiles.value.firstOrNull { it.user == user }?.serial
+                    viewModelScope.launch { forgetGoneProfiles(setOfNotNull(removed)) }
+                    reloadApps(newPackage = null)
+                }
                 // A work profile paused or resumed, Private Space locked or unlocked.
                 else -> reloadApps(newPackage = null)
             }
@@ -208,19 +219,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _packagesRevision.value++
             reloadApps(newPackage)
         }
-        runCatching {
-            context.contentResolver.registerContentObserver(
-                CalendarContract.CONTENT_URI,
-                true,
-                calendarObserver,
-            )
-        }
+        watchCalendar()
         val filter = IntentFilter().apply {
             addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
             addAction(Intent.ACTION_PROFILE_AVAILABLE)
             addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_PROFILE_REMOVED)
         }
         runCatching { context.registerReceiver(changeReceiver, filter, Context.RECEIVER_NOT_EXPORTED) }
 
@@ -240,6 +246,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
 
         edit { tidyPages() }
+
+        // A profile can also have been removed while Vela wasn't running.
+        viewModelScope.launch { forgetGoneProfiles() }
 
         // Pinned shortcuts' icons come from their apps, so they're asked again after any install.
         viewModelScope.launch {
@@ -319,6 +328,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             installedApps.value = graph.apps.load()
             if (newPackage != null) placeNewApp(newPackage.first, newPackage.second)
         }
+    }
+
+    /**
+     * Takes away the icons of profiles that no longer exist: those Android just said it [removed], and
+     * any other the desktop or dock still has something of.
+     */
+    private suspend fun forgetGoneProfiles(removed: Set<Long> = emptySet()) {
+        val data = layout.first { it.loaded }
+        val used = profilesUsed(data.homeItems, data.dockSlots)
+        if (used.isEmpty()) return
+        val gone = withContext(Dispatchers.IO) { graph.apps.goneProfiles(used) } + used.intersect(removed)
+        if (gone.isNotEmpty()) prefs.forgetProfiles(gone)
     }
 
     /** "Add new apps to home screen": a fresh install gets an icon where there is room. */
@@ -633,6 +654,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         feedShown = shown
         if (shown) {
             _hasCalendar.value = graph.agenda.hasCalendarPermission()
+            // Access may have been given in Android's settings.
+            watchCalendar()
             reloadAgenda()
         } else {
             agendaLoad?.cancel()
@@ -647,7 +670,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun onCalendarPermission(granted: Boolean) {
         _hasCalendar.value = granted
-        if (granted) reloadAgenda()
+        if (granted) {
+            watchCalendar()
+            reloadAgenda()
+        }
+    }
+
+    /** Has Android tell about calendar changes. It refuses until calendar access is given, so this is tried again then. */
+    private fun watchCalendar() {
+        if (calendarWatched || !graph.agenda.hasCalendarPermission()) return
+        calendarWatched = runCatching {
+            context.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, calendarObserver)
+        }.isSuccess
     }
 
     /** The calendar or the next alarm changed. A sync reports dozens of changes, so this waits for a pause. */

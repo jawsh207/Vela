@@ -52,6 +52,8 @@ the bottom.
   in folders go from the home screen and the dock; a folder left empty goes too. An update doesn't
   count as a removal, and apps that are only unavailable for a while (a paused work profile, a
   locked Private Space) keep their places.
+- **Removed profiles.** When a work profile or Private Space is deleted from the phone, its icons and
+  pinned shortcuts go the same way, also if that happened while Vela wasn't running.
 - **Dock.** Its icons sit on the wallpaper at the home screen's size, with no bar behind them. The
   first and last line up with the home screen's outer columns and the others are spread evenly
   between them; a dock too full for that uses some of the space at its sides.
@@ -96,7 +98,7 @@ the home screen fades out behind it. The corners are as round as the phone's own
 Loom's.
 
 - **Drawer tabs.** Your own tabs (say, "Bank" or "Games"), each holding the apps you choose. They
-  sit centred, or scroll sideways when there are more than fit. Swipe left and right between them. An app in a tab shows only there, not under *All apps*. Each tab
+  sit centred, or scroll sideways when there are more than fit. Swipe left and right between them; the row follows. An app in a tab shows only there, not under *All apps*. Each tab
   ends with an **Add apps** tile that opens its list of apps to tick; backing out returns to the
   drawer. In Home settings › Drawer tabs, a tab is dragged by its handle to change the order (with
   *Move up* and *Move down* for TalkBack). Tabs remember the app, not one of its screens, so an
@@ -147,7 +149,8 @@ fades out behind it, like the app drawer.
   selected and copied.
 - If the page can't be read, the story shows the text its feed gives instead, and says so.
 - **Listen** reads an article aloud with the phone's text-to-speech engine, scrolling along; it can
-  be paused and picks up at the same paragraph.
+  be paused and picks up at the same paragraph. Music pauses while it reads. When a call or another
+  app takes over the sound, reading pauses, and goes on by itself if that was only for a while.
 - Redirects are followed, including from http to https. Plain, unencrypted http works too, for sites
   that have nothing else.
 - A **Back to top** button shows when scrolling back up in the list or an article.
@@ -161,7 +164,8 @@ fades out behind it, like the app drawer.
 - Vela checks for new stories in the background, from every hour to once a day (or only when the
   feed opens), optionally only on Wi-Fi, and never while the battery is low. This is the only part of Vela that uses the internet.
 - A refresh shows each website's stories as they arrive. It skips websites checked in the last five
-  minutes unless you refresh by hand, and asks the rest only for what changed since last time.
+  minutes unless you refresh by hand, and asks the rest only for what changed since last time. Those that couldn't be reached are named, with
+  what went wrong, at the end of the list.
 
 ## Settings
 
@@ -263,6 +267,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Feed panel | `ui/FeedPanel.kt` |
 | Feed sources screen, OPML | `ui/FeedSources.kt`, `feed/Opml.kt`, `util/TextFiles.kt` |
 | Fetching and keeping stories | `feed/FeedStore.kt`, `feed/FeedParser.kt`, `feed/FeedDiscovery.kt`, `feed/FeedCache.kt` |
+| The day headings between stories | `feed/FeedDays.kt` |
 | Read and starred marks | `feed/FeedMarks.kt` |
 | Background refresh | `feed/FeedRefreshService.kt` |
 | Article reader | `ui/ArticleReaderScreen.kt`, `feed/ReaderExtractor.kt`, `feed/ReaderBlocks.kt`, `util/RemoteImages.kt` |
