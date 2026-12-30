@@ -26,6 +26,8 @@
 - Status bar icons can be read over the widget picker.
 - Widgets are told their full size; it was a little less than they had.
 - A widget isn't lost when Android restarts Vela while the widget's setup screen is open.
+- A widget is added after you answer yes to Android's question whether Vela may show it. Vela took that
+  answer for a no.
 
 ## 0.3.10
 

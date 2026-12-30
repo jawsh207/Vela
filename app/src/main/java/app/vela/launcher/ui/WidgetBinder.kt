@@ -9,8 +9,6 @@
  */
 package app.vela.launcher.ui
 
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -31,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.vela.launcher.Graph
 import app.vela.launcher.R
@@ -72,8 +71,8 @@ class WidgetBinder internal constructor(
     private val vm: LauncherViewModel,
     private val scope: CoroutineScope,
     private val activity: Activity?,
-    /** Where [pending] is written down, so that it outlives this screen. */
-    private val saved: MutableState<String?>,
+    /** The widget waiting for an answer from another screen, which outlives this one. */
+    private val pending: PendingWidgetStore,
 ) {
     internal var currentPage: Int = 0
     internal var grid: GridConfig = GridConfig()
@@ -89,16 +88,12 @@ class WidgetBinder internal constructor(
     var feedError by mutableStateOf<UiText?>(null)
         private set
 
-    /** The widget waiting for an answer from another screen, if one is. */
-    private var pending: PendingWidget?
-        get() = saved.value?.let(PendingWidget::decode)
-        set(value) {
-            saved.value = value?.encode()
-        }
+    /** Whether Android's permission question was opened from here, so its answer will arrive here. */
+    private var asked = false
 
     /** The widget waiting at [step], which waits no longer. */
     private fun answered(step: PendingWidget.Step): PendingWidget? =
-        pending?.takeIf { it.step == step }?.also { pending = null }
+        pending.widget?.takeIf { it.step == step }?.also { pending.widget = null }
 
     /** The provider a placeholder stands for, when it is still installed. */
     fun providerFor(flattened: String?): AppWidgetProviderInfo? {
@@ -116,14 +111,15 @@ class WidgetBinder internal constructor(
             return
         }
         // The framework needs the person to confirm binding this provider to Vela once.
-        pending = PendingWidget(PendingWidget.Step.BIND, id, info.provider.flattenToString(), target)
+        pending.widget = PendingWidget(PendingWidget.Step.BIND, id, info.provider.flattenToString(), target)
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
         }
+        asked = true
         val opened = runCatching { bindLauncher?.launch(intent) }.isSuccess && bindLauncher != null
         if (!opened) {
-            pending = null
+            pending.widget = null
             release(id)
             fail(target, UiText.Res(R.string.msg_widget_no_permission_screen))
         }
@@ -131,10 +127,8 @@ class WidgetBinder internal constructor(
 
     internal fun onBindResult(result: ActivityResult) {
         val (_, id, provider, target) = answered(PendingWidget.Step.BIND) ?: return
-        val info = providerFor(provider)
-        val bound = info != null &&
-            runCatching { manager.bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)
-        if (info != null && bound) {
+        val info = boundProvider(id, provider)
+        if (info != null) {
             setUp(target, id, info)
         } else {
             release(id)
@@ -148,6 +142,31 @@ class WidgetBinder internal constructor(
     }
 
     /**
+     * The home screen is back in front. A permission question asked before Vela was restarted has been
+     * answered by now, but the answer went to the screen that asked; whether the widget may be shown
+     * can still be seen.
+     */
+    internal fun onBack() {
+        if (asked) return
+        val (_, id, provider, target) = answered(PendingWidget.Step.BIND) ?: return
+        val info = boundProvider(id, provider)
+        if (info != null) setUp(target, id, info) else release(id)
+    }
+
+    /**
+     * What Android knows of the widget [id], once it belongs to [provider]; null if it doesn't. Android's
+     * question binds the widget itself when the answer is yes, and binding it a second time is refused,
+     * so it is looked up first.
+     */
+    private fun boundProvider(id: Int, provider: String): AppWidgetProviderInfo? {
+        val wanted = ComponentName.unflattenFromString(provider) ?: return null
+        fun current() = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()?.takeIf { it.provider == wanted }
+        current()?.let { return it }
+        val bound = runCatching { manager.bindAppWidgetIdIfAllowed(id, wanted) }.getOrDefault(false)
+        return if (bound) current() ?: providerFor(provider) else null
+    }
+
+    /**
      * Opens the widget's own setup screen if it has one (a weather widget's place, a notes widget's
      * note), the way Launcher3 does; widgets that say setup is optional go straight in.
      */
@@ -158,13 +177,13 @@ class WidgetBinder internal constructor(
             place(target, id, info)
             return
         }
-        pending = PendingWidget(PendingWidget.Step.SETUP, id, info.provider.flattenToString(), target)
+        pending.widget = PendingWidget(PendingWidget.Step.SETUP, id, info.provider.flattenToString(), target)
         val started = runCatching {
             host.startAppWidgetConfigureActivityForResult(activity, id, 0, Graph.REQUEST_CONFIGURE_WIDGET, null)
         }.isSuccess
         if (!started) {
             // The setup screen could not be opened; place the widget as it is rather than lose it.
-            pending = null
+            pending.widget = null
             place(target, id, info)
         }
     }
@@ -289,7 +308,6 @@ fun rememberWidgetBinder(
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val graph = remember { Graph.of(context) }
-    val saved = rememberSaveable { mutableStateOf<String?>(null) }
     val binder = remember {
         WidgetBinder(
             host = VelaWidgetHost(context, WIDGET_HOST_ID),
@@ -297,7 +315,7 @@ fun rememberWidgetBinder(
             vm = vm,
             scope = scope,
             activity = activity,
-            saved = saved,
+            pending = PendingWidgetStore(context),
         )
     }
     binder.currentPage = currentPage
@@ -315,6 +333,10 @@ fun rememberWidgetBinder(
     LifecycleStartEffect(binder) {
         binder.host.listen()
         onStopOrDispose { binder.host.rest() }
+    }
+    LifecycleResumeEffect(binder) {
+        binder.onBack()
+        onPauseOrDispose { }
     }
     LaunchedEffect(binder) { binder.checkPlacedWidgets() }
     LaunchedEffect(binder) {
