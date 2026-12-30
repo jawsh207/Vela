@@ -5,6 +5,9 @@
  */
 package app.vela.launcher.ui
 
+import android.content.Context
+import androidx.core.content.edit
+
 /** The widget with [id] from [provider] (its component, flattened), waiting at [step], to go to [target]. */
 data class PendingWidget(val step: Step, val id: Int, val provider: String, val target: WidgetTarget) {
 
@@ -35,5 +38,22 @@ data class PendingWidget(val step: Step, val id: Int, val provider: String, val 
             }
             PendingWidget(Step.valueOf(parts[0]), parts[1].toInt(), parts[2], target)
         }.getOrNull()
+    }
+}
+
+/**
+ * Where the waiting widget is written down. Not in the screen's saved state: Android asks for that only
+ * once the screen is hidden, and many setup screens are dialogs that leave some of it in sight.
+ */
+class PendingWidgetStore(context: Context) {
+    private val file = context.applicationContext.getSharedPreferences("pending_widget", Context.MODE_PRIVATE)
+
+    /** The widget that is waiting; null when none is. */
+    var widget: PendingWidget?
+        get() = file.getString(KEY, null)?.let(PendingWidget::decode)
+        set(value) = file.edit { if (value == null) remove(KEY) else putString(KEY, value.encode()) }
+
+    private companion object {
+        const val KEY = "widget"
     }
 }
