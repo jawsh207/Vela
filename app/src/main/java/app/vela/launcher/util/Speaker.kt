@@ -6,6 +6,9 @@ package app.vela.launcher.util
 import app.vela.launcher.R
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +36,9 @@ data class Passage(val block: Int, val text: String)
  *   voice has no data for the phone's locale;
  * - the first utterance is watched, so an engine that accepts text but never starts reading says
  *   so instead of leaving the button stuck on "Pause".
+ *
+ * Music and other sound pause while it reads and go on afterwards. When something else needs the sound,
+ * a call for instance, reading pauses, and goes on by itself if that was only for a while.
  */
 class Speaker(context: Context) {
 
@@ -58,6 +64,19 @@ class Speaker(context: Context) {
     private var next = 0
     private var heard = false
 
+    /** True while another app has the sound for a while, and reading goes on when it is done. */
+    private var interrupted = false
+
+    private val audio = appContext.getSystemService(AudioManager::class.java)
+    private val voice = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(voice)
+        .setOnAudioFocusChangeListener(::onFocusChange, main)
+        .build()
+
     private val watchdog = Runnable {
         if (speaking && !heard) {
             stop()
@@ -75,22 +94,58 @@ class Speaker(context: Context) {
         if (this.passages.isEmpty()) return
         block = this.passages.first().block
         started = true
-        speaking = true
-        speakFromNext()
+        if (takeSound()) speakFromNext()
     }
 
     /** Falls silent, keeping its place. */
     fun pause() {
         if (!speaking) return
+        interrupted = false
+        fallSilent()
+        audio.abandonAudioFocusRequest(focus)
+    }
+
+    private fun fallSilent() {
         speaking = false
         main.removeCallbacks(watchdog)
         engine?.stop()
     }
 
+    /** Asks for the sound, so other apps pause theirs. Without it nothing is read: a call has it, say. */
+    private fun takeSound(): Boolean {
+        interrupted = false
+        speaking = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!speaking) tell(R.string.tts_sound_taken)
+        return speaking
+    }
+
+    private fun onFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                interrupted = false
+                if (speaking) fallSilent()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (speaking) {
+                interrupted = true
+                fallSilent()
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> if (interrupted) {
+                interrupted = false
+                speaking = true
+                readOn()
+            }
+            // Something short, like a notification's sound, can play over the reading.
+            else -> Unit
+        }
+    }
+
     /** Reads on from the start of the paragraph it was paused in. */
     fun resume() {
         if (!started || speaking) return
-        speaking = true
+        if (takeSound()) readOn()
+    }
+
+    private fun readOn() {
         // Long paragraphs are read in several chunks; go back to this one's first.
         while (next > 0 && passages[next - 1].block == passages[next].block) next--
         speakFromNext()
@@ -98,13 +153,13 @@ class Speaker(context: Context) {
 
     /** Falls silent and forgets the article. */
     fun stop() {
-        main.removeCallbacks(watchdog)
-        speaking = false
+        interrupted = false
+        fallSilent()
+        audio.abandonAudioFocusRequest(focus)
         started = false
         passages = emptyList()
         next = 0
         block = -1
-        engine?.stop()
     }
 
     /** Stops, and lets the engine go. */
@@ -132,6 +187,7 @@ class Speaker(context: Context) {
                     return@post
                 }
                 ready = true
+                engine?.setAudioAttributes(voice)
                 engine?.setOnUtteranceProgressListener(progress)
                 if (speaking) speakFromNext()
             }

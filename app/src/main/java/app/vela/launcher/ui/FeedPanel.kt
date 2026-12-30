@@ -10,6 +10,9 @@
  */
 package app.vela.launcher.ui
 
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,11 +102,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.vela.launcher.data.AgendaItem
 import app.vela.launcher.data.AgendaKind
 import app.vela.launcher.data.FeedItem
 import app.vela.launcher.data.FeedSource
 import app.vela.launcher.data.FeedState
+import app.vela.launcher.feed.dayOf
+import app.vela.launcher.feed.storiesByDay
 import app.vela.launcher.util.RemoteImages
 import app.vela.launcher.util.Speaker
 import app.vela.launcher.util.formatAgendaDay
@@ -233,8 +240,9 @@ fun FeedPanel(
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    val now = remember(feedState.lastRefreshedAt) { System.currentTimeMillis() }
-                    val rows = remember(visible) { buildFeedRows(context, visible) }
+                    val now = rememberFeedClock(feedState.lastRefreshedAt)
+                    val today = dayOf(now, ZoneId.systemDefault())
+                    val rows = remember(visible, today) { buildFeedRows(context, visible, today) }
 
                     val listState = rememberLazyListState()
                     LazyColumn(
@@ -353,7 +361,7 @@ fun FeedPanel(
                         if (feedState.errors.isNotEmpty()) {
                             item {
                                 Column(Modifier.padding(top = 10.dp)) {
-                                    FeedErrors(feedState.errors, onManageSources)
+                                    FeedErrors(feedState.errors, sources, onManageSources)
                                 }
                             }
                         }
@@ -873,7 +881,7 @@ private fun listenText(context: Context, item: FeedItem): String = buildString {
 }
 
 @Composable
-private fun FeedErrors(errors: Map<String, String>, onManageSources: () -> Unit) {
+private fun FeedErrors(errors: Map<String, String>, sources: List<FeedSource>, onManageSources: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -885,9 +893,10 @@ private fun FeedErrors(errors: Map<String, String>, onManageSources: () -> Unit)
                 color = MaterialTheme.colorScheme.error,
             )
             Spacer(Modifier.height(4.dp))
-            errors.values.take(3).forEach { message ->
+            errors.entries.take(3).forEach { (id, message) ->
+                val name = sources.firstOrNull { it.id == id }?.name
                 Text(
-                    text = message,
+                    text = if (name == null) message else stringResource(R.string.feed_error_line, name, message),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -905,18 +914,34 @@ private sealed interface FeedRow {
 }
 
 /** Groups articles under day headers, newest first, and numbers them for the segmented shapes. */
-private fun buildFeedRows(context: Context, items: List<FeedItem>): List<FeedRow> {
-    if (items.isEmpty()) return emptyList()
-    val now = System.currentTimeMillis()
+private fun buildFeedRows(context: Context, items: List<FeedItem>, today: LocalDate): List<FeedRow> {
     val rows = ArrayList<FeedRow>(items.size + 8)
-    var lastLabel: String? = null
-    items.forEachIndexed { index, item ->
-        val label = item.publishedAt?.let { formatDayHeader(context, it, now) } ?: context.getString(R.string.earlier)
-        if (label != lastLabel) {
-            rows += FeedRow.Day(label)
-            lastLabel = label
-        }
-        rows += FeedRow.Article(item = item, index = index, total = items.size)
+    storiesByDay(items, ZoneId.systemDefault()).forEach { (day, stories) ->
+        // Written out once for each day: with a thousand stories, once for each of them takes a while.
+        rows += FeedRow.Day(day?.let { formatDayHeader(context, it, today) } ?: context.getString(R.string.earlier))
+        stories.forEach { (index, item) -> rows += FeedRow.Article(item = item, index = index, total = items.size) }
     }
     return rows
+}
+
+/**
+ * The time the list goes by, for its day headings and how old each story is. It is read again after a
+ * refresh, when Vela comes back into view and as a new day begins, so an open feed doesn't go on
+ * calling yesterday "Today".
+ */
+@Composable
+private fun rememberFeedClock(refreshedAt: Long): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(refreshedAt) { now = System.currentTimeMillis() }
+    LifecycleResumeEffect(Unit) {
+        now = System.currentTimeMillis()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(now) {
+        val zone = ZoneId.systemDefault()
+        val midnight = dayOf(now, zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        delay((midnight - System.currentTimeMillis()).coerceAtLeast(1_000))
+        now = System.currentTimeMillis()
+    }
+    return now
 }

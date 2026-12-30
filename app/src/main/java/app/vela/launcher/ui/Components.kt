@@ -6,6 +6,7 @@
  */
 package app.vela.launcher.ui
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -52,8 +54,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -259,7 +263,8 @@ fun BackTopBar(
 /**
  * A connected row of choices: the selected one grows into a pill in the accent colour, the rest sit
  * on surfaceBright. Centred while they fit, and scrolls sideways when there are more. With [onAdd], a "+" chip
- * closes the row, the way Loom's drawer offers a new tab.
+ * closes the row, the way Loom's drawer offers a new tab. The row follows when the selected choice is
+ * one that is out of sight, as after swiping from one to the next.
  */
 @Composable
 fun ConnectedTabs(
@@ -269,7 +274,19 @@ fun ConnectedTabs(
     modifier: Modifier = Modifier,
     onAdd: (() -> Unit)? = null,
 ) {
+    val row = rememberLazyListState()
+    LaunchedEffect(selectedIndex, labels.size) {
+        val shown = snapshotFlow { row.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        val chip = shown.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+        val whole = chip != null && chip.offset >= 0 &&
+            chip.offset + chip.size <= shown.viewportEndOffset - shown.afterContentPadding
+        // A little of the one before stays in sight, to show there is more that way.
+        if (!whole && selectedIndex in labels.indices) {
+            row.animateScrollToItem(selectedIndex, scrollOffset = -shown.viewportSize.width / 6)
+        }
+    }
     LazyRow(
+        state = row,
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SEGMENT_GAP, Alignment.CenterHorizontally),
         contentPadding = PaddingValues(horizontal = 2.dp),
