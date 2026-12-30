@@ -155,11 +155,11 @@ fades out behind it, like the app drawer.
 - Stories stay for the time you choose (a week to a year), even after their website stops listing
   them. Starred stories stay until you unstar them.
 - **At the top** can sit a widget of your choice and a **Coming up** card: your next alarm and the
-  coming week's calendar events with the day of any that aren't today, updated as soon as they
-  change. Hidden calendars and events you declined are left out. Calendar access is asked for
+  coming week's calendar events with the day of any that aren't today, brought up to date as the
+  feed opens and whenever they change while it is open. Hidden calendars and events you declined are left out. Calendar access is asked for
   from the card; without it the card shows just the alarm.
 - Vela checks for new stories in the background, from every hour to once a day (or only when the
-  feed opens), optionally only on Wi-Fi. This is the only part of Vela that uses the internet.
+  feed opens), optionally only on Wi-Fi, and never while the battery is low. This is the only part of Vela that uses the internet.
 - A refresh shows each website's stories as they arrive. It skips websites checked in the last five
   minutes unless you refresh by hand, and asks the rest only for what changed since last time.
 
@@ -207,6 +207,8 @@ Everything stays on the phone, in Vela's private storage; nothing is sent anywhe
   feeds, switches) are in one settings file.
 - **Read and starred marks** are in a settings file of their own, so marking a story read doesn't
   rewrite the layout.
+- **Drawn app icons** are kept in Vela's cache, so they show at once when it starts; Android may clear
+  it, and then they are drawn again. Icons of Private Space apps are never kept.
 - **Saved stories** are in a file of their own, replaced in one step so a crash can't leave half
   of it.
 
@@ -219,7 +221,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | The home activity, bar colours, widget setup results | `MainActivity.kt` |
 | "Add to home screen" from other apps | `PinShortcutActivity.kt` |
 | Double-tap to lock, swipe down for notifications | `VelaAccessibilityService.kt`, `ui/Gestures.kt` |
-| Notification dots | `VelaNotificationListener.kt` |
+| Notification dots | `VelaNotificationListener.kt`, `data/NotifiedApps.kt` |
 | What lives as long as the app (settings, apps, feed) | `Graph.kt` |
 | The home screen's state and every change it makes | `ui/LauncherViewModel.kt` |
 | Arranging the home screen, feed, drawer and menus | `ui/LauncherScreen.kt` |
@@ -250,6 +252,7 @@ All of these are in `app/src/main/java/app/vela/launcher/`.
 | Data types | `data/Models.kt` |
 | Colourful GrapheneOS icons | `util/ColoredIcons.kt` |
 | Icon sizes | `data/IconSizing.kt`, `ui/IconSizes.kt` |
+| Keeping drawn icons on the phone | `util/IconFiles.kt` |
 | Icon shapes, drawing icons in them | `ui/IconShape.kt`, `util/IconRenderer.kt` |
 | Answering Wallpaper & style (icon shape, app names) | `LauncherCustomizationProvider.kt` |
 | The family look: theme, cards, headings, top bar, search bar | `ui/theme/Theme.kt`, `ui/Components.kt` |

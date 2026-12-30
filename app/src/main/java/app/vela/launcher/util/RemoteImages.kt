@@ -13,8 +13,8 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 
 /**
- * A deliberately small image loader for feed pictures: download and decode on IO at no more than
- * screen size, keep recent ones in a memory-sized cache, and never throw. Keeping this in-house avoids pulling an image library into a launcher
+ * A deliberately small image loader for feed pictures: download and decode on IO at about the size
+ * they are shown at, keep recent ones in a memory-sized cache, and never throw. Keeping this in-house avoids pulling an image library into a launcher
  * for what is at most a postage-stamp preview.
  */
 object RemoteImages {
@@ -30,11 +30,21 @@ object RemoteImages {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
 
-    fun cached(url: String?): ImageBitmap? = url?.let { cache.get(it) }
+    /** The picture at [url] if it is in memory; see [load] for [tilePx]. */
+    fun cached(url: String?, tilePx: Int = 0): ImageBitmap? = url?.let {
+        // One for the whole screen will do for a tile, but not the other way round.
+        cache.get(it) ?: if (tilePx > 0) cache.get(tileKey(it, tilePx)) else null
+    }
 
-    suspend fun load(url: String?): ImageBitmap? {
+    private fun tileKey(url: String, tilePx: Int) = "$tilePx $url"
+
+    /**
+     * The picture at [url], for the width of the screen, or for a square tile of [tilePx] when that is
+     * given: a list full of tiles would otherwise hold a screenful of pixels for each.
+     */
+    suspend fun load(url: String?, tilePx: Int = 0): ImageBitmap? {
         if (url.isNullOrBlank()) return null
-        cache.get(url)?.let { return it }
+        cached(url, tilePx)?.let { return it }
         return withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
             runCatching {
@@ -45,21 +55,31 @@ object RemoteImages {
                 }
                 val bytes = connection!!.inputStream.use { it.readAtMost(MAX_BYTES + 1) }
                 if (bytes.size > MAX_BYTES) return@runCatching null
-                decodeScaled(bytes)?.asImageBitmap()?.also { cache.put(url, it) }
+                decodeScaled(bytes, tilePx)?.asImageBitmap()?.also {
+                    cache.put(if (tilePx > 0) tileKey(url, tilePx) else url, it)
+                }
             }.getOrNull().also { connection?.disconnect() }
         }
     }
 
     /**
-     * Decodes at about the size the screen needs, by halving for as long as that leaves at least
-     * [MAX_SIDE_PX]: a 4000-pixel photo becomes a 2000-pixel one, a quarter of the memory.
+     * How many times smaller a [width] by [height] picture can be decoded, by halving for as long as
+     * that leaves enough: [MAX_SIDE_PX] on the long side for the screen, so a 4000-pixel photo becomes
+     * a 2000-pixel one, a quarter of the memory; or [tilePx] on the short side, which fills a tile.
      */
-    private fun decodeScaled(bytes: ByteArray): Bitmap? {
+    internal fun sampleFor(width: Int, height: Int, tilePx: Int): Int {
+        val side = if (tilePx > 0) minOf(width, height) else maxOf(width, height)
+        val enough = if (tilePx > 0) tilePx else MAX_SIDE_PX
+        var sample = 1
+        while (side / (sample * 2) >= enough) sample *= 2
+        return sample
+    }
+
+    private fun decodeScaled(bytes: ByteArray, tilePx: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE_PX) sample *= 2
+        val sample = sampleFor(bounds.outWidth, bounds.outHeight, tilePx)
         return BitmapFactory.decodeByteArray(
             bytes,
             0,

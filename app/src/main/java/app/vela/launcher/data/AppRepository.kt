@@ -6,15 +6,24 @@ package app.vela.launcher.data
 
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.vela.launcher.ui.IconShapes
 import app.vela.launcher.util.ColoredIcons
+import app.vela.launcher.util.IconFiles
 import app.vela.launcher.util.IconRenderer
+import app.vela.launcher.util.iconFileName
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,7 +35,8 @@ import java.text.Collator
  * the API a launcher is meant to use: it exposes work-profile apps without QUERY_ALL_PACKAGES.
  *
  * App icons pass through [ColoredIcons] on the way in, so GrapheneOS's white-tile icons become the
- * app's colour with a white symbol; the in-memory icon cache keeps the redraw once per app.
+ * app's colour with a white symbol. Drawn icons are kept in memory, and on the phone in [IconFiles],
+ * so an icon is drawn once until the app is updated or icons are to look different.
  */
 class AppRepository(private val context: Context) {
 
@@ -36,6 +46,8 @@ class AppRepository(private val context: Context) {
     // thread) fills them, hence a concurrent map; a holder lets "no icon" be remembered too.
     private val iconCache = ConcurrentHashMap<String, DrawnIcon>()
     private var cacheShape: String? = null
+    private val iconFiles = IconFiles(File(context.cacheDir, "icons"))
+    private val saving = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     // An install and the first load can both ask for the list at once; one load at a time keeps
     // the icon cache consistent.
@@ -59,6 +71,10 @@ class AppRepository(private val context: Context) {
         // The shape picked in Wallpaper & style; the cache is cleared when it changes.
         val shape = IconShapes.currentPath()
         val out = ArrayList<AppEntry>(128)
+        val look = iconLook(iconPx, density, shapeKey)
+        // Icons drawn just now, to be saved under these names, and the names of all in use.
+        val drawn = HashMap<String, ImageBitmap>()
+        val inUse = HashSet<String>()
 
         val profiles: List<UserHandle> = runCatching { launcher.profiles }
             .getOrElse { listOf(Process.myUserHandle()) }
@@ -71,7 +87,14 @@ class AppRepository(private val context: Context) {
             activities.forEach { info ->
                 val component = info.componentName ?: return@forEach
                 val key = appKey(component.packageName, component.className, serial)
+                // Private Space apps leave no trace outside it: their icons are never saved.
+                val file = if (profile.kind == ProfileKind.PRIVATE) {
+                    null
+                } else {
+                    iconFileName(key, info.applicationInfo?.sourceDir.orEmpty(), look).also(inUse::add)
+                }
                 val icon = iconCache.getOrPut(key) {
+                    file?.let(iconFiles::read)?.let { return@getOrPut DrawnIcon(it.asImageBitmap()) }
                     DrawnIcon(
                         runCatching {
                             val drawable = ColoredIcons.apply(
@@ -82,7 +105,7 @@ class AppRepository(private val context: Context) {
                             // The work badge is drawn over the icon by AppIcon rather than into it,
                             // since the icon's shape would cut it off.
                             IconRenderer.render(drawable, iconPx, shape).asImageBitmap()
-                        }.getOrNull()
+                        }.getOrNull()?.also { if (file != null) drawn[file] = it }
                     )
                 }.bitmap
                 val label = info.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -100,7 +123,26 @@ class AppRepository(private val context: Context) {
             }
         }
 
+        // Afterwards, so that nobody waits for it.
+        saving.launch {
+            drawn.forEach { (name, icon) -> iconFiles.write(name, icon.asAndroidBitmap()) }
+            if (inUse.isNotEmpty()) iconFiles.keepOnly(inUse)
+        }
         inNameOrder(out.distinctBy { it.key })
+    }
+
+    /**
+     * What all drawn icons have in common; when any of it changes, saved ones no longer fit. Besides
+     * their size and shape that is the theme and wallpaper colour, which some apps' icons follow,
+     * and the versions of Android (whose own apps are updated with it) and Vela.
+     */
+    private fun iconLook(sizePx: Int, density: Int, shape: String): String {
+        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val accent = context.getColor(android.R.color.system_accent1_500)
+        val vela = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+        return listOf(sizePx, density, night, accent, Build.FINGERPRINT, vela, shape).joinToString("|")
     }
 
     /** The profile a stored serial number stands for; null when that profile is gone. */

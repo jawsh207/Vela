@@ -4,11 +4,13 @@
  */
 package app.vela.launcher
 
+import app.vela.launcher.data.NotifiedApps
 import app.vela.launcher.data.appKey
 import app.vela.launcher.data.tabKeyOf
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.UserHandle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -22,32 +24,42 @@ import kotlinx.coroutines.flow.asStateFlow
  * A listener service is the only way an app may learn that, so Vela keeps just the package names
  * with an active notification and nothing else: no titles, no text, no icons. The dots are on by
  * default but do nothing until the user grants notification access in system settings.
+ *
+ * The whole list is asked for once, as Android connects the service; from then on each notification
+ * that comes or goes is counted by itself. Android calls all of this on the main thread.
  */
 class VelaNotificationListener : NotificationListenerService() {
 
+    private val notified = NotifiedApps()
+
+    /** Each profile's serial number, asked for once: it never changes. */
+    private val serials = HashMap<UserHandle, Long?>()
+
     override fun onListenerConnected() {
-        publish()
+        notified.clear()
+        runCatching { activeNotifications }.getOrNull().orEmpty().forEach { notified.add(it.key, appOf(it)) }
+        _packages.value = notified.apps
     }
 
     override fun onListenerDisconnected() {
+        notified.clear()
         _packages.value = emptySet()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        publish()
+        if (sbn == null || sbn.key in notified) return
+        notified.add(sbn.key, appOf(sbn))
+        _packages.value = notified.apps
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        publish()
+        if (sbn != null && notified.remove(sbn.key)) _packages.value = notified.apps
     }
 
-    private fun publish() {
-        val active = runCatching { activeNotifications }.getOrNull()
-        val apps = Graph.of(this).apps
-        // Usually one or two profiles however many notifications there are, so each is asked for once.
-        val serials = active.orEmpty().map { it.user }.distinct().associateWith(apps::serialFor)
-        _packages.value = active.orEmpty()
-            .mapTo(HashSet()) { tabKeyOf(appKey(it.packageName, activityName = "", serials[it.user])) }
+    /** The app a notification is from, as [app.vela.launcher.data.AppEntry.tabKey] names it. */
+    private fun appOf(sbn: StatusBarNotification): String {
+        val serial = serials.getOrPut(sbn.user) { Graph.of(this).apps.serialFor(sbn.user) }
+        return tabKeyOf(appKey(sbn.packageName, activityName = "", serial))
     }
 
     companion object {

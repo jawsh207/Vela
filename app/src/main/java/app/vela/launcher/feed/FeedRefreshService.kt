@@ -32,7 +32,8 @@ object FeedRefreshScheduler {
 
     fun schedule(context: Context, intervalMinutes: Int, wifiOnly: Boolean) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-        val signature = "$intervalMinutes/$wifiOnly"
+        // Names every condition of the job, so that one set by an earlier version is replaced.
+        val signature = "$intervalMinutes/$wifiOnly/batteryNotLow"
         if (intervalMinutes <= 0) {
             scheduler.cancel(JOB_ID)
             return
@@ -51,6 +52,8 @@ object FeedRefreshScheduler {
             .setRequiredNetworkType(
                 if (wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY,
             )
+            // News can wait for the charger; opening the feed still fetches it.
+            .setRequiresBatteryNotLow(true)
             .setPeriodic(intervalMinutes * 60_000L)
             .setPersisted(true)
             .setExtras(PersistableBundle().apply { putString(EXTRA_SIGNATURE, signature) })

@@ -70,6 +70,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,6 +83,8 @@ import kotlin.math.hypot
 /** The app drawer: search, tabs, the apps of the chosen tab, and the work and Private Space rows. */
 @Composable
 fun AppDrawer(
+    /** Whether any of it is on screen. It is kept while shut, and starts afresh each time it opens. */
+    shown: Boolean,
     apps: List<AppEntry>,
     tabs: List<DrawerTab>,
     activeTabId: String?,
@@ -166,6 +169,21 @@ fun AppDrawer(
     // reaches the top with the finger still going down, so one drag can scroll and then close.
     // Once an app has been held, for its menu or to carry it out, the drag is never a pull.
     val gridState = rememberLazyGridState()
+    // True from an app's long press until the next touch: the finger is that app's, not the drawer's.
+    var appHeld by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val wasShown = remember { mutableStateOf(shown) }
+    LaunchedEffect(shown) {
+        // Only on the way out: the home screen may have the focus while the drawer is first built.
+        if (!shown && wasShown.value) {
+            query = ""
+            creatingTab = false
+            appHeld = false
+            focus.clearFocus()
+            gridState.scrollToItem(0)
+        }
+        wasShown.value = shown
+    }
     var heightPx by remember { mutableFloatStateOf(1f) }
     // The drawer's and the grid's layouts, so a drag can be told apart by whether it started on the
     // grid. The grid's place is worked out relative to the drawer when asked, so it stays right
@@ -176,8 +194,6 @@ fun AppDrawer(
     val pullEndNow = rememberUpdatedState(onPullEnd)
     val offsetNow = rememberUpdatedState(slideOffsetPx)
     val tracker = remember { VelocityTracker() }
-    // True from an app's long press until the next touch: the finger is that app's, not the drawer's.
-    var appHeld by remember { mutableStateOf(false) }
 
     Box(
         Modifier
